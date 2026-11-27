@@ -13,6 +13,12 @@ body {
     margin: 0;
     overflow: hidden;
     background-color: #121212;
+}
+
+/* The gallery's own type. Not on body: what an example or its scripts put in
+   the page must inherit what it does in the original, whose body sets neither. */
+.gallery,
+.bar {
     color: #e6e6e6;
     font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
