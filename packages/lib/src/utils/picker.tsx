@@ -75,10 +75,13 @@ const getEntityAtPointerEvent = async (
     // prepare the picker and perform picking
     try {
         picker.prepare(activeCamera, app.scene);
-        const [meshInstance] = await picker.getSelectionAsync(x * scaleX, y * scaleY);
-        if (!meshInstance) return null;
+        const [hit] = await picker.getSelectionAsync(x * scaleX, y * scaleY);
+        if (!hit) return null;
 
-        return meshInstance?.node as Entity;
+        // A mesh instance has a `node`. From engine 2.24 the picker can also return a
+        // GSplatComponent, which has an `entity` instead.
+        const { node, entity } = hit as unknown as { node?: Entity; entity?: Entity };
+        return node ?? entity ?? null;
     } catch {
         // The picker can fail if the camera is not active or the canvas is not visible
         return null;

@@ -1,0 +1,66 @@
+/* Page base and type match the Web Components examples (css/example.css). */
+:root {
+    color-scheme: dark;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background-color: #121212;
+    color: #e6e6e6;
+    font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+canvas {
+    display: block;
+    touch-action: none;
+}
+
+.example {
+    position: fixed;
+    inset: 0;
+}
+
+.bar {
+    position: absolute;
+    z-index: 1;
+    top: max(12px, env(safe-area-inset-top));
+    left: 50%;
+    translate: -50% 0;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 8px;
+    background-color: rgb(18 18 18 / 0.66);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    white-space: nowrap;
+}
+
+.bar a {
+    color: #ff8533;
+    text-decoration: none;
+}
+
+.bar span {
+    font-weight: 600;
+}
+
+.gallery {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 56px 24px;
+}
+
+.gallery a {
+    color: #ff8533;
+}
