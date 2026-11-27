@@ -1,0 +1,118 @@
+/* Control panel. Glass recipe copied from example.css's .example-button, applied once
+   to the panel; sits bottom-left, and example.css docks it along the bottom edge of a
+   narrow screen. */
+.cut-panel {
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 6px 10px;
+    box-sizing: border-box;
+    width: min(330px, calc(100vw - 32px));
+    padding: 12px 14px;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: rgba(255, 255, 255, 0.92);
+    font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+    .cut-panel {
+        background-color: rgba(18, 18, 18, 0.88);
+    }
+}
+
+.cut-panel label {
+    display: contents;
+    cursor: pointer;
+}
+
+/* Grayed out while the cut is off, when the planes they move clip nothing */
+.cut-panel label.inert {
+    color: rgba(255, 255, 255, 0.4);
+    cursor: default;
+}
+
+.cut-panel .panel-caption {
+    grid-column: 1 / 4;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cut-panel .panel-caption:not(:first-child) {
+    margin-top: 8px;
+}
+
+.cut-panel input[type="range"] {
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    accent-color: #f60;
+    cursor: pointer;
+}
+
+.cut-panel input[type="range"]:disabled {
+    accent-color: rgba(255, 255, 255, 0.25);
+    cursor: default;
+}
+
+/* A switch spans the two columns to the right of its label, and sits at their end */
+.cut-panel input[type="checkbox"] {
+    grid-column: 2 / 4;
+    justify-self: end;
+    width: 18px;
+    height: 18px;
+    margin: 3px 0;
+    accent-color: #f60;
+    cursor: pointer;
+}
+
+.cut-panel select {
+    grid-column: 2 / 4;
+    height: 32px;
+    padding: 0 26px 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.08);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 12px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.cut-panel select:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* The popup list is drawn by the OS, so it needs its own colors */
+.cut-panel select option {
+    background: #1b1b1b;
+    color: #fff;
+}
+
+.cut-panel select:focus-visible,
+.cut-panel input:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: 2px;
+}
+
+.cut-value {
+    min-width: 40px;
+    font: 600 11px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: rgba(255, 255, 255, 0.7);
+}
