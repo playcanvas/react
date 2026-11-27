@@ -56,6 +56,7 @@ The markup maps one to one. Keep the original's entity names, order and values.
 | `<pc-entity name position rotation scale>` | `<Entity name position={[x, y, z]} …>` |
 | `<pc-camera>`, `<pc-light>`, `<pc-render>`, `<pc-collision>`, `<pc-rigid-body>`, `<pc-screen>`, `<pc-element>`, `<pc-anim>`, `<pc-gsplat>`, `<pc-sprite>` | `<Camera>`, `<Light>`, `<Render>`, `<Collision>`, `<RigidBody>`, `<Screen>`, `<Element>`, `<Anim>`, `<GSplat>`, `<Sprite>` from `@playcanvas/react/components` |
 | `<pc-asset src="assets/…">` | No element. Load where it is used: `useModel`, `useTexture`, `useFont`, `useSplat`, `useAsset` from `@playcanvas/react/hooks`, with `asset('…')` from `src/assets.ts` for the URL |
+| `<pc-material id="x" …>` + `<pc-render material="x">` | `const x = useMaterial({ … })` from `src/lib/Material.ts`, then `<Render material={x}>`. It is a hook, so the scene goes in a component rendered inside `<Application>` (see `basic-shapes.tsx`). A texture slot takes the asset: `diffuse-map="tiles"` is `diffuseMap: tiles` with `const { asset: tiles } = useTexture(…)` |
 | `<pc-model asset>` | `<Model src={asset('models/….glb')}>` from `src/lib/Model.tsx` |
 | `<pc-sky asset lighting>` | `<Sky src={asset('skies/….hdr')} lighting>` from `src/lib/Sky.tsx` |
 | `<pc-wasm name="Basis" \| "DracoDecoderModule">` | `<Wasm modules={[…]}>` from `src/lib/Wasm.tsx`, around whatever loads the assets that need it |
