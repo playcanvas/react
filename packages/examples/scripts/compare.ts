@@ -74,12 +74,25 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
     page.on('pageerror', (err) => log.push(err.message));
 
     await page.addInitScript(() => {
-        let a = 0x9e3779b9;
-        Math.random = () => {
+        // Two streams from fixed seeds. The example's own code (the page, its modules and its
+        // scripts) draws from the first; the engine, React and everything else draw from the
+        // second. The two pages stand on different libraries, and those draw for themselves as
+        // they go (the engine makes each entity's guid from 31 draws), so one shared stream hands
+        // the same `Math.random()` in an example different numbers in the original and the port.
+        const stream = (a: number) => () => {
             a = (a + 0x6d2b79f5) | 0;
             let t = Math.imul(a ^ (a >>> 15), 1 | a);
             t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const own = stream(0x9e3779b9);
+        const library = stream(0x85ebca6b);
+        // Whose call it is: the frame that called Math.random. The originals' own code is served
+        // from examples/, a port's from src/examples/ and src/scripts/. This reads source URLs,
+        // so it only tells them apart on a dev server, where modules aren't bundled.
+        Math.random = () => {
+            const caller = new Error().stack?.split('\n')[2] ?? '';
+            return /\/examples\/|\/src\/scripts\//.test(caller) ? own() : library();
         };
         let now = 0;
         let nextId = 1;

@@ -7,55 +7,55 @@ library gap to close first, not something to work around in the example.
 
 | Example | Status |
 |---|---|
-| `2d-screen` | to do |
-| `3d-text` | to do |
-| `annotations` | to do |
+| `2d-screen` | done |
+| `3d-text` | done |
+| `annotations` | done |
 | `ar-avatar` | later: needs a camera or AR device |
 | `ar-hand-gestures` | later: needs a camera or AR device |
 | `ar-optic-blast` | later: needs a camera or AR device |
 | `ar-sunglasses` | later: needs a camera or AR device |
 | `ar-wiener-storm` | later: needs a camera or AR device |
-| `area-lights` | to do |
+| `area-lights` | done |
 | `basic-particles` | blocked: no React component for `<pc-particle-system>` |
-| `basic-physics` | to do |
-| `basic-shapes` | to do |
+| `basic-physics` | done |
+| `basic-shapes` | done |
 | `basic-sound` | blocked: no React component for `<pc-sound>`, `<pc-sound-slot>` |
-| `basic-splat` | to do |
-| `car-configurator` | to do |
-| `clipping-planes` | to do |
+| `basic-splat` | done |
+| `car-configurator` | done |
+| `clipping-planes` | done |
 | `clock-tower` | blocked: no React component for `<pc-audio-listener>`, `<pc-particle-system>`, `<pc-sound>`, `<pc-sound-slot>` |
 | `falling-blocks` | blocked: no React component for `<pc-sound>`, `<pc-sound-slot>` |
-| `first-person-controller` | to do |
-| `first-person-teleport` | to do |
-| `gizmos` | to do |
-| `glb-animation` | to do |
+| `first-person-controller` | done |
+| `first-person-teleport` | done |
+| `gizmos` | done; differs from the original on purpose (its markup panel prints JSX, not HTML) |
+| `glb-animation` | done |
 | `glb-loader` | done |
 | `golden-meadow` | blocked: no React component for `<pc-audio-listener>`, `<pc-sound>`, `<pc-sound-slot>` |
 | `head-tracked-window` | later: needs a camera or AR device |
-| `jelly-splat` | to do |
+| `jelly-splat` | done |
 | `ocean-assault` | blocked: no React component for `<pc-sound>`, `<pc-sound-slot>`, `<pc-sprite-clip>` |
-| `physics-cluster` | to do |
+| `physics-cluster` | done |
 | `physics-joints` | blocked: no React component for `<pc-joint>` |
 | `positional-sound` | blocked: no React component for `<pc-anim-clip>`, `<pc-audio-listener>`, `<pc-sound>`, `<pc-sound-slot>` |
-| `product-viewer` | to do |
+| `product-viewer` | done |
 | `ragdoll` | blocked: no React component for `<pc-joint>` |
 | `robot-arm` | blocked: no React component for `<pc-anim-clip>` |
 | `scroll-story` | blocked: no React component for `<pc-sound>`, `<pc-sound-slot>` |
 | `scroll-view` | blocked: no React component for `<pc-button>`, `<pc-layout-child>`, `<pc-layout-group>`, `<pc-scroll-view>`, `<pc-scrollbar>` |
-| `shadow-cascades` | to do |
+| `shadow-cascades` | done |
 | `shoe-configurator` | done |
-| `solar-system` | to do |
-| `spinning-cube-dom-api` | to do |
-| `spinning-cube-umd` | to do |
-| `spinning-cube` | to do |
-| `splat-annotations` | to do |
-| `splat-flipbook` | to do |
-| `splat-streaming` | to do |
+| `solar-system` | done |
+| `spinning-cube-dom-api` | done |
+| `spinning-cube-umd` | not applicable: `@playcanvas/react` ships ESM only, so there is no UMD build to show |
+| `spinning-cube` | done |
+| `splat-annotations` | done |
+| `splat-flipbook` | done; advances as files download, so compare is only repeatable for the first frames |
+| `splat-streaming` | done; streams its data, so compare only sees the loading cover (checked settled, by hand) |
 | `sprites` | blocked: no React component for `<pc-sprite-clip>` |
-| `text` | to do |
+| `text` | done |
 | `third-person-controller` | blocked: no React component for `<pc-anim-clip>` |
-| `tweening` | to do |
+| `tweening` | done |
 | `ui-layout` | blocked: no React component for `<pc-button>`, `<pc-layout-child>`, `<pc-layout-group>` |
-| `vehicle-physics` | to do |
-| `video-recorder` | to do |
-| `video-texture` | to do |
+| `vehicle-physics` | done |
+| `video-recorder` | done |
+| `video-texture` | done; plays a live video, so compare only matches with both videos paused |
