@@ -14,7 +14,9 @@
     },
     "dependencies": {
         "@playcanvas/react": "workspace:*",
+        "@tweenjs/tween.js": "25.0.0",
         "earcut": "3.2.4",
+        "mediabunny": "1.66.4",
         "opentype.js": "2.0.0",
         "playcanvas": "2.24.3",
         "react": "^19.1.0",
