@@ -1,12 +1,19 @@
 import { Entity } from '@playcanvas/react';
 import { Render } from '@playcanvas/react/components';
-import { useModel } from '@playcanvas/react/hooks';
+import { useModel, useParent } from '@playcanvas/react/hooks';
 import type { Asset, Entity as PcEntity } from 'playcanvas';
-import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
+
+/**
+ * What a `<Model>` tells the `<Node>`s inside it: where the instantiated GLB is, the way
+ * `pc-model.contentEntity` does. A new value means a new instance.
+ */
+export const ModelContext = createContext<{ content: () => PcEntity | null } | null>(null);
 
 /**
  * The equivalent of `<pc-model asset>`: an entity holding an instance of a
- * GLB. Children (scripts, components) attach to that entity. `onReady` gives
+ * GLB. Children (scripts, components) attach to that entity; a `<Node>` among
+ * them (`Node.tsx`) reaches a node inside the GLB. `onReady` gives
  * the page the entity and the asset once the model is in the scene, the way
  * the originals use `whenReady('pc-model')`. Pointer handlers go to the entity,
  * as `onclick` and friends on a `<pc-model>` do.
@@ -33,7 +40,16 @@ export function Model({ src, name, onReady, children, ...transform }: {
     return (
         <Entity ref={entity} name={name} {...transform}>
             <Render type="asset" asset={asset} />
-            {children}
+            <Content asset={asset}>{children}</Content>
         </Entity>
     );
+}
+
+/** Publishes where the instance is to the `<Node>`s among a model's children. */
+function Content({ asset, children }: { asset: Asset; children?: ReactNode }) {
+    const host = useParent();
+    // <Render type="asset"> puts an entity of its own under the model's, first, and the GLB's
+    // root under that.
+    const model = useMemo(() => ({ content: () => (host.children[0]?.children[0] as PcEntity | undefined) ?? null }), [host, asset]);
+    return <ModelContext.Provider value={model}>{children}</ModelContext.Provider>;
 }
