@@ -43,6 +43,13 @@ const FRAMES = Number(args.frames);
 /** A pixel differs past this summed RGB distance; a port fails past this share of pixels. */
 const PIXEL_TOLERANCE = 48;
 const MAX_CHANGED = 0.01;
+/**
+ * The picture is also judged in tiles, because a share of the whole frame hides small subjects:
+ * a line of text covers under 1% of the screen, so every glyph could be wrong and still pass.
+ * A port fails if any one tile differs by more than this share of its pixels.
+ */
+const TILE = 32;
+const MAX_TILE_CHANGED = 0.15;
 
 const all = readdirSync(join(import.meta.dirname, '..', 'src', 'examples'))
     .filter((f) => f.endsWith('.tsx'))
@@ -113,9 +120,9 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
 
 /** Lays original, port and diff side by side, and counts the differing pixels. */
 const scratch = await (await browser.newContext()).newPage();
-async function sideBySide(a: Buffer, b: Buffer): Promise<{ changed: number; sheet: string }> {
+async function sideBySide(a: Buffer, b: Buffer): Promise<{ changed: number; worstTile: number; sheet: string }> {
     return scratch.evaluate(
-        async ([ua, ub, tolerance]) => {
+        async ([ua, ub, tolerance, tile]) => {
             const load = async (src: string) => {
                 const img = new Image();
                 img.src = src;
@@ -135,10 +142,15 @@ async function sideBySide(a: Buffer, b: Buffer): Promise<{ changed: number; shee
             const db = data(ib);
             const diff = new ImageData(w, h);
             let changed = 0;
+            const size = tile as number;
+            const cols = Math.ceil(w / size);
+            const tiles = new Uint32Array(cols * Math.ceil(h / size));
             for (let i = 0; i < da.data.length; i += 4) {
                 const d = Math.abs(da.data[i] - db.data[i]) + Math.abs(da.data[i + 1] - db.data[i + 1]) + Math.abs(da.data[i + 2] - db.data[i + 2]);
                 if (d > (tolerance as number)) {
                     changed++;
+                    const px = i / 4;
+                    tiles[Math.floor(Math.floor(px / w) / size) * cols + Math.floor((px % w) / size)]++;
                     diff.data.set([255, 40, 90, 255], i);
                 } else {
                     const v = 255 - (255 - (da.data[i] + da.data[i + 1] + da.data[i + 2]) / 3) * 0.25;
@@ -161,9 +173,9 @@ async function sideBySide(a: Buffer, b: Buffer): Promise<{ changed: number; shee
             g.fillText('Web Components original', 4, 19);
             g.fillText('React port', w + gap + 4, 19);
             g.fillText('Differing pixels in pink', (w + gap) * 2 + 4, 19);
-            return { changed: changed / (w * h), sheet: sheet.toDataURL('image/png') };
+            return { changed: changed / (w * h), worstTile: Math.max(...tiles) / (size * size), sheet: sheet.toDataURL('image/png') };
         },
-        [`data:image/png;base64,${a.toString('base64')}`, `data:image/png;base64,${b.toString('base64')}`, PIXEL_TOLERANCE] as const
+        [`data:image/png;base64,${a.toString('base64')}`, `data:image/png;base64,${b.toString('base64')}`, PIXEL_TOLERANCE, TILE] as const
     );
 }
 
@@ -175,12 +187,12 @@ try {
                 render(`${args.original}${slug}.html`),
                 render(`http://localhost:${args.port}/#/${slug}?bare`)
             ]);
-            const { changed, sheet } = await sideBySide(original.image, port.image);
+            const { changed, worstTile, sheet } = await sideBySide(original.image, port.image);
             writeFileSync(join(outDir, `${slug}.png`), Buffer.from(sheet.split(',')[1], 'base64'));
             const errors = port.log.length ? `; console: ${port.log[0]}` : '';
-            const pass = changed <= MAX_CHANGED && port.log.length === 0;
+            const pass = changed <= MAX_CHANGED && worstTile <= MAX_TILE_CHANGED && port.log.length === 0;
             if (!pass) failed++;
-            console.log(`${pass ? 'match' : 'DIFFER'}  ${slug}  ${(changed * 100).toFixed(2)}% of pixels differ${errors}  → .compare/${slug}.png`);
+            console.log(`${pass ? 'match' : 'DIFFER'}  ${slug}  ${(changed * 100).toFixed(2)}% of pixels differ, worst ${TILE}px tile ${(worstTile * 100).toFixed(0)}%${errors}  → .compare/${slug}.png`);
         } catch (err) {
             failed++;
             console.log(`ERROR   ${slug}  ${(err as Error).message.split('\n')[0]}`);
