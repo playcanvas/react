@@ -98,7 +98,9 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
     await page.goto(url);
     await page.waitForSelector('canvas', { timeout: 30_000 });
     // Assets arrive in real time; nothing renders until the frames are stepped.
-    await page.waitForLoadState('networkidle', { timeout: 60_000 });
+    // A page that streams (a playing video keeps its request open) never goes idle: go on with
+    // what has loaded once the wait runs out, and let the picture say whether that was enough.
+    await page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {});
     await new Promise((r) => setTimeout(r, 1500));
     for (let i = 0; i < FRAMES; i++) {
         await page.evaluate((ms) => (window as unknown as { __step: (ms: number) => void }).__step(ms), STEP_MS);
