@@ -1,9 +1,11 @@
 import { ParentContext, useApp } from '@playcanvas/react/hooks';
 import type { Entity as PcEntity, GraphNode, Material, MeshInstance, Quat, Vec3 } from 'playcanvas';
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import { ModelContext } from './Model.tsx';
-import { nodePointer, type Front, type NodeHandlers } from './nodePointer.ts';
+import { nodePointer } from './nodePointer.ts';
+import type { Front, NodeHandlers } from './nodePointer.ts';
 
 type Triple = [number, number, number];
 
@@ -86,11 +88,17 @@ export function Node({ name, index, enabled, position, rotation, scale, material
     const [entity, setEntity] = useState<PcEntity | null>(null);
     const binding = useRef<Binding | null>(null);
     const latestRef = useRef(ref);
-    latestRef.current = ref;
-
     const [front] = useState<Front>(() => ({ parent: null, handlers: {} }));
-    front.parent = host?.front ?? null;
-    front.handlers = { onPointerEnter, onPointerLeave, onClick };
+
+    // Every render, before the binding below: the handlers and the ref as they are now.
+    const hostFront = host?.front ?? null;
+    /* eslint-disable react-hooks/immutability -- `front` is this node's record in the pointer controller, not render state */
+    useLayoutEffect(() => {
+        latestRef.current = ref;
+        front.parent = hostFront;
+        front.handlers = { onPointerEnter, onPointerLeave, onClick };
+    });
+    /* eslint-enable react-hooks/immutability */
 
     const hostEntity = host?.entity ?? null;
     useLayoutEffect(() => {
@@ -110,6 +118,7 @@ export function Node({ name, index, enabled, position, rotation, scale, material
         const pointer = nodePointer(app);
         pointer.add(target, front);
         assign(latestRef.current, target);
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the node is only there to find once the model is instantiated, in an effect
         setEntity(target);
 
         return () => {

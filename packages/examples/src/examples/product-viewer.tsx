@@ -245,7 +245,9 @@ function Scene() {
     const frame = useRef(0);
     // The frame loop runs between renders and reads the state as of the last one.
     const latest = useRef({ picked, explodeAll });
-    latest.current = { picked, explodeAll };
+    useLayoutEffect(() => {
+        latest.current = { picked, explodeAll };
+    });
 
     const tick = () => {
         frame.current = 0;
@@ -297,6 +299,7 @@ function Scene() {
             cancelAnimationFrame(frame.current);
             frame.current = 0;
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- animate() only starts the loop, which reads `latest`
     }, [picked, explodeAll]);
 
     /**
@@ -327,7 +330,9 @@ function Scene() {
     };
 
     const onKeyDown = useRef(reset);
-    onKeyDown.current = reset;
+    useLayoutEffect(() => {
+        onKeyDown.current = reset;
+    });
     useEffect(() => {
         if (!manifest) return;
         const listener = (event: KeyboardEvent) => {

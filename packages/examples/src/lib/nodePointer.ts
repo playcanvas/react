@@ -1,4 +1,5 @@
-import { MeshInstance, Picker, type AppBase, type CameraComponent, type GraphNode, type GSplatComponent } from 'playcanvas';
+import { MeshInstance, Picker } from 'playcanvas';
+import type { AppBase, CameraComponent, GraphNode, GSplatComponent } from 'playcanvas';
 
 /**
  * Pointer events for `<Node>`, the way `<pc-app>` dispatches them on `<pc-node>`: the scene is

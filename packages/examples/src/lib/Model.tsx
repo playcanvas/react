@@ -2,7 +2,8 @@ import { Entity } from '@playcanvas/react';
 import { Render } from '@playcanvas/react/components';
 import { useModel, useParent } from '@playcanvas/react/hooks';
 import type { Asset, Entity as PcEntity } from 'playcanvas';
-import { createContext, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useEffect, useMemo, useRef } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 /**
  * What a `<Model>` tells the `<Node>`s inside it: where the instantiated GLB is, the way
@@ -50,6 +51,7 @@ function Content({ asset, children }: { asset: Asset; children?: ReactNode }) {
     const host = useParent();
     // <Render type="asset"> puts an entity of its own under the model's, first, and the GLB's
     // root under that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new asset is a new instance, which the <Node>s must bind again
     const model = useMemo(() => ({ content: () => (host.children[0]?.children[0] as PcEntity | undefined) ?? null }), [host, asset]);
     return <ModelContext.Provider value={model}>{children}</ModelContext.Provider>;
 }
