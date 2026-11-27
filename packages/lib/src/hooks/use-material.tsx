@@ -40,11 +40,13 @@ export const useMaterial = (props: MaterialProps): StandardMaterial => {
     // Clean up the material when the component unmounts
     useLayoutEffect(() => {
         return () => {
-            if (material) {
+            // <Application> destroys the app, and the graphics device with it, before its
+            // children unmount. Destroying a material then throws on the device's lost context.
+            if (material && app.graphicsDevice) {
                 material.destroy();
             }
         };
-    }, [material]);
+    }, [app, material]);
 
     return material;
 };
