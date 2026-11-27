@@ -16,3 +16,7 @@ Traps:
   `data` and `options` is ignored without a warning.
 - `<GSplat asset={null}>` warns, so each one is rendered once its asset has
   loaded. The entity is there from the start, as in the original.
+- An `<Entity>` sets its position and rotation again on every render. The
+  scene renders again as each of the seven splats arrives, which would send a
+  visitor who had already walked off back to the start. The camera root is a
+  memoized component of its own (`notes/gizmos.md` has the full story).

@@ -11,6 +11,11 @@ Library gaps, all covered by `src/lib/Material.ts`:
 - A bare `StandardMaterial` is not what `<pc-material>` makes: the element
   turns `useMetalness` on and starts `metalness` at 0.
 
+- `useMaterial` destroyed its material when it unmounted, after
+  `<Application>` had destroyed the graphics device, and threw. Leaving any
+  example with a material took the gallery down. Fixed in
+  `packages/lib/src/hooks/use-material.tsx`.
+
 Traps:
 
 - `useMaterial` needs the app, so it can't be called in the component that

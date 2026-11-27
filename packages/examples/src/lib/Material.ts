@@ -17,13 +17,13 @@ type ColorName = 'diffuse' | 'emissive' | 'specular';
  */
 const DROPPED = ['blendType', 'depthBias', 'depthTest', 'depthWrite', 'flatShading', 'slopeDepthBias'] as const;
 
-export type MaterialProps = Omit<StandardMaterialProps, MapName | ColorName> & {
-    /** A CSS color name, a hex string, or the three components of `diffuse="0.84 0.84 0.84"`. */
-    [K in ColorName]?: string | [number, number, number];
-} & {
-    /** The asset `useTexture` returns, where the original names a `<pc-asset>` id. `null` while it loads. */
-    [K in MapName]?: Asset | null;
-};
+/** A CSS color name, a hex string, or the three components of `diffuse="0.84 0.84 0.84"`. */
+type ColorProps = Partial<Record<ColorName, string | [number, number, number]>>;
+
+/** The asset `useTexture` returns, where the original names a `<pc-asset>` id. `null` while it loads. */
+type MapProps = Partial<Record<MapName, Asset | null>>;
+
+export type MaterialProps = Omit<StandardMaterialProps, MapName | ColorName> & ColorProps & MapProps;
 
 /**
  * The equivalent of `<pc-material>`: a `StandardMaterial` to hand to

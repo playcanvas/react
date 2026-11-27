@@ -2,6 +2,7 @@
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, GSplat, Light, Render, Script } from '@playcanvas/react/components';
 import { useSplat, useTexture } from '@playcanvas/react/hooks';
+import { memo } from 'react';
 
 import { asset } from '../assets.ts';
 import { useMaterial } from '../lib/Material.ts';
@@ -18,6 +19,23 @@ export default function FirstPersonTeleportExample() {
     );
 }
 
+/**
+ * The camera, as a memoized component of its own so that it renders once. An <Entity> sets its
+ * position and rotation again every time it renders, and the scene renders again as each statue
+ * arrives, which would put a visitor who had already walked off back at the start.
+ */
+const CameraRoot = memo(function CameraRoot() {
+    return (
+        <Entity name="camera-root">
+            <Entity name="camera" position={[0, 1.7, 10]}>
+                <Camera fov={60} />
+                <Script script={FirstPersonTeleport} />
+            </Entity>
+            <XrScripts />
+        </Entity>
+    );
+});
+
 function Scene() {
     const { asset: angel } = useSplat(asset('splats/statues/angel.sog'));
     const { asset: angelKneeling } = useSplat(asset('splats/statues/angel-kneeling.sog'));
@@ -31,13 +49,7 @@ function Scene() {
 
     return (
         <>
-            <Entity name="camera-root">
-                <Entity name="camera" position={[0, 1.7, 10]}>
-                    <Camera fov={60} />
-                    <Script script={FirstPersonTeleport} />
-                </Entity>
-                <XrScripts />
-            </Entity>
+            <CameraRoot />
             <Entity name="light" position={[2, 2, -2]} rotation={[45, -35, 0]}>
                 <Light type="directional" />
             </Entity>
