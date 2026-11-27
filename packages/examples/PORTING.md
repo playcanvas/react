@@ -60,7 +60,7 @@ The markup maps one to one. Keep the original's entity names, order and values.
 | `<pc-model asset>` | `<Model src={asset('models/….glb')}>` from `src/lib/Model.tsx` |
 | `<pc-sky asset lighting>` | `<Sky src={asset('skies/….hdr')} lighting>` from `src/lib/Sky.tsx` |
 | `<pc-wasm name="Basis" \| "DracoDecoderModule">` | `<Wasm modules={[…]}>` from `src/lib/Wasm.tsx`, around whatever loads the assets that need it |
-| `<pc-wasm name="Ammo">` | `<Application usePhysics>` |
+| `<pc-wasm name="Ammo">` | `<Application usePhysics>`. It loads `sync-ammo`, already a dependency here. See "Physics" below |
 | `<pc-script>` + `<pc-script-instance name="x" …>` | `<Script script={X} …>` on the same entity |
 | The four XR script instances on a camera root | `<XrScripts />` from `src/lib/XrScripts.tsx` |
 
@@ -93,6 +93,26 @@ Details that decide whether the picture matches:
   panel styles are already in `src/example.css`.
 - **The shared `js/example.mjs`** (MiniStats, the XR buttons) is the gallery's
   job, not the port's. Leave it out.
+- **Physics.** The simulation steps with the frame clock by itself, so compare
+  is repeatable. Three things decide whether it also matches:
+  - Give every `<Collision>` its `type`, `box` where the original has none.
+    Left out, it builds no shape.
+  - Bodies must enter the world in the original's document order, because the
+    order decides how two of them bounce apart. The original creates them all
+    once its assets have loaded; in React an entity with no model mounts
+    first. Hold the later ones until an earlier `<Model>`'s `onReady`
+    (`basic-physics.tsx`).
+  - A dynamic body must not be simulated before what it stands on has loaded,
+    or it falls out of the world. Compare can't see that: it loads with the
+    frames held. Mount it from the `onReady` of the model it stands on
+    (`first-person-controller.tsx`).
+
+  `sync-ammo` is an older Ammo than the one the originals load. Falling,
+  resting, bouncing, walking and jumping give the same numbers in both; a
+  body pushed against a mesh collider can end about a centimetre away, and
+  a scene with mesh colliders warns in the console that the build has no
+  `btScaledBvhTriangleMeshShape`. That is the library's to fix, not a port's
+  (`notes/first-person-controller.md`).
 
 ## When the port can't match
 
