@@ -1,0 +1,500 @@
+:root {
+    --bg: #05060a;
+    --ink: #eceef4;
+    --dim: #8b90a0;
+    --hairline: rgba(255, 255, 255, 0.14);
+    --font-display: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    overflow-x: clip;
+    color-scheme: dark;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-display);
+    overflow-x: clip;
+}
+
+::selection {
+    background: rgba(160, 175, 255, 0.3);
+}
+
+:focus-visible {
+    outline: 1px solid rgba(255, 255, 255, 0.7);
+    outline-offset: 3px;
+}
+
+::-webkit-scrollbar {
+    width: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.25);
+}
+
+/*
+    Layered stage - everything shares the root stacking context so the giant
+    type (z -1) sits BEHIND the transparent 3D canvas (z 1) while the narrative
+    copy (z 2) sits above it. Sections must therefore never create stacking
+    contexts: no z-index, transform, opacity or filter on .content or .section.
+*/
+
+#stars {
+    position: fixed;
+    inset: 0;
+    z-index: -3;
+    overflow: hidden;
+}
+
+.star-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    will-change: transform;
+}
+
+.bright-star {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.7);
+    animation: twinkle 3.2s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 1; }
+}
+
+/* position, size and opacity are driven per-frame by script - the halo is
+   projected from the sun's world position so it tracks the sun in the hero,
+   the transits and the family portrait alike */
+#sun-halo {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    background: radial-gradient(circle,
+        rgba(255, 214, 150, 0.9) 0%,
+        rgba(255, 196, 120, 0.75) 30%,
+        rgba(255, 160, 80, 0.42) 44%,
+        rgba(255, 130, 55, 0.18) 58%,
+        rgba(255, 110, 40, 0.05) 70%,
+        rgba(255, 110, 40, 0) 79%);
+}
+
+/* Explicit dimensions, not inset-stretching: the library's base styles give pc-app
+   an intrinsic 300x150 size (like a video element), and explicit width/height beat
+   inset in CSS box resolution. Percentages on a fixed element resolve against the
+   viewport. */
+pc-app {
+    display: block;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+}
+
+/* -------- narrative sections -------- */
+
+.section {
+    position: relative; /* containing block for .giant - safe: no z-index */
+    min-height: 100vh;
+    min-height: 100svh;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+    padding: 0 clamp(1.5rem, 6vw, 6rem) 12svh;
+}
+
+.giant {
+    position: absolute;
+    inset: 0;
+    z-index: -1; /* behind the transparent canvas */
+    display: grid;
+    place-items: center;
+    font-size: clamp(3.5rem, 15vw, 13rem);
+    font-weight: 200;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.04);
+    -webkit-text-stroke: 1px rgba(255, 255, 255, 0.16);
+    user-select: none;
+}
+
+.copy {
+    position: relative;
+    z-index: 2; /* above the canvas */
+    width: 100%;
+    max-width: 34rem;
+}
+
+.section:nth-child(even) .copy {
+    margin-left: auto;
+}
+
+.overline {
+    margin: 0 0 1.1rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--accent, var(--dim));
+}
+
+.copy h1,
+.copy h2 {
+    margin: 0 0 1.25rem;
+    font-size: clamp(2.6rem, 5.5vw, 4.4rem);
+    font-weight: 200;
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+}
+
+.lede {
+    margin: 0 0 2.25rem;
+    max-width: 28rem;
+    font-size: clamp(1.05rem, 1.6vw, 1.25rem);
+    font-weight: 300;
+    line-height: 1.6;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 0 0 1.75rem;
+    border-top: 1px solid var(--hairline);
+}
+
+.stats > div {
+    padding: 0.8rem 0.5rem 0.85rem 0;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.stats dt {
+    margin: 0 0 0.35rem;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--accent, var(--dim));
+}
+
+.stats dd {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.95rem;
+}
+
+.fact {
+    margin: 0;
+    max-width: 26rem;
+    padding-left: 1rem;
+    border-left: 2px solid var(--accent, var(--hairline));
+    font-size: 0.9rem;
+    line-height: 1.65;
+    color: var(--dim);
+}
+
+/* staggered reveal - transforms live on .copy children, never on sections */
+
+.copy > * {
+    opacity: 0;
+    transform: translateY(26px);
+    transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.copy > *:nth-child(2) { transition-delay: 0.08s; }
+.copy > *:nth-child(3) { transition-delay: 0.16s; }
+.copy > *:nth-child(4) { transition-delay: 0.24s; }
+.copy > *:nth-child(5) { transition-delay: 0.32s; }
+
+.copy.visible > * {
+    opacity: 1;
+    transform: none;
+}
+
+/* -------- outro -------- */
+
+/* the outro copy sits left and vertically centered, clear of the planet parade
+   receding on the right - a bookend to the hero */
+.section-outro {
+    align-items: center;
+}
+
+.section-outro .copy {
+    margin-left: 0;
+    margin-right: auto;
+}
+
+.credits {
+    margin: 3rem 0 0;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--dim);
+}
+
+.credits a {
+    padding-bottom: 2px;
+    border-bottom: 1px solid var(--hairline);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color 0.25s ease;
+}
+
+.credits a:hover {
+    border-color: var(--ink);
+}
+
+/* -------- chrome -------- */
+
+.brand {
+    position: fixed;
+    top: 1.6rem;
+    left: clamp(1.5rem, 6vw, 6rem);
+    z-index: 10;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--dim);
+}
+
+.brand strong {
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.rail {
+    position: fixed;
+    top: 50%;
+    right: clamp(1rem, 2.5vw, 2.25rem);
+    transform: translateY(-50%);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.rail button {
+    position: relative;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.rail button::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    transition: background 0.3s ease, border-color 0.3s ease, transform 0.3s ease;
+}
+
+.rail button:hover::before {
+    border-color: rgba(255, 255, 255, 0.85);
+}
+
+.rail button.active::before {
+    background: var(--accent, #fff);
+    border-color: transparent;
+    transform: scale(1.35);
+}
+
+.rail .label {
+    position: absolute;
+    top: 50%;
+    right: 24px;
+    transform: translateY(-50%) translateX(4px);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--dim);
+    opacity: 0;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    pointer-events: none;
+}
+
+.rail button:hover .label,
+.rail button.active .label {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+}
+
+.rail button.active .label {
+    color: var(--ink);
+}
+
+.cue {
+    position: fixed;
+    bottom: 1.75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--dim);
+    opacity: 0;
+    transition: opacity 0.8s ease 0.4s;
+    pointer-events: none;
+}
+
+body.ready:not(.scrolled) .cue {
+    opacity: 1;
+}
+
+body.scrolled .cue {
+    transition-delay: 0s;
+    transition-duration: 0.3s;
+}
+
+.cue::after {
+    content: '';
+    display: block;
+    width: 1px;
+    height: 36px;
+    margin: 0.75rem auto 0;
+    background: linear-gradient(to bottom, var(--dim), transparent);
+    transform-origin: top;
+    animation: cue 2s ease-in-out infinite;
+}
+
+@keyframes cue {
+    0% { transform: scaleY(0); opacity: 1; }
+    60% { transform: scaleY(1); opacity: 1; }
+    100% { transform: scaleY(1); opacity: 0; }
+}
+
+/* -------- loader -------- */
+
+#loader {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    background: var(--bg);
+    transition: opacity 0.7s ease, visibility 0s linear 0.7s;
+}
+
+body.ready #loader {
+    opacity: 0;
+    visibility: hidden;
+}
+
+.loader-title {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.42em;
+    text-transform: uppercase;
+    color: var(--dim);
+}
+
+.loader-bar {
+    width: min(240px, 50vw);
+    height: 1px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+#loader-fill {
+    width: 100%;
+    height: 100%;
+    background: var(--ink);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.35s ease;
+}
+
+/* -------- small screens -------- */
+
+@media (max-width: 720px) {
+    .section {
+        padding-bottom: 9svh;
+    }
+
+    /* keep the hero copy clear of the scroll cue */
+    .section:first-child {
+        padding-bottom: 18svh;
+    }
+
+    .copy,
+    .section:nth-child(even) .copy {
+        max-width: 100%;
+        margin-left: 0;
+    }
+
+    .stats dd {
+        font-size: 0.85rem;
+    }
+
+    .rail {
+        right: 0.6rem;
+        gap: 10px;
+    }
+
+    .rail .label {
+        display: none;
+    }
+
+    .brand {
+        top: 1.25rem;
+        left: 1.25rem;
+    }
+
+}
+
+/* -------- reduced motion -------- */
+
+@media (prefers-reduced-motion: reduce) {
+    .copy > * {
+        opacity: 1;
+        transform: none;
+        transition: none;
+    }
+
+    .bright-star,
+    .cue::after {
+        animation: none;
+    }
+}
