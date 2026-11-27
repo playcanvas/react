@@ -1,0 +1,275 @@
+/* The editor's chrome: a toolbar and the scene's entities down the left, the selected
+   entity's markup bottom left. Glass recipe copied from example.css's
+   .example-button, applied once to each panel. */
+.editor-glass {
+    position: absolute;
+    box-sizing: border-box;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: rgba(255, 255, 255, 0.92);
+    font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+    .editor-glass {
+        background-color: rgba(18, 18, 18, 0.88);
+    }
+}
+
+/* Toolbar: the tools, then the switches that change how they drag */
+.toolbar {
+    top: max(16px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+}
+
+.toolbar button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: rgba(255, 255, 255, 0.7);
+    font: inherit;
+    cursor: pointer;
+}
+
+.toolbar button:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.toolbar button[aria-pressed="true"] {
+    background-color: #f60;
+    color: #fff;
+}
+
+.toolbar button:focus-visible,
+.hierarchy button:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: 2px;
+}
+
+.toolbar svg,
+.hierarchy svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.toolbar .divider {
+    align-self: stretch;
+    width: 1px;
+    margin: 4px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Hierarchy: one row for each entity of the scene, filled in by js/gizmos.mjs. It
+   sits below the toolbar, which is 46px tall, by the gap every panel keeps from the
+   edge of the screen. */
+.hierarchy {
+    top: calc(max(16px, env(safe-area-inset-top)) + 46px + 16px);
+    left: max(16px, env(safe-area-inset-left));
+    width: 172px;
+    padding: 10px 6px 6px;
+}
+
+.panel-caption {
+    display: block;
+    padding: 0 8px 8px;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.hierarchy ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.hierarchy button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: rgba(255, 255, 255, 0.8);
+    font: inherit;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+
+.hierarchy button:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.hierarchy button[aria-current="true"] {
+    background-color: rgba(255, 102, 0, 0.28);
+    color: #fff;
+}
+
+.hierarchy svg {
+    width: 15px;
+    height: 15px;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+/* Inspector: the selected entity as it stands in the document. example.css docks it
+   along the bottom edge of a narrow screen. */
+.inspector {
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    width: min(340px, calc(100vw - 32px));
+    padding: 12px 14px;
+}
+
+.inspector .panel-caption {
+    padding: 0 0 8px;
+}
+
+.markup {
+    font: 500 11px/1.6 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    color: rgba(255, 255, 255, 0.5);
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+/* One tag to a block. Where it wraps, it breaks between attributes and the rest
+   hangs indented. */
+.markup div {
+    padding-left: 4ch;
+    text-indent: -4ch;
+}
+
+.markup div.child {
+    margin-left: 2ch;
+}
+
+.markup .pair {
+    display: inline-block;
+    text-indent: 0;
+    white-space: nowrap;
+}
+
+.inspector .tag {
+    color: #ff8533;
+}
+
+.inspector .attr {
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.inspector .value {
+    color: #8fd0ff;
+}
+
+/* A value a gizmo has just written */
+.inspector .value.changed {
+    color: #fff;
+    background-color: rgba(255, 102, 0, 0.45);
+    border-radius: 3px;
+}
+
+.inspector .hint {
+    margin: 0;
+    font-weight: 500;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+/* The box the shot camera renders into while it is selected: js/gizmos.mjs fits the
+   camera's rect to it */
+.shot-frame {
+    position: absolute;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    width: 26%;
+    height: 26%;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 2px;
+    pointer-events: none;
+}
+
+.shot-frame span {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    padding: 3px 6px;
+    border-radius: 3px;
+    background-color: rgba(0, 0, 0, 0.5);
+    color: #fff;
+    font: 600 11px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* The drag readout the transform gizmos add to the page */
+.gizmo-readout {
+    font: 600 11px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+/* The view cube sits top right. Its axes reach to 2px inside its box, so the box
+   goes that much closer to the edge than the panels do. */
+#view-cube-container {
+    margin: calc(max(16px, env(safe-area-inset-top)) - 2px) calc(max(16px, env(safe-area-inset-right)) - 2px) 0 0;
+}
+
+/* On a narrow screen the toolbar spans the top, the view cube drops below it, and the
+   hierarchy goes: a tap on the scene selects just as well. The markup keeps to the
+   entity itself, leaving room for the scene. */
+@media (max-width: 720px) {
+    .toolbar {
+        right: max(16px, env(safe-area-inset-right));
+        justify-content: space-between;
+    }
+
+    .toolbar button span {
+        display: none;
+    }
+
+    .hierarchy,
+    .inspector .child {
+        display: none;
+    }
+
+    #view-cube-container {
+        margin-top: calc(max(16px, env(safe-area-inset-top)) + 46px + 16px - 2px);
+    }
+
+    /* Above the docked markup, by the height js/gizmos.mjs publishes */
+    .shot-frame {
+        bottom: calc(var(--inspector-height, 0px) + 16px);
+    }
+}
+
+/* On a short screen, such as a phone held sideways, the hierarchy would run into the
+   markup below it, so it goes here too */
+@media (max-height: 640px) {
+    .hierarchy,
+    .inspector .child {
+        display: none;
+    }
+}
