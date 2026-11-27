@@ -13,6 +13,12 @@ body {
     margin: 0;
     overflow: hidden;
     background-color: #121212;
+}
+
+/* The gallery's own type. Not on body: the originals leave body's color and font alone, and a
+   script that builds its controls on document.body (video-recorder) would inherit them. */
+.bar,
+.gallery {
     color: #e6e6e6;
     font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }

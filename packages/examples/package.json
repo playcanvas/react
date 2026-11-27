@@ -15,6 +15,7 @@
     "dependencies": {
         "@playcanvas/react": "workspace:*",
         "@tweenjs/tween.js": "25.0.0",
+        "mediabunny": "1.66.4",
         "playcanvas": "2.24.3",
         "react": "^19.1.0",
         "react-dom": "^19.1.0"
