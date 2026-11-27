@@ -1,0 +1,138 @@
+/* Cascade panel. Glass recipe copied from example.css's .example-button, applied
+   once to the panel; sits bottom-left, and example.css docks it along the bottom edge
+   of a narrow screen. */
+.shadow-panel {
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 6px 10px;
+    box-sizing: border-box;
+    width: min(330px, calc(100vw - 32px));
+    padding: 12px 14px;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: rgba(255, 255, 255, 0.92);
+    font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+    .shadow-panel {
+        background-color: rgba(18, 18, 18, 0.88);
+    }
+}
+
+.shadow-panel label {
+    display: contents;
+    cursor: pointer;
+}
+
+/* Grayed out while num-cascades is 1, the value at which the engine ignores them */
+.shadow-panel label.inert {
+    color: rgba(255, 255, 255, 0.4);
+    cursor: default;
+}
+
+.shadow-panel select {
+    grid-column: 2 / 4;
+    height: 32px;
+    padding: 0 26px 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.08);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 12px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.shadow-panel select:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* The popup list is drawn by the OS, so it needs its own colors */
+.shadow-panel select option {
+    background: #1b1b1b;
+    color: #fff;
+}
+
+.shadow-panel input[type="range"] {
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    accent-color: #f60;
+    cursor: pointer;
+}
+
+.shadow-panel input[type="range"]:disabled {
+    accent-color: rgba(255, 255, 255, 0.25);
+    cursor: default;
+}
+
+.shadow-panel select:focus-visible,
+.shadow-panel input[type="range"]:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: 2px;
+}
+
+.shadow-value {
+    min-width: 52px;
+    font: 600 11px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.panel-caption {
+    grid-column: 1 / 4;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+/* One segment per cascade, sized by the slice of view distance it covers.
+   The engine has no cascade debug view, so this is the only way to see the
+   split distances the sliders are actually moving. */
+.split-bar {
+    display: flex;
+    grid-column: 1 / 4;
+    gap: 2px;
+    height: 26px;
+    margin-bottom: 4px;
+}
+
+.split-seg {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    padding-right: 5px;
+    border-radius: 3px;
+    background-color: rgba(255, 102, 0, var(--tint));
+    color: rgba(255, 255, 255, 0.9);
+    font: 600 10px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.shadow-panel .hint {
+    grid-column: 1 / 4;
+    margin: 2px 0 0;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.35;
+}
