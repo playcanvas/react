@@ -1,0 +1,53 @@
+/* Glass recipe copied from example.css's .example-button; sits bottom-left, and
+   example.css docks it along the bottom edge of a narrow screen */
+.lights-panel {
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: grid;
+    gap: 8px;
+    box-sizing: border-box;
+    width: min(300px, calc(100vw - 32px));
+    padding: 12px 14px;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: rgba(255, 255, 255, 0.92);
+    font: 600 12px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+    .lights-panel {
+        background-color: rgba(18, 18, 18, 0.88);
+    }
+}
+
+.lights-panel label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.lights-panel input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: #f60;
+    cursor: pointer;
+}
+
+.lights-panel input:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: 2px;
+}
+
+.lights-panel .hint {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 11px;
+    font-weight: 400;
+}
