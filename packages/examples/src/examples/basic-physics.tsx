@@ -34,11 +34,21 @@ export default function BasicPhysics() {
             <Entity name="light" rotation={[45, 45, 0]}>
                 <Light type="directional" castShadows />
             </Entity>
-            <Model name="box1" src={asset('models/playcanvas-cube.glb')} position={[0, 4, 0]} onReady={() => setReady((r) => ({ ...r, box1: true }))}>
+            <Model
+                name="box1"
+                src={asset('models/playcanvas-cube.glb')}
+                position={[0, 4, 0]}
+                onReady={() => setReady((r) => ({ ...r, box1: true }))}
+            >
                 <Collision type="box" />
                 <RigidBody type="dynamic" restitution={0.9} />
             </Model>
-            <Model name="box2" src={asset('models/playcanvas-cube.glb')} position={[0, 2, 0]} onReady={() => setReady((r) => ({ ...r, box2: true }))}>
+            <Model
+                name="box2"
+                src={asset('models/playcanvas-cube.glb')}
+                position={[0, 2, 0]}
+                onReady={() => setReady((r) => ({ ...r, box2: true }))}
+            >
                 <Collision type="box" />
                 <RigidBody type="dynamic" restitution={0.9} />
             </Model>

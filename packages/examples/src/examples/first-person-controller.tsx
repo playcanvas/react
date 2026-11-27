@@ -2,7 +2,8 @@
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Collision, RigidBody, Script } from '@playcanvas/react/components';
 import { usePhysics } from '@playcanvas/react/hooks';
-import { DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, type Entity as PcEntity } from 'playcanvas';
+import { DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU } from 'playcanvas';
+import type { Entity as PcEntity } from 'playcanvas';
 import { FirstPersonController as FirstPersonControllerScript } from 'playcanvas/scripts/esm/first-person-controller.mjs';
 import { useState } from 'react';
 

@@ -1,7 +1,8 @@
 // Ported from https://github.com/playcanvas/web-components/blob/main/examples/video-texture.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Light, Script } from '@playcanvas/react/components';
-import { SHADOW_VSM_16F, Vec2, Vec3, type Script as PcScript } from 'playcanvas';
+import { SHADOW_VSM_16F, Vec2, Vec3 } from 'playcanvas';
+import type { Script as PcScript } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { ShadowCatcher } from 'playcanvas/scripts/esm/shadow-catcher.mjs';
 
@@ -56,7 +57,12 @@ export default function VideoTexture() {
             </Entity>
             <Wasm modules={['Basis', 'DracoDecoderModule']}>
                 <Model name="pc" src={asset('models/vintage-pc.glb')}>
-                    <Script ref={cleanUpOnDestroy} script={VideoTextureScript} materialName="Screen" url={asset('videos/doom.mp4')} />
+                    <Script
+                        ref={cleanUpOnDestroy}
+                        script={VideoTextureScript}
+                        materialName="Screen"
+                        url={asset('videos/doom.mp4')}
+                    />
                 </Model>
             </Wasm>
             <Entity name="shadow-catcher">

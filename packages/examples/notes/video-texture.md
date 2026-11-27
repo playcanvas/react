@@ -39,7 +39,7 @@ rest of the picture is identical each time.
 
 - `<Application>` creates no `ElementInput`, so the XR menu's elements log
   `Elements will not get any input events because
-  this.system.app.elementInput is not created` (a warning, twice under
+this.system.app.elementInput is not created` (a warning, twice under
   StrictMode). `<pc-app>` creates one. The same warning is in every port
   that uses `<XrScripts />`.
 

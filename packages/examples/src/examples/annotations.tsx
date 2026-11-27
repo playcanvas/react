@@ -40,22 +40,53 @@ const SSAO = Object.assign(new Ssao(), {
 });
 const BLOOM = Object.assign(new Bloom(), { enabled: true, intensity: 0.03, blurLevel: 5 });
 const GRADING = Object.assign(new Grading(), { enabled: true, brightness: 1, contrast: 1.05, saturation: 1.05 });
-const VIGNETTE = Object.assign(new Vignette(), { enabled: true, inner: 0.55, outer: 1.4, curvature: 0.6, intensity: 0.35 });
+const VIGNETTE = Object.assign(new Vignette(), {
+    enabled: true,
+    inner: 0.55,
+    outer: 1.4,
+    curvature: 0.6,
+    intensity: 0.35
+});
 
 export default function Annotations() {
     return (
         <Application>
-            <Sky src={asset('skies/shanghai-riverside-4k.hdr')} type="dome" center={[0, 0.1, 0]} scale={[50, 50, 50]} lighting />
+            <Sky
+                src={asset('skies/shanghai-riverside-4k.hdr')}
+                type="dome"
+                center={[0, 0.1, 0]}
+                scale={[50, 50, 50]}
+                lighting
+            />
             <Entity name="camera-root">
                 <Entity name="camera" position={[8, 3.3, 9.5]}>
                     <Camera />
-                    <Script script={CameraControls} focusPoint={FOCUS} pitchRange={PITCH_RANGE} zoomRange={ZOOM_RANGE} />
-                    <Script script={CameraFrame} rendering={RENDERING} ssao={SSAO} bloom={BLOOM} grading={GRADING} vignette={VIGNETTE} />
+                    <Script
+                        script={CameraControls}
+                        focusPoint={FOCUS}
+                        pitchRange={PITCH_RANGE}
+                        zoomRange={ZOOM_RANGE}
+                    />
+                    <Script
+                        script={CameraFrame}
+                        rendering={RENDERING}
+                        ssao={SSAO}
+                        bloom={BLOOM}
+                        grading={GRADING}
+                        vignette={VIGNETTE}
+                    />
                 </Entity>
                 <XrScripts />
             </Entity>
             <Entity name="light">
-                <Light type="directional" castShadows shadowDistance={30} shadowIntensity={0.6} shadowResolution={1024} shadowType={SHADOW_VSM_16F} />
+                <Light
+                    type="directional"
+                    castShadows
+                    shadowDistance={30}
+                    shadowIntensity={0.6}
+                    shadowResolution={1024}
+                    shadowType={SHADOW_VSM_16F}
+                />
             </Entity>
             <Entity name="jet-fighter" position={[-2, 1.6, 0]} rotation={[0, 0, 3]}>
                 <Script script={AnnotationManager} />
