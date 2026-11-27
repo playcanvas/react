@@ -71,8 +71,9 @@ const NodeContext = createContext<{ entity: PcEntity; front: Front } | null>(nul
  * - `onPointerEnter`, `onPointerLeave` and `onClick` are the element's pointer events
  *   (`nodePointer.ts`).
  *
- * The overrides and `ref` are in place by the time the `<Model>`'s `onReady` runs. The children
- * mount straight after it, before the next frame.
+ * The overrides and `ref` are in place by the time the `<Model>`'s `onReady` runs, so that is
+ * where a page does what the original does after `await part.ready()`. The children mount in
+ * the render that follows the binding.
  *
  * Not here, because no example uses them: `tags`, and the pointer events other than the three
  * above. `Gltf`, `Modify.Node` and `useEntity` in @playcanvas/react are the library's take on
