@@ -10,6 +10,7 @@
         "preview": "vite preview",
         "typecheck": "tsc --noEmit",
         "compare": "node scripts/compare.ts",
+        "thumbnails": "node scripts/thumbnails.ts",
         "original": "node scripts/original.ts"
     },
     "dependencies": {
@@ -19,6 +20,7 @@
         "mediabunny": "1.66.4",
         "opentype.js": "2.0.0",
         "playcanvas": "2.24.3",
+        "qrcode-generator": "1.4.4",
         "react": "^19.1.0",
         "react-dom": "^19.1.0",
         "sync-ammo": "^0.1.2"

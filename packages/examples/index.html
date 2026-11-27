@@ -2,12 +2,39 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-        <title>PlayCanvas React examples</title>
-        <link rel="icon" href="data:," />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+        />
+        <title>PlayCanvas React Examples</title>
+
+        <link rel="icon" type="image/png" href="img/playcanvas-192.png" />
+        <link rel="apple-touch-icon" href="img/playcanvas-192.png" />
+
+        <meta name="description" content="Examples showcasing what you can build with PlayCanvas React" />
+        <meta
+            name="keywords"
+            content="3D, AR, glTF, Gaussian Splatting, JSX, PlayCanvas, React, VR, WebGL, WebGPU, WebXR"
+        />
+        <meta name="author" content="PlayCanvas" />
+
+        <meta property="og:title" content="PlayCanvas React - Examples" />
+        <meta property="og:description" content="Examples showcasing what you can build with PlayCanvas React" />
+        <meta property="og:image" content="img/playcanvas.png" />
+        <meta property="og:type" content="website" />
+
+        <!-- Sync points: theme-color and manifest.json's theme_color are --color-surface in
+             src/browser/browser.css; manifest.json's background_color is --color-bg. -->
+        <meta name="theme-color" content="#1a1a1a" />
+
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="PlayCanvas React" />
+        <link rel="manifest" href="manifest.json" />
     </head>
     <body>
         <div id="root"></div>
-        <script type="module" src="/src/main.tsx"></script>
+        <script type="module" src="/src/browser/main.tsx"></script>
     </body>
 </html>

@@ -6,10 +6,13 @@
  *   pnpm compare glb-loader            # one
  *   pnpm compare                       # all
  *
+ * It loads each example's own page, <slug>.html, the same page the examples
+ * browser frames.
+ *
  * How two live scenes become comparable pictures:
  * - both pages get the same held frame loop (requestAnimationFrame,
  *   performance.now, Date.now) and the same seeded Math.random, in place
- *   before any of their scripts run;
+ *   before any of their scripts run (scripts/frames.ts);
  * - each loads its assets in real time, with no frames running;
  * - then exactly the same number of frames is stepped on both, with the same
  *   time step, so a spinning cube has turned by the same angle in each.
@@ -23,6 +26,7 @@ import { parseArgs } from 'node:util';
 
 import { chromium, type Browser, type Page } from 'playwright-core';
 
+import { holdFrames, stepFrames } from './frames.ts';
 
 const { values: args, positionals } = parseArgs({
     allowPositionals: true,
@@ -73,47 +77,7 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
     });
     page.on('pageerror', (err) => log.push(err.message));
 
-    await page.addInitScript(() => {
-        // Two streams from fixed seeds. The example's own code (the page, its modules and its
-        // scripts) draws from the first; the engine, React and everything else draw from the
-        // second. The two pages stand on different libraries, and those draw for themselves as
-        // they go (the engine makes each entity's guid from 31 draws), so one shared stream hands
-        // the same `Math.random()` in an example different numbers in the original and the port.
-        const stream = (a: number) => () => {
-            a = (a + 0x6d2b79f5) | 0;
-            let t = Math.imul(a ^ (a >>> 15), 1 | a);
-            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
-        const own = stream(0x9e3779b9);
-        const library = stream(0x85ebca6b);
-        // Whose call it is: the frame that called Math.random. The originals' own code is served
-        // from examples/, a port's from src/examples/ and src/scripts/. This reads source URLs,
-        // so it only tells them apart on a dev server, where modules aren't bundled.
-        Math.random = () => {
-            const caller = new Error().stack?.split('\n')[2] ?? '';
-            return /\/examples\/|\/src\/scripts\//.test(caller) ? own() : library();
-        };
-        let now = 0;
-        let nextId = 1;
-        let queue = new Map<number, FrameRequestCallback>();
-        window.requestAnimationFrame = (cb) => {
-            queue.set(nextId, cb);
-            return nextId++;
-        };
-        window.cancelAnimationFrame = (id) => {
-            queue.delete(id);
-        };
-        const epoch = 1767268800000;
-        performance.now = () => now;
-        Date.now = () => epoch + now;
-        (window as unknown as { __step: (ms: number) => void }).__step = (ms) => {
-            now += ms;
-            const due = queue;
-            queue = new Map();
-            for (const cb of due.values()) cb(now);
-        };
-    });
+    await holdFrames(page);
 
     await page.goto(url);
     await page.waitForSelector('canvas', { timeout: 30_000 });
@@ -122,9 +86,7 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
     // what has loaded once the wait runs out, and let the picture say whether that was enough.
     await page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {});
     await new Promise((r) => setTimeout(r, 1500));
-    for (let i = 0; i < FRAMES; i++) {
-        await page.evaluate((ms) => (window as unknown as { __step: (ms: number) => void }).__step(ms), STEP_MS);
-    }
+    await stepFrames(page, FRAMES, STEP_MS);
     await new Promise((r) => setTimeout(r, 200));
     const image = await page.screenshot({ animations: 'disabled' });
     await context.close();
@@ -198,7 +160,7 @@ try {
         try {
             const [original, port] = await Promise.all([
                 render(`${args.original}${slug}.html`),
-                render(`http://localhost:${args.port}/#/${slug}?bare`)
+                render(`http://localhost:${args.port}/${slug}.html`)
             ]);
             const { changed, worstTile, sheet } = await sideBySide(original.image, port.image);
             writeFileSync(join(outDir, `${slug}.png`), Buffer.from(sheet.split(',')[1], 'base64'));

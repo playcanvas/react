@@ -1,0 +1,1050 @@
+/* The examples browser's own styles. The base is the Web Components examples browser's
+   (examples/css/browser.css in playcanvas/web-components): its theme, spacing and parts, with
+   ids turned into classes. What this browser adds is marked "Ours" below: the grid of
+   thumbnails, the source view and the controls that open them. */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+/* Outranks the display every control here sets, so hiding one is just the attribute */
+[hidden] {
+    display: none !important;
+}
+
+:root {
+    color-scheme: dark;
+
+    /* Sync points (values duplicated by necessity):
+       - index.html <meta name="theme-color">     = --color-surface (#1a1a1a)
+       - public/manifest.json theme_color         = --color-surface (#1a1a1a)
+       - public/manifest.json background_color    = --color-bg (#121212)
+       - src/style.css, src/example.css           = example pages do not load this file; they
+         carry their own copies of the shared literals. Update them together. */
+
+    --color-bg: #121212;                             /* page base / behind iframe */
+    --color-surface: #1a1a1a;                        /* sidebar, title bar */
+    --color-surface-raised: #242424;                 /* search input, QR modal */
+    --color-border: #333;
+    --color-border-strong: #4a4a4a;
+
+    --color-text: #e0e0e0;
+    --color-text-dim: #999;
+
+    --color-accent: #f60;                            /* PlayCanvas orange */
+    --color-accent-bright: #ff8533;                  /* active text, focus rings */
+    --color-focus: var(--color-accent-bright);
+    --color-accent-soft: rgba(255, 102, 0, 0.12);    /* active-row tint */
+
+    --color-hover: rgba(255, 255, 255, 0.07);        /* neutral hover fill */
+    --color-hover-strong: rgba(255, 255, 255, 0.12); /* pressed state */
+
+    --radius-s: 4px;
+    --radius-m: 6px;
+    --radius-l: 8px;
+    --radius-xl: 12px;
+
+    --titlebar-height: 48px;
+
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Base layout */
+body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: var(--color-bg);
+    color: var(--color-text);
+}
+
+.browser {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+}
+
+:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+}
+
+/* Sidebar */
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    background: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    height: 100dvh;
+    padding-left: env(safe-area-inset-left);
+}
+
+/* Header styles */
+.header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+    padding-top: max(16px, env(safe-area-inset-top));
+}
+
+.logo {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-m);
+}
+
+.header h2 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.3;
+    color: var(--color-text);
+}
+
+.header h2 span {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--color-text-dim);
+}
+
+.github-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    margin-left: auto;
+    border-radius: var(--radius-m);
+    color: var(--color-text-dim);
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.github-link:hover {
+    background: var(--color-hover);
+    color: var(--color-text);
+}
+
+/* Search */
+.search {
+    display: flex;
+    align-items: center;
+    position: relative;
+    margin: 0 16px 12px;
+}
+
+.search-icon {
+    position: absolute;
+    left: 11px;
+    color: var(--color-text-dim);
+    pointer-events: none;
+}
+
+.search-input {
+    width: 100%;
+    padding: 8px 60px 8px 34px;
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--color-text);
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-m);
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.search-input::placeholder {
+    color: var(--color-text-dim);
+}
+
+.search-input:focus {
+    border-color: var(--color-accent);
+}
+
+/* The custom clear button replaces the native one */
+.search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.search-kbd {
+    position: absolute;
+    right: 8px;
+    padding: 3px 6px;
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--color-text-dim);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-s);
+    pointer-events: none;
+}
+
+.search:focus-within .search-kbd,
+.search-input:not(:placeholder-shown) ~ .search-kbd {
+    display: none;
+}
+
+@media (hover: none) {
+    .search-kbd {
+        display: none;
+    }
+}
+
+.search-count {
+    display: none;
+    position: absolute;
+    right: 32px;
+    font-size: 11px;
+    color: var(--color-text-dim);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.search-input:not(:placeholder-shown) ~ .search-count {
+    display: block;
+}
+
+.search-clear {
+    display: none;
+    position: absolute;
+    right: 6px;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: none;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--color-text-dim);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.search-input:not(:placeholder-shown) ~ .search-clear {
+    display: flex;
+}
+
+.search-clear:hover {
+    background: var(--color-hover);
+    color: var(--color-text);
+}
+
+/* Example list styles */
+.example-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+}
+
+.example-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.example-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.example-list::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: var(--radius-s);
+}
+
+.example-list::-webkit-scrollbar-thumb:hover {
+    background: var(--color-border-strong);
+}
+
+.category-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-text-dim);
+    margin: 16px 8px 4px;
+}
+
+.category:first-of-type .category-title {
+    margin-top: 4px;
+}
+
+.category-list {
+    list-style: none;
+}
+
+.no-results {
+    padding: 16px 8px;
+    font-size: 13px;
+    color: var(--color-text-dim);
+}
+
+.example-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+    gap: 8px;
+    padding: 7px 8px 7px 12px;
+    margin: 1px 0;
+    border-radius: var(--radius-m);
+    transition: background-color 0.15s;
+}
+
+.example-row:hover {
+    background-color: var(--color-hover);
+}
+
+.example-row.active {
+    background-color: var(--color-accent-soft);
+}
+
+.example-row.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--color-accent);
+}
+
+.example-link {
+    color: var(--color-text);
+    font-size: 14px;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Stretched link: the whole row activates the example */
+.example-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.example-row.active .example-link {
+    color: var(--color-accent-bright);
+    font-weight: 500;
+}
+
+.row-actions {
+    display: flex;
+    gap: 2px;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 1;
+    opacity: 0.5;
+}
+
+/* Reveal on demand where a pointer can hover; touch keeps the always-visible fallback above.
+   opacity (not visibility/display) so the buttons stay in the tab order and :focus-within can
+   reach them; pointer-events blocks clicks on the invisible targets. */
+@media (hover: hover) {
+    .row-actions {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.12s ease;
+    }
+
+    .example-row:hover .row-actions,
+    .example-row:focus-within .row-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+.row-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-s);
+    background: none;
+    cursor: pointer;
+    color: var(--color-text-dim);
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.row-action:hover {
+    background: var(--color-hover-strong);
+    color: var(--color-text);
+}
+
+.example-row.active .row-action {
+    color: var(--color-accent-bright);
+}
+
+/* Main content */
+.main {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    height: 100dvh;
+    overflow: hidden;
+}
+
+/* Title bar */
+.title-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    height: var(--titlebar-height);
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 12px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.example-title {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    font-weight: 400;
+}
+
+.example-category {
+    font-size: 13px;
+    color: var(--color-text-dim);
+    white-space: nowrap;
+}
+
+.example-separator {
+    font-size: 13px;
+    color: var(--color-text-dim);
+    opacity: 0.5;
+}
+
+.example-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.title-bar-nav,
+.title-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+}
+
+/* The actions are a popover too - the narrow screen's menu, below - so in the bar they undo the
+   UA's popover styling. Author styles outrank the UA's, its display: none included. */
+.title-bar-actions {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    overflow: visible;
+}
+
+.title-bar-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--color-text-dim);
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+/* An action's name. In the bar it is only read out, and the title is its tooltip; the menu
+   shows it. */
+.title-bar-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.title-bar-button:hover {
+    background: var(--color-hover);
+    color: var(--color-text);
+}
+
+.title-bar-button:active {
+    background: var(--color-hover-strong);
+}
+
+.title-bar-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.title-bar-button:disabled:hover {
+    background: transparent;
+    color: var(--color-text-dim);
+}
+
+.title-bar-divider {
+    width: 1px;
+    height: 16px;
+    background: var(--color-border);
+    margin: 0 6px;
+    flex: none;
+}
+
+/* A way into XR, in the accent: it only shows when the device can enter it, and then it is the
+   thing to press */
+.title-bar-xr-button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    height: 28px;
+    padding: 0 10px 0 7px;
+    border: 1px solid rgba(255, 102, 0, 0.45);
+    border-radius: var(--radius-m);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-bright);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+
+.title-bar-xr-button:hover {
+    border-color: var(--color-accent);
+    background: rgba(255, 102, 0, 0.2);
+}
+
+/* Masks, so the icons take the button's color */
+.xr-icon {
+    width: 18px;
+    height: 18px;
+    background-color: currentColor;
+    -webkit-mask: center / 18px 18px no-repeat;
+    mask: center / 18px 18px no-repeat;
+}
+
+.xr-icon.icon-ar {
+    -webkit-mask-image: url("../img/ar.svg");
+    mask-image: url("../img/ar.svg");
+}
+
+.xr-icon.icon-vr {
+    -webkit-mask-image: url("../img/vr.svg");
+    mask-image: url("../img/vr.svg");
+}
+
+/* Hide menu toggle on desktop - it lives in the title bar on mobile */
+.menu-toggle {
+    display: none;
+}
+
+/* Only a narrow screen puts the actions behind a menu */
+.more-toggle {
+    display: none;
+}
+
+/* What the title bar is about: the frame, and over it whichever view is open */
+.viewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background: var(--color-bg);
+}
+
+/* Iframe and loading treatment */
+#example-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: var(--color-bg);
+    opacity: 1;
+    transition: opacity 0.25s ease;
+}
+
+.viewport.loading #example-frame {
+    opacity: 0;
+    transition-duration: 0.1s;
+}
+
+/* Spinner: the transition delay means fast loads never flash it */
+.viewport::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-top-color: var(--color-accent);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.viewport.loading::after {
+    opacity: 1;
+    animation: spin 0.8s linear infinite;
+    transition: opacity 0.15s ease 0.25s;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Sidebar overlay (mobile) */
+.sidebar-overlay {
+    display: none;
+}
+
+/* Mobile styles */
+@media (max-width: 768px) {
+    .browser {
+        display: block;
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    .menu-toggle {
+        display: flex;
+        width: 36px;
+        height: 36px;
+    }
+
+    .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100%;
+        width: 280px;
+        transform: translateX(-100%);
+        transition: transform 0.3s ease;
+        z-index: 1000;
+    }
+
+    .sidebar.open {
+        transform: translateX(0);
+        box-shadow: 0 0 40px rgba(0, 0, 0, 0.6);
+    }
+
+    .sidebar-overlay.open {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 999;
+    }
+
+    .main {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    /* The bar owns the notch region; its surface matches the theme-color meta */
+    .title-bar {
+        height: calc(var(--titlebar-height) + env(safe-area-inset-top));
+        padding-top: env(safe-area-inset-top);
+        padding-left: max(12px, env(safe-area-inset-left));
+    }
+}
+
+@media (max-width: 420px) {
+    .example-category,
+    .example-separator {
+        display: none;
+    }
+}
+
+/* Framed by another page, the browser is one example under its title bar: no sidebar to browse
+   with, and no neighbors to step to, none of which is rendered. That leaves the bar room for its
+   row of actions even on a phone, so an embed never needs the menu below. main.tsx sets the
+   class. */
+.embedded .browser {
+    grid-template-columns: 1fr;
+}
+
+/* Too narrow for the browser's row of actions: they drop down from the bar's right edge instead,
+   as a menu in which each shows its name. Browsers without popovers keep them in the bar. */
+@supports selector(:popover-open) {
+    @media (max-width: 540px) {
+        :root:not(.embedded) .more-toggle {
+            display: flex;
+        }
+
+        :root:not(.embedded) .title-bar-actions {
+            position: fixed;
+            inset: auto;
+            top: calc(var(--titlebar-height) + env(safe-area-inset-top) + 4px);
+            right: max(8px, env(safe-area-inset-right));
+            flex-direction: column;
+            align-items: stretch;
+            gap: 2px;
+            min-width: 220px;
+            /* A screen too short for the menu scrolls it rather than cutting it off */
+            max-height: calc(100dvh - var(--titlebar-height) - env(safe-area-inset-top) - 12px);
+            overflow-y: auto;
+            padding: 6px;
+            background: var(--color-surface-raised);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-l);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+            color: var(--color-text);
+        }
+
+        :root:not(.embedded) .title-bar-actions:not(:popover-open) {
+            display: none;
+        }
+
+        :root:not(.embedded) .title-bar-actions .title-bar-button {
+            flex: none;
+            justify-content: flex-start;
+            gap: 12px;
+            width: auto;
+            height: 40px;
+            padding: 0 12px;
+            color: var(--color-text);
+            font-family: inherit;
+            font-size: 14px;
+        }
+
+        :root:not(.embedded) .title-bar-actions .title-bar-button svg {
+            flex: none;
+            color: var(--color-text-dim);
+        }
+
+        :root:not(.embedded) .title-bar-actions .title-bar-label {
+            position: static;
+            width: auto;
+            height: auto;
+            overflow: visible;
+            clip-path: none;
+        }
+
+        :root:not(.embedded) .title-bar-actions .title-bar-divider {
+            width: auto;
+            height: 1px;
+            margin: 4px 6px;
+        }
+    }
+}
+
+/* QR Code Modal styles */
+.qr-modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    margin: 0;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+
+.qr-modal[open] {
+    animation: modal-in 0.18s ease;
+}
+
+@keyframes modal-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.96);
+    }
+}
+
+.qr-modal::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.qr-modal-content {
+    position: relative;
+    padding: 20px 24px 24px;
+    text-align: center;
+}
+
+.qr-modal-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--color-text-dim);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.qr-modal-close:hover {
+    background: var(--color-hover);
+    color: var(--color-text);
+}
+
+.qr-modal-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text);
+    margin: 0 20px 14px;
+}
+
+.qr-code {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 164px;
+    min-height: 164px;
+    background: #fff; /* the QR quiet zone is functional - deliberately light */
+    padding: 12px;
+    border-radius: var(--radius-l);
+    color: #333;
+    font-size: 13px;
+}
+
+.qr-code img {
+    display: block;
+    margin: 0 auto;
+}
+
+.qr-modal-caption {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--color-text-dim);
+}
+
+/* Ours: a title bar button that holds a view open */
+.title-bar-button[aria-pressed="true"] {
+    background: var(--color-accent-soft);
+    color: var(--color-accent-bright);
+}
+
+/* Ours: a view over the frame. The example keeps running underneath, so closing the view
+   returns to it as it was. */
+.view {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--color-bg);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+}
+
+/* Ours: the grid, every example as a picture of itself, under the sidebar's own headings */
+.grid {
+    overflow-y: auto;
+    padding: 4px 24px max(32px, env(safe-area-inset-bottom));
+    padding-right: max(24px, env(safe-area-inset-right));
+}
+
+.grid .category-title {
+    margin: 24px 0 10px;
+}
+
+.grid-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 20px 16px;
+    list-style: none;
+}
+
+.card {
+    display: block;
+    border-radius: var(--radius-l);
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.card:focus-visible {
+    outline-offset: 4px;
+}
+
+/* The pictures are 16:10, the shape pnpm compare renders an example at */
+.card-image {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border-radius: var(--radius-l);
+    background: var(--color-surface);
+    outline: 1px solid var(--color-border);
+    outline-offset: -1px;
+    transition: outline-color 0.15s;
+}
+
+.card:hover .card-image {
+    outline-color: var(--color-border-strong);
+}
+
+.card[aria-current] .card-image {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+}
+
+.card-name {
+    display: block;
+    margin: 8px 2px 0;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.card[aria-current] .card-name {
+    color: var(--color-accent-bright);
+    font-weight: 500;
+}
+
+.grid .no-results {
+    padding: 24px 0;
+}
+
+/* Ours: the source view, the example's own TSX */
+.source {
+    display: flex;
+    flex-direction: column;
+}
+
+.source-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    height: 40px;
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 20px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.source-path {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.source-action {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    height: 28px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--color-text-dim);
+    font-family: inherit;
+    font-size: 12px;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.source-action:hover {
+    background: var(--color-hover);
+    color: var(--color-text);
+}
+
+.source-code {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 14px 20px max(24px, env(safe-area-inset-bottom)) 0;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    tab-size: 4;
+    color: var(--color-text);
+    counter-reset: line;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+}
+
+.source-code code {
+    font: inherit;
+}
+
+/* Line numbers are generated, so selecting and copying takes the code alone */
+.source-line::before {
+    counter-increment: line;
+    content: counter(line);
+    display: inline-block;
+    width: 52px;
+    padding-right: 18px;
+    text-align: right;
+    color: var(--color-text-dim);
+    opacity: 0.55;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+    .grid {
+        padding-left: max(16px, env(safe-area-inset-left));
+        padding-right: max(16px, env(safe-area-inset-right));
+    }
+
+    .grid-list {
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 16px 12px;
+    }
+
+    .source-bar {
+        padding-left: max(16px, env(safe-area-inset-left));
+    }
+
+    .source-line::before {
+        width: 40px;
+        padding-right: 14px;
+    }
+}
+
+/* Placed last so the override ordering is explicit */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

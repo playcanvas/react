@@ -27,6 +27,7 @@ pnpm dev --host 0.0.0.0 --port <5300 + N> --strictPort &   # N is your slot
 # write src/examples/<slug>.tsx
 pnpm typecheck
 pnpm compare <slug> --port <5300 + N>
+pnpm thumbnails <slug> --port <5300 + N>     # once it matches: the browser's picture of it
 ```
 
 Read all of `.original/<slug>/` before writing anything. `src/examples/glb-loader.tsx`
@@ -36,12 +37,13 @@ and `shoe-configurator.tsx` are finished ports to copy the shape of.
 
 | Yours | Path |
 |---|---|
-| The port | `src/examples/<slug>.tsx`. The file name is the slug; the gallery finds it by itself |
+| The port | `src/examples/<slug>.tsx`. The file name is the slug; the browser finds it by itself, and takes its name and category from the catalog in `src/examples.ts` |
 | The page's own CSS, if the original has a `<style>` block or its own stylesheet | `src/examples/<slug>.css`, copied verbatim and imported by the port |
 | Scripts the original loads from `assets/scripts/` | `src/scripts/<name>.mjs`, copied **unchanged** |
 | Notes | `notes/<slug>.md`: library gaps and traps you hit |
+| The browser's picture of the port | `src/browser/thumbnails/<slug>.webp`, written by `pnpm thumbnails <slug>` |
 
-`src/lib/`, `scripts/` and this file are shared. Add to `src/lib/` only what
+`src/lib/`, `src/browser/`, `src/page/`, `scripts/` and this file are shared. Add to `src/lib/` only what
 your brief says you own. If you need something else there, or a change in
 `packages/lib`, make the smallest change that works and list it under "Shared
 changes" in your handoff. Never edit another example.
@@ -92,8 +94,8 @@ Details that decide whether the picture matches:
   overlays) is JSX rendered with `createPortal(…, document.body)` from inside
   the `<Application>`, with the original's class names. The shared button and
   panel styles are already in `src/example.css`.
-- **The shared `js/example.mjs`** (MiniStats, the XR buttons) is the gallery's
-  job, not the port's. Leave it out.
+- **The shared `js/example.mjs`** (MiniStats, the XR buttons) is the site's
+  job, not the port's: `src/page/Site.tsx` adds it to every page. Leave it out.
 - **Physics.** The simulation steps with the frame clock by itself, so compare
   is repeatable. Three things decide whether it also matches:
   - Give every `<Collision>` its `type`, `box` where the original has none.
@@ -128,6 +130,19 @@ Details that decide whether the picture matches:
 - **The original isn't repeatable** (real time, video, a camera feed). Say so
   in your handoff with the compare picture, and describe what you checked by
   eye instead.
+
+## The site around a port
+
+A port is served as a whole page, `<slug>.html`, like its original. That page
+(`example.html`, `src/page/`) is the port and nothing else: it is what
+`pnpm compare` loads, what a QR code or "open in a new tab" opens, and what the
+examples browser (`index.html`, `src/browser/`) shows in a frame. The browser
+is a React build of the Web Components examples browser, and opens an example
+at `#<slug>.html`.
+
+A port needs a whole document because it portals its controls into
+`document.body`, may style `body` and may scroll the page. So nothing of the
+browser's reaches it: not its stylesheet, not its keys.
 
 ## Slots
 
