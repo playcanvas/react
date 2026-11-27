@@ -17,13 +17,12 @@
  * Writes .compare/<slug>.png (original, port, differing pixels) and exits 1
  * if a port differs from its original by more than the limit.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { chromium, type Browser, type Page } from 'playwright-core';
 
-import { EXAMPLES } from '../src/examples.ts';
 
 const { values: args, positionals } = parseArgs({
     allowPositionals: true,
@@ -45,7 +44,11 @@ const FRAMES = Number(args.frames);
 const PIXEL_TOLERANCE = 48;
 const MAX_CHANGED = 0.01;
 
-const slugs = positionals.length ? positionals : EXAMPLES.map((e) => e.slug);
+const all = readdirSync(join(import.meta.dirname, '..', 'src', 'examples'))
+    .filter((f) => f.endsWith('.tsx'))
+    .map((f) => f.replace(/\.tsx$/, ''))
+    .sort();
+const slugs = positionals.length ? positionals : all;
 
 const browser: Browser = await chromium.launch({
     channel: 'chrome',

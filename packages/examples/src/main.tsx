@@ -2,8 +2,9 @@ import { lazy, StrictMode, Suspense, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { original } from './assets.ts';
-import { EXAMPLES } from './examples.ts';
+import { EXAMPLES, label } from './examples.ts';
 import './style.css';
+import './example.css';
 
 const pages = new Map(EXAMPLES.map((e) => [e.slug, lazy(e.load)]));
 
@@ -28,7 +29,7 @@ function App() {
                 <ul>
                     {EXAMPLES.map((e) => (
                         <li key={e.slug}>
-                            <a href={`#/${e.slug}`}>{e.title}</a>
+                            <a href={`#/${e.slug}`}>{label(e.slug)}</a>
                         </li>
                     ))}
                 </ul>
@@ -42,7 +43,7 @@ function App() {
             {!bare() && (
                 <header className="bar">
                     <a href="#/">← Examples</a>
-                    <span>{example.title}</span>
+                    <span>{label(example.slug)}</span>
                     <a href={original(slug)} target="_blank" rel="noreferrer">
                         Web Components original
                     </a>

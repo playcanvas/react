@@ -9,7 +9,8 @@
         "build": "tsc --noEmit && vite build",
         "preview": "vite preview",
         "typecheck": "tsc --noEmit",
-        "compare": "node scripts/compare.ts"
+        "compare": "node scripts/compare.ts",
+        "original": "node scripts/original.ts"
     },
     "dependencies": {
         "@playcanvas/react": "workspace:*",

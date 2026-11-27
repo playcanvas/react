@@ -3,16 +3,18 @@ import { EnvLighting, Quat, Vec3, type Texture } from 'playcanvas';
 import { useEffect } from 'react';
 
 /**
- * The equivalent of `<pc-sky asset lighting>`: shows an equirect HDR as the
- * skybox and, with `lighting`, lights the scene from it.
+ * The equivalent of `<pc-sky>`: shows an equirect HDR as the skybox and, with
+ * `lighting`, lights the scene from it. `enabled={false}` hides the sky and
+ * keeps its light, as the original does.
  *
- * `<Environment>` in @playcanvas/react 0.11 takes a prefiltered atlas for
- * lighting and can't build one from an HDR, so this goes through the app.
- * It is a gap in the library, noted in PORTING.md.
+ * `<Environment>` in @playcanvas/react takes a prefiltered atlas for lighting
+ * and can't build one from an HDR, so this goes through the app (PORTING.md,
+ * "Library gaps").
  */
-export function Sky({ src, lighting = false, type = 'infinite', intensity = 1, rotation = [0, 0, 0] }: {
+export function Sky({ src, lighting = false, enabled = true, type = 'infinite', intensity = 1, rotation = [0, 0, 0] }: {
     src: string;
     lighting?: boolean;
+    enabled?: boolean;
     type?: 'box' | 'dome' | 'infinite';
     intensity?: number;
     rotation?: [number, number, number];
@@ -50,6 +52,12 @@ export function Sky({ src, lighting = false, type = 'infinite', intensity = 1, r
             envAtlas?.destroy();
         };
     }, [app, asset, lighting, type, intensity, rx, ry, rz]);
+
+    useEffect(() => {
+        // Its own effect: scene.sky.enabled is cheap to flip and must not rebuild the cubemap.
+        if (!asset?.resource) return;
+        app.scene.sky.enabled = enabled;
+    }, [app, asset, enabled]);
 
     return null;
 }

@@ -1,0 +1,124 @@
+/* The page's own controls: buttons and panels over the scene.
+   Copied from the Web Components examples (examples/css/example.css) so a
+   port's controls are pixel-identical to its original's. Keep in sync. */
+
+/* A row of buttons in a corner: a page's own, like Reset, or on a page opened by itself, the way
+   into XR that js/example.mjs adds */
+.example-button-container {
+    position: absolute;
+    right: max(16px, env(safe-area-inset-right));
+    display: flex;
+    gap: 8px;
+}
+
+.example-button-container.bottom-right {
+    bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.example-button-container.top-right {
+    top: max(16px, env(safe-area-inset-top));
+}
+
+/* Dark glass, matching the shell's chrome: translucent #121212 over the scene, hairline light
+   border to carry the edge on dark scenes */
+.example-button {
+    display: flex;
+    position: relative;
+    height: 40px;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    padding: 0 16px;
+    margin: 0;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+    color: rgba(255, 255, 255, 0.92);
+    font-weight: 600;
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+    .example-button {
+        background-color: rgba(18, 18, 18, 0.88);
+    }
+}
+
+.example-button:hover {
+    background-color: rgba(18, 18, 18, 0.82);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #fff;
+}
+
+.example-button:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: 2px;
+}
+
+.example-button.icon {
+    width: 40px;
+    padding: 0;
+}
+
+/* Icons are masks rather than background images, so they tint via currentColor - the mixed
+   source fills and viewBoxes are irrelevant because only the SVG's alpha channel is used */
+.example-button.icon::before {
+    content: "";
+    width: 24px;
+    height: 24px;
+    background-color: currentColor;
+    -webkit-mask: center / 24px 24px no-repeat;
+    mask: center / 24px 24px no-repeat;
+}
+
+.example-button.icon.icon-ar::before {
+    -webkit-mask-image: url("./img/ar.svg");
+    mask-image: url("./img/ar.svg");
+}
+
+.example-button.icon.icon-vr::before {
+    -webkit-mask-image: url("./img/vr.svg");
+    mask-image: url("./img/vr.svg");
+}
+
+/* A page's own control panel, marked with this class. The page styles and places it, but on a
+   narrow screen it docks along the bottom edge: full width, its controls kept to a comfortable
+   width in the middle and clear of the notch and the home indicator. It keeps its own look, top
+   border and top corners. body > outranks the page's rules for its panel, which come after this
+   file. */
+@media (max-width: 720px) {
+    body > .example-panel {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: auto;
+        padding-right: max(16px, env(safe-area-inset-right), calc(50% - 250px));
+        padding-bottom: max(14px, env(safe-area-inset-bottom));
+        padding-left: max(16px, env(safe-area-inset-left), calc(50% - 250px));
+        border-right-width: 0;
+        border-bottom-width: 0;
+        border-left-width: 0;
+        border-bottom-right-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+
+    /* The way into XR on a page opened by itself rides on top of the docked panel, lifted by its
+       height, which js/example.mjs publishes */
+    body:has(> .example-panel) .example-button-container.bottom-right {
+        bottom: calc(var(--example-panel-height) + 12px);
+    }
+}
+
+/* Placed last so the override ordering is explicit */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
