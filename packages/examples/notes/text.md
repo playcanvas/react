@@ -41,10 +41,20 @@ text fades into the scene's fog. The engine's default text material has fog
 off, and `<Element>` has no prop for it. Without it the crawl was drawn at
 full brightness all the way up.
 
-Workaround in the port: `TextFog`, which sets the same private field. That
-material is the engine's shared default text material, as it is in the
-original.
+Workaround in the port: an effect that sets `useFog` on
+`app.systems.element.getTextElementMaterial(false, true, false)`, the engine's
+shared material for world-space text in an MSDF font. That is the material the
+original reaches through `component._text._material`.
 
-Compare called the unfogged version a `match` at 0.93%: the text covers less
-than 1% of the frame, so every glyph pixel could differ and still pass. Open
-the picture for a scene that is mostly background.
+Don't reach it through the element as the original does. A text element holds
+the bitmap-font material until its font is bound, which happens a moment after
+`<Element>` mounts. My first version set `useFog` on `entity.element._text._material`
+in a layout effect after `<Element>`. It matched on the dev server, where
+StrictMode runs the effect twice, and was unfogged in the production build,
+where it runs once and finds the bitmap-font material.
+
+Compare called the unfogged version a `match` at 0.93%, on the dev server at
+first and again on the production build: the text covers less than 1% of the
+frame, so every glyph pixel could differ and still pass. Open the picture for
+a scene that is mostly background, and compare the production build too
+(`pnpm build`, then `pnpm preview` on your port).

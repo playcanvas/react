@@ -44,6 +44,15 @@ function Scene() {
         };
     }, [app]);
 
+    // <pc-element> turns fog on for the material its text is drawn with; the engine leaves it off
+    // and <Element> has no prop for it. Without this the crawl doesn't fade into the fog. This is
+    // the engine's shared material for world-space text in an MSDF font, the one the original
+    // reaches through its element. See notes/text.md.
+    useEffect(() => {
+        const material: StandardMaterial = app.systems.element!.getTextElementMaterial(false, true, false);
+        material.useFog = true;
+    }, [app]);
+
     // The original's <pc-asset>s are loaded before its scene is built. Here the scene waits for
     // the font too, and not only for that: an <Element> mounted later than its <Entity> loses the
     // entity's position. See notes/2d-screen.md.
@@ -70,7 +79,6 @@ function Scene() {
                     text={TEXT}
                 />
                 <ElementWidth width={2.65} />
-                <TextFog />
                 <Script script={TextCrawl} />
             </Entity>
         </>
@@ -87,22 +95,6 @@ function ElementWidth({ width }: { width: number }) {
     const entity = useParent();
     useLayoutEffect(() => {
         if (entity.element) entity.element.width = width;
-    });
-    return null;
-}
-
-/**
- * <pc-element> turns fog on for the material its text is drawn with; the engine leaves it off,
- * and <Element> has no prop for it. Without this the crawl doesn't fade into the scene's fog.
- * Like the original, it reaches the engine's private text material, which every text element
- * without a material of its own shares. See notes/text.md.
- */
-function TextFog() {
-    const entity = useParent();
-    useLayoutEffect(() => {
-        const element = entity.element as unknown as { _text?: { _material?: StandardMaterial } } | undefined;
-        const material = element?._text?._material;
-        if (material) material.useFog = true;
     });
     return null;
 }
