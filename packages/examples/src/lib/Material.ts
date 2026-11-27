@@ -51,6 +51,10 @@ export type MaterialProps = Omit<StandardMaterialProps, MapName | ColorName> & C
  *       const { asset: tiles } = useTexture(asset('textures/dark-tiles.png'));
  *       const ground = useMaterial({ diffuseMap: tiles });
  *
+ *   The `<pc-asset>`'s own texture options go to `useTexture`, under `data`:
+ *   `anisotropy="16"` is `useTexture(url, { data: { anisotropy: 16 } })`, and
+ *   `srgb` is `{ data: { srgb: true } }`.
+ *
  * The `roughness` and `roughness-map` aliases are not here: write them as what
  * they stand for, `gloss` or `glossMap` with `glossInvert: true`.
  */
