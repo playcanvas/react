@@ -41,6 +41,13 @@ const getNearestCommonAncestor = (a: GraphNode | null, b: GraphNode | null): Gra
     return null; // No common ancestor found
 };
 
+/**
+ * What the picker returns for a hit. A mesh instance carries its entity as `node`. The
+ * GSplatComponent of a unified splat, which the picker returns from engine 2.16, carries it as
+ * `entity`.
+ */
+type PickerHit = { node?: GraphNode; entity?: Entity };
+
 const getEntityAtPointerEvent = async (
     app: AppBase,
     picker: Picker,
@@ -75,13 +82,10 @@ const getEntityAtPointerEvent = async (
     // prepare the picker and perform picking
     try {
         picker.prepare(activeCamera, app.scene);
-        const [hit] = await picker.getSelectionAsync(x * scaleX, y * scaleY);
+        const [hit]: PickerHit[] = await picker.getSelectionAsync(x * scaleX, y * scaleY);
         if (!hit) return null;
 
-        // A mesh instance has a `node`. For a unified splat the picker returns its GSplatComponent
-        // (engine 2.16 and later), which has an `entity` instead.
-        const { node, entity } = hit as unknown as { node?: Entity; entity?: Entity };
-        return node ?? entity ?? null;
+        return (hit.node as Entity | undefined) ?? hit.entity ?? null;
     } catch {
         // The picker can fail if the camera is not active or the canvas is not visible
         return null;
