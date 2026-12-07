@@ -80,7 +80,7 @@ function Biker() {
     if (!biker) return null;
     return (
         <Entity name="biker" rotation={[180, 0, 0]}>
-            {/* The engine's gsplat is unified by default. <GSplat> defaults it to false (notes/video-recorder.md). */}
+            {/* The engine's gsplat is unified by default. <GSplat> defaults it to false. */}
             <GSplat asset={biker} unified />
         </Entity>
     );

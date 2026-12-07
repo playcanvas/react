@@ -40,7 +40,7 @@ export default function SplatFlipbook() {
                 <XrScripts />
             </Entity>
             <Entity name="animated-splat" rotation={[0, -90, 180]}>
-                {/* The engine's gsplat is unified by default, which the flipbook needs. <GSplat> defaults it to false (notes/splat-flipbook.md). */}
+                {/* The engine's gsplat is unified by default, which the flipbook needs. <GSplat> defaults it to false. */}
                 <GSplat castShadows unified />
                 <Script
                     script={GSplatFlipbook}

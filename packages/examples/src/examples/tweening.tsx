@@ -54,7 +54,7 @@ export default function Tweening() {
                 src={asset('models/star.glb')}
                 onReady={(entity) => (star.current = entity)}
                 // <Entity> has no pointerenter/pointerleave. Its over/out bubble to this entity only when the pointer
-                // enters or leaves the whole model, which is the same moment (notes/tweening.md).
+                // enters or leaves the whole model, which is the same moment.
                 onPointerOver={() => play(0)}
                 onPointerOut={() => play(1)}
                 onClick={() => play(2)}

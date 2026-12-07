@@ -1,7 +1,6 @@
 /**
  * Holds a page's frame loop, so a scene can be rendered at a chosen moment
- * and come out the same every time. `pnpm compare` and `pnpm thumbnails` both
- * capture this way.
+ * and come out the same every time. `pnpm compare` captures this way.
  *
  * Before any of the page's scripts run, requestAnimationFrame, performance.now
  * and Date.now are replaced with a clock that only moves when stepped, and

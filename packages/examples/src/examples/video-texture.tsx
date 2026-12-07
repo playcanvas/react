@@ -20,7 +20,7 @@ const CATCHER_SCALE = new Vec3(2, 3, 3);
 // The script stops its video and takes it out of the page in destroy(), but the engine never calls
 // that: it fires a 'destroy' event. The original page never destroys the script. React does, on
 // leaving the example and once at mount under StrictMode, and each time a hidden video was left
-// playing. See notes/video-texture.md.
+// playing.
 const cleanUpOnDestroy = (script: PcScript | null) => {
     script?.once('destroy', () => (script as InstanceType<typeof VideoTextureScript>).destroy());
 };

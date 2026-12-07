@@ -9,8 +9,8 @@ import { useEffect } from 'react';
  * keeps its light, as the original does.
  *
  * `<Environment>` in @playcanvas/react takes a prefiltered atlas for lighting
- * and can't build one from an HDR, so this goes through the app (PORTING.md,
- * "Library gaps").
+ * and can't build one from an HDR, so this goes through the app (STATUS.md,
+ * "Library gaps the ports found").
  */
 export function Sky({
     src,

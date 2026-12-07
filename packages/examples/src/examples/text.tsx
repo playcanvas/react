@@ -9,7 +9,7 @@ import { asset } from '../assets.ts';
 import { TextCrawl } from '../scripts/text-crawl.mjs';
 
 // Library gap: <Element color> is typed as a string, but for a text element the string reaches the
-// engine as it is and the color becomes NaN. A Color goes through. See notes/text.md.
+// engine as it is and the color becomes NaN. A Color goes through.
 const COLOR = new Color().fromString('#ffe81f') as unknown as string;
 
 const TEXT = `It is a period of civil war. Rebel spaceships, striking from a hidden base, have won their first victory against the evil Galactic Empire.
@@ -31,7 +31,7 @@ function Scene() {
     const { asset: tradeGothic } = useFont(asset('fonts/trade-gothic-bold.json'));
 
     // Library gap: there is no component for the scene's own settings, so <pc-scene fog="linear"
-    // fog-start="0" fog-end="8" fog-color="black"> is set on the engine scene. See notes/text.md.
+    // fog-start="0" fog-end="8" fog-color="black"> is set on the engine scene.
     useEffect(() => {
         const { fog } = app.scene;
         fog.type = FOG_LINEAR;
@@ -47,7 +47,7 @@ function Scene() {
     // <pc-element> turns fog on for the material its text is drawn with; the engine leaves it off
     // and <Element> has no prop for it. Without this the crawl doesn't fade into the fog. This is
     // the engine's shared material for world-space text in an MSDF font, the one the original
-    // reaches through its element. See notes/text.md.
+    // reaches through its element.
     useEffect(() => {
         const material: StandardMaterial = app.systems.element!.getTextElementMaterial(false, true, false);
         material.useFog = true;
@@ -55,7 +55,7 @@ function Scene() {
 
     // The original's <pc-asset>s are loaded before its scene is built. Here the scene waits for
     // the font too, and not only for that: an <Element> mounted later than its <Entity> loses the
-    // entity's position. See notes/2d-screen.md.
+    // entity's position.
     if (!tradeGothic) return null;
 
     return (
@@ -88,8 +88,7 @@ function Scene() {
 /**
  * Library gap: <Element> applies `width` before `autoWidth={false}`, so the automatic width of a
  * text that isn't set yet replaces it and stays. This sets the width again on the engine
- * component. Place it right after <Element>, which applies its props on every render. See
- * notes/text.md.
+ * component. Place it right after <Element>, which applies its props on every render.
  */
 function ElementWidth({ width }: { width: number }) {
     const entity = useParent();

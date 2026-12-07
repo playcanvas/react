@@ -221,8 +221,7 @@ function Scene() {
                     {/* The spools turn slowly, the fan and its turbine slower than the core.
                         `enabled` is written before `speed` on purpose: <Script> stops comparing
                         its props at the first one with an equals() method, a Vec3 here, so a
-                        change in a prop after it never reaches the script
-                        (notes/clipping-planes.md). */}
+                        change in a prop after it never reaches the script. */}
                     <Node name="LowSpool">
                         <Script script={Rotate} enabled={spin} speed={LOW_SPOOL} />
                     </Node>

@@ -50,7 +50,7 @@ export default function GlbAnimation() {
                 scale={[3, 3, 3]}
                 onReady={(_entity, model) => setTRex(model)}
             >
-                {/* <pc-anim> plays on its own. <Anim> re-applies `playing: false` on every render unless told otherwise (notes/glb-animation.md). */}
+                {/* <pc-anim> plays on its own. <Anim> re-applies `playing: false` on every render unless told otherwise. */}
                 {tRex && <Anim asset={tRex} playing />}
             </Model>
             <Entity name="shadow-catcher">

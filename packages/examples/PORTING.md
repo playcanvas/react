@@ -13,8 +13,8 @@ with `@playcanvas/react`**: don't improve it, restyle it or simplify it.
 3. The port's console is clean (compare fails on an error).
 4. Every control the original has works the same in the port. Compare only
    sees the resting frame, so click through both yourself.
-5. `STATUS.md` has the port's row, and `notes/<slug>.md` says what the port
-   found missing or different in the library.
+5. `STATUS.md` has the port's row, and its list of library gaps has anything
+   new the port found missing or different in the library.
 
 If compare says `DIFFER`, open `.compare/<slug>.png` (original, port,
 differing pixels) and fix the port. Don't raise the limit and don't change the
@@ -26,19 +26,18 @@ From `packages/examples`:
 
 ```sh
 pnpm install              # once
-pnpm original <slug>      # the original's HTML and code → .original/<slug>/
 pnpm dev --port 5300 &
 # write src/examples/<slug>.tsx
 pnpm typecheck
 pnpm compare <slug>
-pnpm thumbnails <slug>    # once it matches: the browser's picture of it
 ```
 
-`compare` and `thumbnails` look for the dev server on port 5300; `--port`
-names another.
+`compare` looks for the dev server on port 5300; `--port` names another.
 
-Read all of `.original/<slug>/` before writing anything. `src/examples/glb-loader.tsx`
-and `shoe-configurator.tsx` are finished ports to copy the shape of.
+Read all of the original before writing anything: its page,
+`examples/<slug>.html` in web-components, and every script and stylesheet the
+page loads. `src/examples/glb-loader.tsx` and `shoe-configurator.tsx` are
+finished ports to copy the shape of.
 
 ## What a port is made of
 
@@ -47,12 +46,10 @@ and `shoe-configurator.tsx` are finished ports to copy the shape of.
 | The port                                                                        | `src/examples/<slug>.tsx`. The file name is the slug; the browser finds it by itself, and takes its name and category from the catalog in `src/examples.ts` |
 | The page's own CSS, if the original has a `<style>` block or its own stylesheet | `src/examples/<slug>.css`, copied verbatim and imported by the port                                                                                         |
 | Scripts the original loads from `assets/scripts/`                               | `src/scripts/<name>.mjs`, copied **unchanged**                                                                                                              |
-| Notes                                                                           | `notes/<slug>.md`: library gaps and traps you hit                                                                                                           |
-| The browser's picture of the port                                               | `src/browser/thumbnails/<slug>.webp`, written by `pnpm thumbnails <slug>`                                                                                   |
 
 `src/lib/`, `src/browser/`, `src/page/` and `scripts/` are shared by every
 example. If a port needs something new there, or a change in `packages/lib`,
-make the smallest change that works and say so in the port's notes. A port
+make the smallest change that works and say so in a comment there. A port
 never edits another example.
 
 ## Translation
@@ -152,8 +149,7 @@ Details that decide whether the picture matches:
     resting, bouncing, walking and jumping give the same numbers in both; a
     body pushed against a mesh collider can end about a centimetre away, and
     a scene with mesh colliders warns in the console that the build has no
-    `btScaledBvhTriangleMeshShape`. That is the library's to fix, not a port's
-    (`notes/first-person-controller.md`).
+    `btScaledBvhTriangleMeshShape`. That is the library's to fix, not a port's.
 
 ## When the port can't match
 
@@ -167,17 +163,16 @@ Details that decide whether the picture matches:
   element to hand it. Stop, and say so in `STATUS.md`.
 - **A component exists but lacks a prop or behaves differently.** Reach the
   engine through `useApp()` or a ref in the example, with a comment naming the
-  gap, and record it in `notes/<slug>.md`. `src/lib/Sky.tsx` is the model: a
-  small stand-in that says which gap it covers.
+  gap, and add it to the list of gaps in `STATUS.md`. `src/lib/Sky.tsx` is the
+  model: a small stand-in that says which gap it covers.
 - **The original isn't repeatable** (real time, video, a camera feed). Say so
-  in `STATUS.md` and in the port's notes, and describe what you checked by
-  eye instead.
+  in `STATUS.md`, and describe what you checked by eye instead.
 
 ## The site around a port
 
 A port is served as a whole page, `<slug>.html`, like its original. That page
 (`example.html`, `src/page/`) is the port and nothing else: it is what
-`pnpm compare` loads, what a QR code or "open in a new tab" opens, and what the
+`pnpm compare` loads, what "open in a new tab" opens, and what the
 examples browser (`index.html`, `src/browser/`) shows in a frame. The browser
 is a React build of the Web Components examples browser, and opens an example
 at `#<slug>.html`.

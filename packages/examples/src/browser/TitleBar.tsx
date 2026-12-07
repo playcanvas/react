@@ -8,20 +8,18 @@ import type { XrMode } from '../xr.ts';
 
 import {
     FullscreenIcon,
-    GridIcon,
     MenuIcon,
     MoreIcon,
     NextIcon,
     OpenIcon,
     OriginalIcon,
     PrevIcon,
-    QrIcon,
     SourceIcon
 } from './icons.tsx';
 import { hrefOf, useMediaQuery } from './routing.ts';
 
-/** The view over the frame: the example itself, the grid of all of them, or its source. */
-export type View = 'example' | 'grid' | 'source';
+/** The view over the frame: the example itself, or its source. */
+export type View = 'example' | 'source';
 
 interface TitleBarProps {
     example: Example;
@@ -35,7 +33,6 @@ interface TitleBarProps {
     /** Steps to the previous or next example; undefined at either end of the list. */
     onPrev?: () => void;
     onNext?: () => void;
-    onQr: () => void;
     onFullscreen: () => void;
     /** The button that opens the sidebar on a narrow screen. */
     menuRef: RefObject<HTMLButtonElement | null>;
@@ -52,7 +49,6 @@ export function TitleBar({
     onEnterXr,
     onPrev,
     onNext,
-    onQr,
     onFullscreen,
     menuRef,
     menuOpen,
@@ -153,16 +149,6 @@ export function TitleBar({
                         >
                             <NextIcon />
                         </button>
-                        <button
-                            type="button"
-                            className="title-bar-button"
-                            aria-label="All examples"
-                            aria-pressed={view === 'grid'}
-                            title="All examples"
-                            onClick={toggle('grid')}
-                        >
-                            <GridIcon />
-                        </button>
                     </div>
                     <div className="title-bar-divider" role="presentation" />
                 </>
@@ -201,10 +187,6 @@ export function TitleBar({
                     <span className="title-bar-label">Web Components original</span>
                 </a>
                 <div className="title-bar-divider" role="presentation" />
-                <button type="button" className="title-bar-button" title="View QR code for mobile" onClick={act(onQr)}>
-                    <QrIcon />
-                    <span className="title-bar-label">Show QR code</span>
-                </button>
                 <a
                     className="title-bar-button"
                     href={embedded ? hrefOf(example) : pagePath(example)}

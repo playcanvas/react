@@ -56,8 +56,8 @@ function useOffered(app: AppBase | null) {
  * examples' js/example.mjs: MiniStats when the URL asks for it, and the page's way into AR or VR.
  *
  * The site's own controls live in the browser's title bar, so nothing of the site's sits over an
- * example. In the browser's frame the title bar offers XR too. Opened by itself, as the browser's
- * QR code opens it on a phone, the page offers XR bottom-right.
+ * example. In the browser's frame the title bar offers XR too. Opened by itself, in a tab of
+ * its own or on a phone, the page offers XR bottom-right.
  */
 export function Site() {
     const app = useEngine();

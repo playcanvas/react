@@ -14,7 +14,7 @@ import type { AppBase, CameraComponent, GraphNode } from 'playcanvas';
  * The library's own pointer events can't stand in. They travel up the entity hierarchy and stop
  * at the ancestor the old and new hit share, so moving from a part onto the part it is a child
  * of fires nothing on the parent; and they are only picked for while some `<Entity>` has a
- * handler (notes/product-viewer.md).
+ * handler.
  */
 
 export interface NodeHandlers {

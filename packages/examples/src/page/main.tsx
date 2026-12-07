@@ -11,8 +11,8 @@ import '../example.css';
 
 /**
  * An example's own page: the example and nothing else, as a whole document.
- * The browser shows it in a frame, a QR code or "open in a new tab" opens it
- * by itself, and `pnpm compare` holds it against its original. It is served
+ * The browser shows it in a frame, "open in a new tab" opens it by itself,
+ * and `pnpm compare` holds it against its original. It is served
  * as <slug>.html (see vite.config.ts), like the Web Components example it was
  * ported from.
  */

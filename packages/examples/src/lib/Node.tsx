@@ -79,7 +79,7 @@ const NodeContext = createContext<{ entity: PcEntity; front: Front } | null>(nul
  *
  * Not here, because no example uses them: `tags`, and the pointer events other than the three
  * above. `Gltf`, `Modify.Node` and `useEntity` in @playcanvas/react are the library's take on
- * this; notes/car-configurator.md says where they fell short.
+ * this; STATUS.md ("Library gaps the ports found") says where they fell short.
  */
 export function Node({
     name,

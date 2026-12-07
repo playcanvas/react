@@ -15,11 +15,11 @@ const ZOOM_RANGE = new Vec2(0.1, 100);
 export default function BasicPhysics() {
     // The original builds its scene once every asset has loaded, so its bodies enter the physics
     // world in document order: box1, box2, ground. That order decides how the boxes bounce off
-    // each other, so the ground waits for the boxes here. See notes/basic-physics.md.
+    // each other, so the ground waits for the boxes here.
     const [ready, setReady] = useState({ box1: false, box2: false });
 
     // Every <Collision> names its type: <pc-collision> defaults to a box, and <Collision> with no
-    // type builds no shape at all (notes/basic-physics.md).
+    // type builds no shape at all.
     return (
         <Application usePhysics>
             <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting />

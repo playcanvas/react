@@ -42,8 +42,7 @@ function Scene() {
                     {/* renderSceneColorMap is not in the original. The car's "lights" material
                         refracts, which needs the scene color map, and neither page asks for one.
                         The original's engine build says nothing; the debug build this runs on
-                        logs an error for it every load. The picture is the same either way
-                        (notes/car-configurator.md). */}
+                        logs an error for it every load. The picture is the same either way. */}
                     <Camera fov={35} toneMapping={TONEMAP_NEUTRAL} renderSceneColorMap />
                     <Script
                         script={CameraControls}

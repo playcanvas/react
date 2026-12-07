@@ -20,7 +20,7 @@ function Scene() {
 
     // The original's <pc-asset>s are loaded before its scene is built. Here the scene waits for
     // both fonts too, and not only for that: an <Element> mounted later than its <Entity> loses
-    // the entity's position. See notes/2d-screen.md.
+    // the entity's position.
     if (!arial || !courier) return null;
 
     return (
@@ -69,7 +69,7 @@ function Scene() {
  * <pc-screen> uses unless told otherwise. It falls back to "blend", which scales the UI by the
  * canvas size against a reference resolution. This sets the engine component instead. Place it
  * right after <Screen>: <Screen> applies its props on every render, and this has to follow each
- * time. See notes/2d-screen.md.
+ * time.
  */
 function ScaleModeNone() {
     const entity = useParent();

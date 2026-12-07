@@ -51,7 +51,7 @@ function Scene() {
 /**
  * Library gap: `useAsset` loads textures, splats, containers, models and fonts, and refuses the
  * `binary` type the original's <pc-asset type="binary"> uses for the TTF. The library's own
- * `fetchAsset` takes any type. See notes/3d-text.md.
+ * `fetchAsset` takes any type.
  */
 function useBinary(src: string): Asset | null {
     const app = useApp();

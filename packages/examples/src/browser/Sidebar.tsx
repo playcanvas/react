@@ -5,7 +5,7 @@ import { pagePath } from '../examples.ts';
 import type { Example } from '../examples.ts';
 
 import { byCategory } from './group.ts';
-import { CloseIcon, GitHubIcon, OpenIcon, QrIcon, SearchIcon } from './icons.tsx';
+import { CloseIcon, GitHubIcon, OpenIcon, SearchIcon } from './icons.tsx';
 import { followsHere, hrefOf } from './routing.ts';
 
 const GITHUB_URL = 'https://github.com/playcanvas/react';
@@ -21,26 +21,13 @@ interface SidebarProps {
     onQuery: (query: string) => void;
     /** An example was picked: by its link, or by Enter in the search, which takes the first found. */
     onOpen: (example: Example) => void;
-    onQr: (example: Example) => void;
     /** On a narrow screen the sidebar is a drawer, open or shut. */
     open: boolean;
     /** Shut and off screen: out of the tab order too. */
     inert: boolean;
 }
 
-export function Sidebar({
-    ref,
-    searchRef,
-    visible,
-    total,
-    active,
-    query,
-    onQuery,
-    onOpen,
-    onQr,
-    open,
-    inert
-}: SidebarProps) {
+export function Sidebar({ ref, searchRef, visible, total, active, query, onQuery, onOpen, open, inert }: SidebarProps) {
     return (
         <aside className={open ? 'sidebar open' : 'sidebar'} id="sidebar" tabIndex={-1} inert={inert} ref={ref}>
             <header className="header">
@@ -71,13 +58,7 @@ export function Sidebar({
                         <h3 className="category-title">{category}</h3>
                         <ul className="category-list">
                             {examples.map((example) => (
-                                <Row
-                                    key={example.slug}
-                                    example={example}
-                                    active={example === active}
-                                    onOpen={onOpen}
-                                    onQr={onQr}
-                                />
+                                <Row key={example.slug} example={example} active={example === active} onOpen={onOpen} />
                             ))}
                         </ul>
                     </section>
@@ -153,13 +134,12 @@ interface RowProps {
     example: Example;
     active: boolean;
     onOpen: (example: Example) => void;
-    onQr: (example: Example) => void;
 }
 
-function Row({ example, active, onOpen, onQr }: RowProps) {
+function Row({ example, active, onOpen }: RowProps) {
     const link = useRef<HTMLAnchorElement>(null);
 
-    // The active row is kept in view however it became active: a key, the grid, back and forward
+    // The active row is kept in view however it became active: a key, back and forward
     useEffect(() => {
         if (active) link.current?.scrollIntoView({ block: 'nearest' });
     }, [active]);
@@ -182,15 +162,6 @@ function Row({ example, active, onOpen, onQr }: RowProps) {
                 {example.name}
             </a>
             <div className="row-actions">
-                <button
-                    type="button"
-                    className="row-action"
-                    aria-label={`Show QR code for ${example.name}`}
-                    title="View QR code for mobile"
-                    onClick={() => onQr(example)}
-                >
-                    <QrIcon />
-                </button>
                 <a
                     className="row-action"
                     href={pagePath(example)}

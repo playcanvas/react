@@ -6,8 +6,6 @@ import type { XrMode } from '../xr.ts';
 
 import { Frame } from './Frame.tsx';
 import type { XrOffer } from './Frame.tsx';
-import { Grid } from './Grid.tsx';
-import { QrDialog } from './QrDialog.tsx';
 import { navigate, pageUrl, useActiveExample, useMediaQuery } from './routing.ts';
 import { Sidebar } from './Sidebar.tsx';
 import { Source } from './Source.tsx';
@@ -31,7 +29,6 @@ export function Browser({ embedded }: { embedded: boolean }) {
     const [query, setQuery] = useState('');
     const [view, setView] = useState<View>('example');
     const [drawerOpen, setDrawerOpen] = useState(false);
-    const [qr, setQr] = useState<Example | null>(null);
     const [xr, setXr] = useState<XrOffer>({ page: '', modes: [] });
     const [visit, setVisit] = useState(0);
 
@@ -91,7 +88,7 @@ export function Browser({ embedded }: { embedded: boolean }) {
     useEffect(() => {
         if (embedded) return;
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || qr) return;
+            if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
             const typing = e.target instanceof Element && e.target.closest('input, textarea, select');
 
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -140,7 +137,6 @@ export function Browser({ embedded }: { embedded: boolean }) {
                     query={query}
                     onQuery={setQuery}
                     onOpen={open}
-                    onQr={setQr}
                     open={drawer}
                     inert={mobile && !drawer}
                 />
@@ -155,7 +151,6 @@ export function Browser({ embedded }: { embedded: boolean }) {
                     onEnterXr={enterXr}
                     onPrev={prev && (() => navigate(prev))}
                     onNext={next && (() => navigate(next))}
-                    onQr={() => setQr(active)}
                     onFullscreen={() => frame.current?.requestFullscreen()}
                     menuRef={menu}
                     menuOpen={drawer}
@@ -170,14 +165,12 @@ export function Browser({ embedded }: { embedded: boolean }) {
                     takesFocus={() => document.activeElement !== search.current}
                     onXr={onXr}
                 >
-                    {view === 'grid' && <Grid visible={visible} active={active} onFollow={show} />}
                     {view === 'source' && <Source example={active} />}
                 </Frame>
             </main>
             {drawer && (
                 <div className="sidebar-overlay open" role="presentation" onClick={() => setDrawerOpen(false)} />
             )}
-            <QrDialog example={qr} onClose={() => setQr(null)} />
         </div>
     );
 }

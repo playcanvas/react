@@ -59,26 +59,6 @@ export const SourceIcon = () => (
     </Icon>
 );
 
-/** Four tiles: every example at once. */
-export const GridIcon = () => (
-    <Icon>
-        <rect x="3" y="3" width="7" height="7" />
-        <rect x="14" y="3" width="7" height="7" />
-        <rect x="14" y="14" width="7" height="7" />
-        <rect x="3" y="14" width="7" height="7" />
-    </Icon>
-);
-
-/** Three finder squares and the data between them. */
-export const QrIcon = () => (
-    <Icon>
-        <rect x="3" y="3" width="6" height="6" />
-        <rect x="15" y="3" width="6" height="6" />
-        <rect x="3" y="15" width="6" height="6" />
-        <path d="M15 15h2v2h-2zM21 15v2M15 21h2M21 21v.01" />
-    </Icon>
-);
-
 export const OpenIcon = () => (
     <Icon>
         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />

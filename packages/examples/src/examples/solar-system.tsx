@@ -61,7 +61,7 @@ const TILT = {
 
 // <Entity> sets position, rotation and scale again whenever a render hands it a new array, which
 // would undo the scale normalizeScale gives a body and the turn planetSpin has put on it. Held
-// here, the arrays are the same on every render (notes/solar-system.md).
+// here, the arrays are the same on every render.
 const AT = {
     mercury: [0, -30, 0],
     venus: [0, -60, 0],

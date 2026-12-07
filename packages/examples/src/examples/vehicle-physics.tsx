@@ -126,7 +126,7 @@ function Scene() {
                 {/* renderSceneColorMap is not in the original. The truck's glass refracts, which
                     needs the scene color map, and neither page asks for one. The original's
                     engine build says nothing; the debug build this runs on logs an error for it
-                    on every load (notes/vehicle-physics.md). */}
+                    on every load. */}
                 <Camera clearColor="#d1dbe3" toneMapping={TONEMAP_NEUTRAL} farClip={600} fov={60} renderSceneColorMap />
                 {/* Slow to come round on purpose: the lag swings the truck side-on in a turn. */}
                 {vehicle && (
@@ -193,8 +193,7 @@ function Scene() {
                     bodywork. */}
                 {/* The hull is written before the compound it belongs to, the other way round from
                     the original. React takes siblings down in the order they are written, and the
-                    engine throws when a compound goes before its child shape
-                    (notes/vehicle-physics.md). */}
+                    engine throws when a compound goes before its child shape. */}
                 {bodies >= 1 && (
                     <>
                         <Entity name="hull-collider" position={[0, 0.55, 0]}>
@@ -388,8 +387,7 @@ function Wheel(properties: Record<string, unknown>) {
  *   on. <Collision> has to be handed it, or the collider has no shape.
  * - The two are one component so that they mount and unmount together. Written straight into
  *   the <Node>, React's development remount takes the collision off and puts it back while the
- *   rigid body stays, and the engine then enables a body whose shape has been freed
- *   (notes/vehicle-physics.md).
+ *   rigid body stays, and the engine then enables a body whose shape has been freed.
  */
 function TerrainBody() {
     const entity = useParent();

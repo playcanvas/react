@@ -131,7 +131,8 @@ export default function AreaLights() {
 /**
  * The panel and the state of its one control. The scene is handed in as children so that it
  * does not render again when the box is ticked: only what reads the context does, which is one
- * `AreaSwitch` per shaped light. See notes/area-lights.md for why that matters here.
+ * `AreaSwitch` per shaped light. A render would put the JSX's values back over what the lights'
+ * scripts have set.
  */
 function LightsPanel({ children }: { children: ReactNode }) {
     const [area, setArea] = useState(true);
@@ -197,7 +198,7 @@ function Scene() {
     // The original's <pc-asset>s are loaded before its scene is built. Here the scene waits for
     // them too, so that it is built in one go and never rendered again: the scripts own the
     // lights' intensities and the entities' places from their first frame, and a later render
-    // would put the JSX's values back over theirs (notes/area-lights.md).
+    // would put the JSX's values back over theirs.
     if (!luts || !platesColor || !platesNormal || !platesRoughness) return null;
 
     return (
@@ -361,7 +362,7 @@ function useAreaLightLuts(src: string): boolean {
 /**
  * Library gap: <Screen> doesn't accept scaleMode "none", the engine's SCALEMODE_NONE and what
  * <pc-screen> uses unless told otherwise. It falls back to "blend". This sets the engine
- * component instead; it follows <Screen> so that it runs after it. See notes/2d-screen.md.
+ * component instead; it follows <Screen> so that it runs after it.
  */
 function ScaleModeNone() {
     const entity = useParent();

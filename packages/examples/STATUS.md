@@ -89,19 +89,102 @@ page's `<pc-*>` elements and so can't be copied unchanged:
 `@playcanvas/web-components` to find a material by its id, which needs a small
 stand-in.
 
-## Gaps every port meets
+## Library gaps the ports found
 
-Each port's own findings are in `notes/<slug>.md`. These four are not one
-example's:
+What the ports had to work around in `@playcanvas/react`. Each workaround has
+a comment where it sits in the port. Those marked **bug** are worth an issue of
+their own.
 
-- **No loading step.** `<pc-app>` loads every asset under a progress bar, then
+**`<Application>`**
+
+- No loading step. `<pc-app>` loads every asset under a progress bar, then
   builds the scene and starts. `<Application>` starts at once and the scene
   arrives piece by piece. The example's page does the waiting from outside
   (`src/page/Example.tsx`).
-- **`<Script>` does not check its props.** They go to the script as given, so
-  a vector attribute handed an array (`zoomRange={[1, 10]}`) is silently wrong.
-- **`<Entity>` applies `position`, `rotation` and `scale` again whenever the
-  array is a new one**, which undoes whatever a script did to the entity since.
-  A port keeps such arrays at module scope.
-- **Colour props are typed as strings**, though an `[r, g, b]` array works and
-  is the only way to pass a linear colour (`clipping-planes.tsx`).
+- Its defaults differ from `<pc-app>`: WebGL 2 only, where `<pc-app>` asks for
+  WebGPU first; a pixel ratio of 1, where `<pc-app>` uses the display's; no
+  `ElementInput`, so the XR menu warns; no keyboard.
+- Nothing for the scene's settings (fog, exposure, gravity, gsplat) or for
+  area-light LUTs. A port sets them on the app.
+- **Bug:** with `usePhysics` it runs `delete globalThis.Ammo`, which throws when
+  the page declared Ammo with `var`, so a page can't bring the engine's own
+  Ammo build.
+- **Bug:** prop warnings never show in a Vite app. `utils/env.ts` reads
+  `process.env.NODE_ENV`, which isn't there, so it assumes production.
+
+**Props**
+
+- **Bug:** components apply every prop in their schema on every render, and
+  fill the ones not given from defaults. So `<Light>` resets a color a script
+  set, `<GSplat>` writes `asset = null`, `<Anim>` writes `playing: false`, and
+  `<Element>` runs its layout setters again and moves its entity.
+- `<Entity>` applies `position`, `rotation` and `scale` again whenever the
+  array is a new one, which undoes whatever a script did since. A port keeps
+  such arrays at module scope.
+- `<Script>` does not check its props. A vector attribute handed an array
+  (`zoomRange={[1, 10]}`) is silently wrong.
+- **Bug:** `<Script>` stops comparing its props at the first one that has an
+  `equals()` method (`shallowEquals` in `utils/compare.tsx`), so a change in a
+  later prop never reaches the script.
+- Under StrictMode `<Script>` creates its script, destroys it and creates it
+  again, which breaks a script that registers itself once.
+- Colour props are typed as strings. An `[r, g, b]` array works and is the only
+  way to pass a linear colour; `[r, g, b, a]` is refused, so a transparent
+  colour needs 8-digit hex.
+- `enabled` is dropped by `<Camera>`, `<Light>` and `<Render>`. `<Entity>` has
+  no `tags`.
+- `<Entity>` pointer handlers and `<Anim>` call `getGuid()`, which the engine
+  has deprecated and warns about.
+
+**Assets and materials**
+
+- `useAsset` refuses `binary` and `json`, as well as the types the blocked
+  examples need.
+- `useMaterial` drops the properties that live on `Material` itself
+  (`blendType`, `depthBias`, `depthTest`, `depthWrite`, `flatShading`,
+  `slopeDepthBias`), and its bare material differs from `<pc-material>`'s
+  (`useMetalness`, `metalness` 0). `src/lib/Material.ts` covers both.
+- `<Environment>` takes a prefiltered atlas for lighting and can't build one
+  from an HDR. `src/lib/Sky.tsx` does.
+- Engine scripts (`playcanvas/scripts/esm`) ship no types.
+
+**`<GSplat>`, `<Screen>`, `<Element>`**
+
+- **Bug:** `<GSplat>` defaults `unified` to false. The engine and `<pc-gsplat>`
+  default it to true, and the other path is deprecated.
+- **Bug:** `<Screen>` refuses `scaleMode="none"`, the engine's default, and
+  accepts `stretch` and `fit`, which the engine doesn't have.
+- **Bug:** `<Element>` reads its schema from a `group` element, where text and
+  image props such as `color` are null, so they reach the engine unconverted:
+  `color="#ffe81f"` becomes NaN.
+- `<Element>` applies `width` before `autoWidth`, so the width is lost with
+  `autoWidth={false}`. It has no way to fog text.
+
+**Physics**
+
+- **Bug:** `<Collision>` with no `type` builds no shape, though its schema says
+  box. `type="mesh"` doesn't take its entity's render asset.
+- Removing a `<Collision>` while its `<RigidBody>` stays crashes Ammo.
+  StrictMode does exactly that when the two are separate children.
+- A compound `<Collision>` written before its child shapes throws on unmount.
+
+**Models and animation**
+
+- `Gltf`, `Modify.Node` and `useEntity` only work under `<Gltf>`, can't set
+  `enabled` or a transform, can't override one mesh instance's material, match
+  nodes by dotted path with no `index`, miss silently and give no ref.
+  `src/lib/Node.tsx` stands in.
+- `<Anim>` puts every clip in one state, has no way to choose a clip or a
+  transition, leaves `rootBone` null and can't take clips from the model it
+  sits in.
+- `<Gizmo>` has no world or local space, no snapping and no live transform
+  during a drag.
+
+**Pointer events**
+
+- They travel up the hierarchy and stop at the ancestor the old and new hit
+  share. There is no enter or leave.
+- A click is picked where the button comes up, not only when press and release
+  land on the same entity. Hover is picked per frame, so it fires a frame late.
+- Picking only runs while an `<Entity>` has a handler. `src/lib/nodePointer.ts`
+  stands in.

@@ -12,7 +12,7 @@ import type { Example } from '../examples.ts';
  */
 export const hrefOf = (example: Example) => `#${pagePath(example)}`;
 
-/** An example's own page as a full URL: what the frame loads, and what a QR code carries. */
+/** An example's own page as a full URL: what the frame loads. */
 export const pageUrl = (example: Example) => new URL(pagePath(example), window.location.href).href;
 
 /** Reads `#glb-loader.html`, and the `#/glb-loader` this site used before it had a browser. */

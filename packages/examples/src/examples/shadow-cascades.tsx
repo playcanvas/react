@@ -61,7 +61,7 @@ export default function ShadowCascades() {
 
 /**
  * `<pc-scene fog="exp2" fog-color="#e8c79b" fog-density="0.0018">`. @playcanvas/react has no
- * component for the scene's settings, so this goes through the app (notes/shadow-cascades.md).
+ * component for the scene's settings, so this goes through the app.
  */
 function Fog() {
     const app = useApp();

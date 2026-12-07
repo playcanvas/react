@@ -56,8 +56,7 @@ was checked by hand instead.
 | `src/lib/`                | Stand-ins for elements the library has no component for yet (`Sky`, `Model`, `Node`, `Material`, `Wasm`, `XrScripts`) |
 | `src/browser/`            | The examples browser                                                                                                  |
 | `src/page/`               | The page a single example is served as, with the loading bar `<pc-app>` has built in                                  |
-| `scripts/`                | `compare`, `thumbnails` and `original`                                                                                |
-| `notes/<slug>.md`         | What each port found missing or different in the library                                                              |
+| `scripts/`                | `compare`, and the held frame loop it renders with                                                                    |
 
 ## Add a port
 
