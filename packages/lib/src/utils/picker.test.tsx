@@ -127,6 +127,25 @@ describe('usePicker', () => {
         expect(pickerCtorSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('sends a pointer event to the entity of whatever was hit, a mesh or a splat', async () => {
+        const { getSelectionSpy } = mockPicker();
+        const canvas = createTestCanvas();
+        const { app } = createAppWithUpdateCollector(canvas);
+
+        renderHarness(app, canvas, new Set(['some-mocked-event-listener']));
+
+        // A mesh instance names its entity `node`; a GSplatComponent, which the picker returns
+        // for a splat from engine 2.24, names it `entity`
+        for (const key of ['node', 'entity']) {
+            const hit = { fire: vi.fn(), parent: null };
+            getSelectionSpy.mockResolvedValueOnce([{ [key]: hit }]);
+
+            fireEvent.pointerDown(canvas, { clientX: 15, clientY: 20 });
+
+            await vi.waitFor(() => expect(hit.fire).toHaveBeenCalledWith('pointerdown', expect.anything()));
+        }
+    });
+
     it('resizes picker on canvas resize and unsubscribes on unmount', async () => {
         const { resizeSpy } = mockPicker();
 
