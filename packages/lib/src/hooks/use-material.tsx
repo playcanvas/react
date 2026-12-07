@@ -37,14 +37,25 @@ export const useMaterial = (props: MaterialProps): StandardMaterial => {
         }
     });
 
-    // Clean up the material when the component unmounts
+    // Destroy the material when the component unmounts, or with the graphics device if that goes
+    // first: <Application> destroys the app before the components inside it clean up. From engine
+    // 2.23 a material that has rendered owns a GPU buffer, and it can only be freed while the
+    // device exists. The device fires `destroy` so that its resources can free themselves.
     useLayoutEffect(() => {
-        return () => {
-            if (material) {
-                material.destroy();
-            }
+        const device = app.graphicsDevice;
+        let destroyed = false;
+        const destroy = () => {
+            if (destroyed) return;
+            destroyed = true;
+            material.destroy();
         };
-    }, [material]);
+        device.on('destroy', destroy);
+
+        return () => {
+            device.off('destroy', destroy);
+            destroy();
+        };
+    }, [app, material]);
 
     return material;
 };
