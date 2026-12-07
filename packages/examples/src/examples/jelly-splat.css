@@ -1,0 +1,54 @@
+/* Floppiness panel. Glass recipe copied from example.css's .example-button, applied once
+   to the panel; sits bottom-left, and example.css docks it along the bottom edge of a
+   narrow screen. */
+.jelly-panel {
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 10px 12px;
+    box-sizing: border-box;
+    width: min(300px, calc(100vw - 32px));
+    padding: 12px 14px;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: rgba(255, 255, 255, 0.92);
+    font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+    .jelly-panel {
+        background-color: rgba(18, 18, 18, 0.88);
+    }
+}
+
+.jelly-panel label {
+    cursor: pointer;
+}
+
+.jelly-panel input[type="range"] {
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    accent-color: #f60;
+    cursor: pointer;
+}
+
+.jelly-panel input[type="range"]:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: 2px;
+}
+
+.panel-caption {
+    grid-column: 1 / 3;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}

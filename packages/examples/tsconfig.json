@@ -1,0 +1,27 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "jsx": "react-jsx",
+        "strict": true,
+        "noEmit": true,
+        "allowJs": true,
+        "allowImportingTsExtensions": true,
+        "verbatimModuleSyntax": true,
+        "isolatedModules": true,
+        "skipLibCheck": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "types": ["vite/client", "node"],
+        "paths": {
+            "playcanvas": ["./node_modules/playcanvas"],
+            "playcanvas/*": ["./node_modules/playcanvas/*"],
+            "react": ["./node_modules/@types/react"],
+            "@playcanvas/react": ["../lib/src/index.ts"],
+            "@playcanvas/react/*": ["../lib/src/*/index.ts"]
+        }
+    },
+    "include": ["src", "scripts", "vite.config.ts"]
+}

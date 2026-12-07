@@ -1,0 +1,35 @@
+{
+    "name": "@playcanvas/react-examples",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Examples for @playcanvas/react, ported from the PlayCanvas Web Components examples. They run against the library's source in this repo.",
+    "license": "MIT",
+    "type": "module",
+    "scripts": {
+        "build": "tsc --noEmit && vite build",
+        "compare": "node scripts/compare.ts",
+        "dev": "vite",
+        "preview": "vite preview",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@playcanvas/react": "workspace:*",
+        "@tweenjs/tween.js": "25.0.0",
+        "earcut": "3.2.4",
+        "mediabunny": "1.66.4",
+        "opentype.js": "2.0.0",
+        "playcanvas": "2.24.3",
+        "react": "^19.1.0",
+        "react-dom": "^19.1.0",
+        "sync-ammo": "^0.1.2"
+    },
+    "devDependencies": {
+        "@types/node": "^24.0.0",
+        "@types/react": "19.3.0",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.1.1",
+        "playwright-core": "^1.64.1",
+        "typescript": "6.0.3",
+        "vite": "^8.0.0"
+    }
+}

@@ -1,0 +1,227 @@
+.pv-panel {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
+    width: 244px;
+    padding: 15px 17px 17px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(16, 17, 19, 0.68);
+    -webkit-backdrop-filter: blur(22px) saturate(1.35);
+    backdrop-filter: blur(22px) saturate(1.35);
+    /* Hairline top highlight reads as a bevelled glass edge over a dark scene */
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 40px rgba(0, 0, 0, 0.5);
+    font: 400 13px/1.45 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: #fff;
+}
+
+@supports not (backdrop-filter: blur(22px)) {
+    .pv-panel { background: rgba(16, 17, 19, 0.93); }
+}
+
+.pv-head {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+}
+
+/* Picks up the drone's own accent trim color */
+.pv-head::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ff6a00;
+    box-shadow: 0 0 8px rgba(255, 106, 0, 0.7);
+}
+
+.pv-title {
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+}
+
+.pv-meta {
+    margin: 3px 0 0 13px;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.pv-part {
+    margin-top: 13px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    /* Pinned to the tallest state - the part readout - so merely sweeping the pointer over the
+       model can never nudge the buttons underneath. .pv-trail holds its line for the same
+       reason, keeping top-level and nested parts the same height. */
+    min-height: 86px;
+}
+
+/* The hint is shorter than the readout, so center it in the reserved box rather than leaving
+   a gap that reads as an unfinished card */
+.pv-part.is-idle {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+/* Hovering previews a part; the dimming says "not selected yet" without extra copy */
+.pv-part.is-preview { opacity: 0.6; }
+
+.pv-part.is-enter { animation: pv-enter 0.18s ease both; }
+
+@keyframes pv-enter {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Exactly one line, always: it holds its height when a top-level part has no ancestors, and
+   truncates rather than wrapping when a deeply nested one has a long path - either would
+   otherwise change the panel's height and shift the buttons under the pointer. The leaf name
+   below is never truncated, so the part is still identified. */
+.pv-trail {
+    min-height: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 9px;
+    font-weight: 650;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.32);
+}
+
+.pv-label {
+    font-size: 15px;
+    font-weight: 550;
+    letter-spacing: -0.01em;
+}
+
+.pv-spec {
+    margin-top: 2px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.58);
+}
+
+.pv-hint {
+    margin: 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.pv-hint b {
+    font-weight: 550;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.pv-tip {
+    margin-top: 7px;
+    color: rgba(255, 255, 255, 0.3);
+}
+
+.pv-tip kbd {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.09);
+    font-family: inherit;
+    font-size: 10.5px;
+}
+
+.pv-material {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 3px 8px 3px 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+/* The part's real color, read off the instantiated material */
+.pv-swatch {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.pv-actions {
+    display: flex;
+    gap: 7px;
+    margin-top: 14px;
+}
+
+.pv-actions button {
+    height: 33px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.pv-explode {
+    flex: 1.7;
+    border-color: rgba(255, 133, 51, 0.45) !important;
+    background: rgba(255, 106, 0, 0.17) !important;
+}
+
+.pv-reset { flex: 1; }
+
+.pv-explode:hover {
+    background: rgba(255, 106, 0, 0.3) !important;
+    border-color: rgba(255, 133, 51, 0.8) !important;
+}
+
+.pv-reset:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.26);
+}
+
+.pv-actions button:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: 2px;
+}
+
+.pv-reset:disabled { opacity: 0.38; cursor: default; }
+
+/* A landscape phone is only ~390px tall, and this panel is the only way to read a part or get
+   back to the assembled pose - so it goes compact rather than away. The counts are the first
+   thing to drop; the readout and the controls stay. */
+@media (max-height: 460px) {
+    .pv-panel {
+        width: 200px;
+        padding: 10px 12px 12px;
+        border-radius: 13px;
+        font-size: 12px;
+    }
+
+    .pv-meta { display: none; }
+
+    /* Esc is no use on the touch devices this breakpoint targets, and dropping the tip keeps the
+       hint shorter than the part readout, so the readout alone sets the reserved height */
+    .pv-tip { display: none; }
+
+    .pv-part {
+        margin-top: 9px;
+        padding-top: 9px;
+        min-height: 82px;
+    }
+
+    .pv-label { font-size: 14px; }
+
+    .pv-material { margin-top: 7px; }
+
+    .pv-actions { margin-top: 10px; }
+
+    .pv-actions button { height: 30px; }
+}

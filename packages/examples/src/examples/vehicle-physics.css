@@ -1,0 +1,181 @@
+/* Instrument cluster, in the same dark glass as the example buttons */
+.cluster {
+    position: absolute;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 12px 14px;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: rgba(255, 255, 255, 0.92);
+    font-family: system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+/* Rev counter. Idle sits at the left edge, so the bar only moves once the engine
+   pulls, and it tips into the accent over the shift-up point. */
+.cluster .revs {
+    height: 3px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.cluster .revs span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.85);
+    transition: width 0.06s linear, background-color 0.15s;
+}
+
+.cluster .revs span.redline {
+    background-color: #ff8533;
+}
+
+.cluster .dials {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.cluster .speed {
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.cluster .minor {
+    margin-left: 5px;
+    font-size: 12px;
+    font-weight: 400;
+    opacity: 0.55;
+}
+
+/* One box per ratio the script holds, reverse first, so a fifth ratio in the markup
+   becomes a fifth box on its own */
+.cluster .gearbox {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+    align-self: center;
+}
+
+.cluster .gearbox span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 24px;
+    height: 24px;
+    padding-bottom: 2px;
+    border-radius: 5px;
+    background-color: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cluster .gearbox span.engaged {
+    background-color: rgba(255, 255, 255, 0.9);
+    color: #121212;
+}
+
+/* The engaged box fades mid-change, otherwise the one moment the readout looks stuck */
+.cluster .gearbox.shifting span.engaged {
+    background-color: rgba(255, 255, 255, 0.3);
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.cluster .keys {
+    display: block;
+    margin-top: 8px;
+    font-size: 11px;
+    opacity: 0.5;
+}
+
+/* Touch controls, for devices whose main pointer is a finger. Anything with a mouse has
+   a keyboard, so they stay out of the way there. */
+.touch {
+    display: none;
+}
+
+@media (pointer: coarse) {
+    /* A row up from the bottom of the screen, leaving that row to Reset */
+    .touch {
+        display: flex;
+        position: absolute;
+        bottom: calc(max(16px, env(safe-area-inset-bottom)) + 56px);
+        left: max(16px, env(safe-area-inset-left));
+        right: max(16px, env(safe-area-inset-right));
+        justify-content: space-between;
+    }
+
+    /* The readout would sit under a thumb down there, and the key hints are moot */
+    .cluster {
+        bottom: auto;
+        top: max(16px, env(safe-area-inset-top));
+    }
+
+    /* Reset gives up the top row, which the readout needs in full - side by side the
+       two are wider than a phone - for the bottom left corner, under the pads */
+    .example-button-container.top-right {
+        top: auto;
+        right: auto;
+        bottom: max(16px, env(safe-area-inset-bottom));
+        left: max(16px, env(safe-area-inset-left));
+    }
+
+    .cluster .keys {
+        display: none;
+    }
+
+    /* Speed, revs and five gear boxes do not fit across a phone - the rev number is
+       the one the bar above it already tells you, so it goes rather than wrapping. */
+    .cluster .dials > .minor {
+        display: none;
+    }
+}
+
+.touch .pad {
+    display: flex;
+    gap: 10px;
+}
+
+.touch button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    padding: 0;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: rgba(255, 255, 255, 0.92);
+    touch-action: none;
+}
+
+/* Drawn rather than typed. Each shape is centered on its viewBox, so the marks sit in
+   the middle of the button whatever a platform's fonts would have done with an arrow -
+   and some render those code points as emoji. currentColor carries the lit state. */
+.touch button svg {
+    width: 22px;
+    height: 22px;
+    fill: currentColor;
+}
+
+/* Lit from the same state that drives the wheels, not from :active, so what you see is
+   what the vehicle was actually told */
+.touch button.on {
+    background-color: rgba(255, 255, 255, 0.9);
+    color: #121212;
+}

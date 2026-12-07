@@ -27,3 +27,6 @@ jobs:
       
     - name: Build blocks
       run: pnpm run build:blocks
+
+    - name: Build examples
+      run: pnpm run build:examples

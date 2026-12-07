@@ -1,0 +1,6 @@
+# The working folder of the examples' compare script (git-ignored too)
+packages/examples/.compare
+
+# Copied unchanged from playcanvas/web-components, so they can be diffed against it
+packages/examples/src/scripts
+packages/examples/src/examples/*.css

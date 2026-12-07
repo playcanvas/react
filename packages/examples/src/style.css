@@ -1,0 +1,103 @@
+/* Page base and type match the Web Components examples (css/example.css). */
+:root {
+    color-scheme: dark;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background-color: #121212;
+}
+
+canvas {
+    display: block;
+    touch-action: none;
+}
+
+.example {
+    position: fixed;
+    inset: 0;
+}
+
+/* A scene that is still loading stays out of sight, and out of reach: what shows is the page,
+   as it does behind a <pc-app> that has not started yet (page/Example.tsx). */
+.example[data-loading] canvas {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* The bar <pc-app> shows meanwhile, to the measures of web-components src/loading-bar.ts. */
+.loading-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10000;
+    width: 100%;
+    height: 3px;
+    background: rgba(0, 0, 0, 0.1);
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.loading-bar[data-done] {
+    opacity: 0;
+}
+
+.loading-bar > div {
+    width: 100%;
+    height: 100%;
+    background: #f60;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.2s ease;
+}
+
+/* Sweeps until there is progress to show. */
+.loading-bar > .sweep {
+    animation: loading-sweep 1s ease-in-out infinite;
+}
+
+@keyframes loading-sweep {
+    from {
+        transform: scaleX(0.25) translateX(-100%);
+    }
+    to {
+        transform: scaleX(0.25) translateX(500%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .loading-bar > .sweep {
+        animation: none;
+        transform: scaleX(0.25);
+    }
+}
+
+/* A page asked for by a name no example has. Its type is set here, not on body: the originals
+   leave body's color and font alone, and a script that builds its controls on document.body
+   (video-recorder) would inherit them. */
+.missing {
+    padding: 56px 24px;
+    color: #e0e0e0;
+    font:
+        14px/1.5 system-ui,
+        -apple-system,
+        sans-serif;
+    text-align: center;
+}
+
+.missing h1 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.missing a {
+    color: #ff8533;
+}
