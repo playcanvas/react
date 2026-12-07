@@ -78,7 +78,7 @@ const getEntityAtPointerEvent = async (
         const [hit] = await picker.getSelectionAsync(x * scaleX, y * scaleY);
         if (!hit) return null;
 
-        // A mesh instance has a `node`. From engine 2.24 the picker can also return a
+        // A mesh instance has a `node`. From engine 2.16 the picker can also return a
         // GSplatComponent, which has an `entity` instead.
         const { node, entity } = hit as unknown as { node?: Entity; entity?: Entity };
         return node ?? entity ?? null;

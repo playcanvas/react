@@ -135,7 +135,7 @@ describe('usePicker', () => {
         renderHarness(app, canvas, new Set(['some-mocked-event-listener']));
 
         // A mesh instance names its entity `node`; a GSplatComponent, which the picker returns
-        // for a splat from engine 2.24, names it `entity`
+        // for a splat from engine 2.16, names it `entity`
         for (const key of ['node', 'entity']) {
             const hit = { fire: vi.fn(), parent: null };
             getSelectionSpy.mockResolvedValueOnce([{ [key]: hit }]);
