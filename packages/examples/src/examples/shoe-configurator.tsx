@@ -1,7 +1,6 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/shoe-configurator.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Light, Script } from '@playcanvas/react/components';
-import { SHADOW_VSM_16F, Vec3 } from 'playcanvas';
+import { SHADOW_VSM_16F, Vec2, Vec3 } from 'playcanvas';
 import type { Asset, Entity as PcEntity } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { ShadowCatcher } from 'playcanvas/scripts/esm/shadow-catcher.mjs';
@@ -14,6 +13,7 @@ import { Sky } from '../lib/Sky.tsx';
 import { XrScripts } from '../lib/XrScripts.tsx';
 
 const FOCUS = new Vec3(0, 0.05, 0);
+const ZOOM_RANGE = new Vec2(0.25, 1);
 const CATCHER_SCALE = new Vec3(0.5, 0.5, 0.5);
 
 interface Shoe {
@@ -41,7 +41,7 @@ export default function ShoeConfigurator() {
                         enableFly={false}
                         enablePan={false}
                         focusPoint={FOCUS}
-                        zoomRange={[0.25, 1]}
+                        zoomRange={ZOOM_RANGE}
                     />
                 </Entity>
                 <XrScripts />

@@ -50,7 +50,7 @@ built). Nothing in the port re-renders afterwards. A re-render is a second
 trap: the element's defaults are applied again, and `<Entity>` puts its
 position back only when its `position` prop changed. An array literal is new
 on every render, so `text` and `text3` recover. `text2` has no `position`
-prop, and when I forced a re-render to check, it moved to (-112, 17).
+prop, and on a re-render forced to check, it moved to (-112, 17).
 
 Fix in the library: `<Element>` should apply only the props it was given, as
 `<Camera>` and `<Render>` do (`validatePropsPartial`), and pass them to

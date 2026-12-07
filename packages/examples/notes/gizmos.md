@@ -46,6 +46,15 @@ for a scene that is not made of Web Components.
 - Engine scripts (`playcanvas/scripts/esm/*.mjs`) have no types here, so the
   port declares the three members of `CameraControls` it uses.
 
+## Why not the library's `<Gizmo>`
+
+`@playcanvas/react` has a `<Gizmo>`: translate, rotate or scale, reporting
+the new transform once a drag ends. The port makes the engine's gizmos
+itself, as the original does, because the editor needs what `<Gizmo>` does
+not reach: World and Local space, snapping, the transform while the drag is
+still moving (the Markup panel follows it), and the bounding-box, light,
+camera and icon gizmos beside the three tools.
+
 ## Traps
 
 - **An `<Entity>` sets its position, rotation and scale again on every

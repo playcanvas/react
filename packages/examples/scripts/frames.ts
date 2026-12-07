@@ -11,7 +11,12 @@
  */
 import type { Page } from 'playwright-core';
 
-type Stepped = Window & { __step: (ms: number) => void };
+declare global {
+    interface Window {
+        /** On a held page: moves its clock on by `ms` and runs the frames that were waiting. */
+        __step?: (ms: number) => void;
+    }
+}
 
 export async function holdFrames(page: Page) {
     await page.addInitScript(() => {
@@ -48,7 +53,7 @@ export async function holdFrames(page: Page) {
         const epoch = 1767268800000;
         performance.now = () => now;
         Date.now = () => epoch + now;
-        (window as unknown as Stepped).__step = (ms) => {
+        window.__step = (ms) => {
             now += ms;
             const due = queue;
             queue = new Map();
@@ -60,6 +65,21 @@ export async function holdFrames(page: Page) {
 /** Runs `count` frames on a held page, each `ms` long. */
 export async function stepFrames(page: Page, count: number, ms: number) {
     for (let i = 0; i < count; i++) {
-        await page.evaluate((step) => (window as unknown as Stepped).__step(step), ms);
+        await page.evaluate((step) => {
+            if (!window.__step) throw new Error('This page is not held. Call holdFrames before it loads.');
+            window.__step(step);
+        }, ms);
     }
+}
+
+/**
+ * Waits for a port to show its scene: its page keeps the scene back until every asset has loaded
+ * (src/page/Example.tsx). An original never says it is loading, and passes at once. It asks on a
+ * timer, because a held page has no frames to ask on.
+ */
+export async function waitForScene(page: Page) {
+    await page.waitForFunction(() => !document.querySelector('.example[data-loading]'), null, {
+        polling: 100,
+        timeout: 60_000
+    });
 }

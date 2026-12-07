@@ -15,7 +15,9 @@ Compare: `match`, 0.25% of pixels differ. Both differences are explained below (
 - **No preload and no load progress.** `<pc-app>` loads every `<pc-asset>` before it builds the
   scene, fires `progress` as they arrive and resolves `whenReady('pc-app')` once scripts have
   initialized. Here each hook loads by itself. The port has a small `Preload` component per model
-  for the count, and treats "every `<Model>` has called `onReady`" as ready.
+  for the count, and treats "every `<Model>` has called `onReady`" as ready. The original turns
+  `<pc-app>`'s own bar off (`loading-bar="false"`); so does the page here, for this example only
+  (`OWN_LOADER` in `src/page/Example.tsx`).
 - **No way to hand a script another entity.** `planets="entity:planets"` becomes a ref kept in
   state and passed as a prop.
 - **Default graphics device is WebGL2; the Web Components default is WebGPU** (falling back to
@@ -37,16 +39,15 @@ Compare: `match`, 0.25% of pixels differ. Both differences are explained below (
 - **Scripts initialize twice under StrictMode.** `normalizeScale` measures bounds and scales to
   fit, which is not safe to repeat: a second pass over an already scaled body computes a factor
   of 1. The scales come out right, and from reading `<Entity>` that is because its effects run
-  again too and put the scale back to 1 in between (the gap above, working in our favour).
+  again too and put the scale back to 1 in between (the gap above, doing some good for once).
 - **The page's CSS styles the document.** It sets `body`, `*`, `:focus-visible` and the
   scrollbars, so it is rendered as a `<style>` that unmounts with the page instead of being
   imported as a stylesheet, which Vite would leave in the document for the next example.
-- **The gallery frame assumes a page that fills the window.** `src/style.css` gives `body`
-  `overflow: hidden` and a 14px/1.5 font, makes `#root` a viewport tall and puts the canvas in a
-  fixed `.example`, which is its own stacking context. This page scrolls the document and layers
-  the canvas between two pieces of its own DOM, so the port carries a few rules (`FRAME`) that
-  undo those while it is mounted. Without them the frame's bar sat under the page and its links
-  could not be clicked.
+- **An example's page assumes a scene that fills the window.** `src/style.css` gives `body`
+  `overflow: hidden`, makes `#root` a viewport tall and puts the canvas in a fixed `.example`,
+  which is its own stacking context. This page scrolls the document and layers the canvas
+  between two pieces of its own DOM, so the port carries a few rules (`FRAME`) that undo those
+  while it is mounted.
 - **The starfield can't match.** It is drawn from `Math.random`, which compare seeds identically
   on both pages. The original draws its first star from the first number; the port has drawn
   about 1,300 by then (903 of them because StrictMode runs the star effect twice in dev). Same

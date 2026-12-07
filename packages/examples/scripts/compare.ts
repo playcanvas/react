@@ -28,7 +28,7 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
 
-import { holdFrames, stepFrames } from './frames.ts';
+import { holdFrames, stepFrames, waitForScene } from './frames.ts';
 
 const { values: args, positionals } = parseArgs({
     allowPositionals: true,
@@ -98,6 +98,7 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
         // with what has loaded once the wait runs out, and let the picture say whether that
         // was enough.
     });
+    await waitForScene(page);
     await new Promise((r) => setTimeout(r, 1500));
     await stepFrames(page, FRAMES, STEP_MS);
     await new Promise((r) => setTimeout(r, 200));

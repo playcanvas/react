@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/2d-screen.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Element, Screen } from '@playcanvas/react/components';
 import { useFont, useParent } from '@playcanvas/react/hooks';

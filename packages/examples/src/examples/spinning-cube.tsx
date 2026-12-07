@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/spinning-cube.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Light, Render, Script } from '@playcanvas/react/components';
 

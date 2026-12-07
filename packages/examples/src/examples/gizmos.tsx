@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/gizmos.html
 // and its page module, examples/js/gizmos.mjs.
 //
 // A small scene editor built from the engine's gizmos. The scene is this component's state, and
@@ -41,7 +40,7 @@ import type { CameraComponent, Entity as PcEntity, GraphNode, MeshInstance, Scri
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { Grid } from 'playcanvas/scripts/esm/grid.mjs';
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import type { ComponentType, Ref } from 'react';
+import type { ComponentProps, Ref } from 'react';
 import { createPortal } from 'react-dom';
 
 import { asset } from '../assets.ts';
@@ -109,13 +108,26 @@ const named = (name: string): Name => ({ name });
 const isName = (value: Value): value is Name => typeof value === 'object' && !Array.isArray(value);
 
 /** An entity of the scene and its one component, each as the props it is rendered with, in the order they are written. */
-interface Item {
-    entity: { name: string; position?: Vec; rotation?: Vec; scale?: Vec };
-    tag: 'Render' | 'Light' | 'Camera';
-    component: Props;
-}
+type Item = { entity: { name: string; position?: Vec; rotation?: Vec; scale?: Vec } } & (
+    | { tag: 'Render'; component: Props & { type: ComponentProps<typeof Render>['type'] } }
+    | { tag: 'Light'; component: Props & { type: ComponentProps<typeof Light>['type'] } }
+    | { tag: 'Camera'; component: Props }
+);
 
-const COMPONENTS = { Render, Light, Camera } as unknown as Record<Item['tag'], ComponentType<Record<string, unknown>>>;
+/**
+ * An item's component. The scene is data, so the props arrive as a record, and the library checks
+ * them against the component's schema when it applies them.
+ */
+function Part({ item, props }: { item: Item; props: Record<string, unknown> }) {
+    switch (item.tag) {
+        case 'Render':
+            return <Render {...props} type={item.component.type} />;
+        case 'Light':
+            return <Light {...props} type={item.component.type} />;
+        case 'Camera':
+            return <Camera {...props} />;
+    }
+}
 
 // The scene to edit. The gizmos write what they change back to these props, so the state is
 // always the scene.
@@ -238,21 +250,25 @@ const read = (entity: PcEntity): Values => {
         },
         component: {}
     };
-    for (const [component, props] of [
-        [entity.light, LIGHT_PROPS],
-        [entity.camera, CAMERA_PROPS]
-    ] as const) {
-        if (component) {
-            for (const prop of props) {
-                const format = SIZE_PROPS.has(prop) ? formatSize : formatAngle;
-                values.component[prop] = format((component as unknown as Record<string, number>)[prop]);
-            }
-        }
+    const format = (prop: string, value: number) => (SIZE_PROPS.has(prop) ? formatSize(value) : formatAngle(value));
+    const { light, camera } = entity;
+    if (light) {
+        for (const prop of LIGHT_PROPS) values.component[prop] = format(prop, light[prop]);
+    }
+    if (camera) {
+        for (const prop of CAMERA_PROPS) values.component[prop] = format(prop, camera[prop]);
     }
     return values;
 };
 
 const same = (a: Value | undefined, b: Value | undefined) => String(a) === String(b);
+
+/** A copy of an item whose entity and component props can be written without touching the original's. */
+const copy = <T extends Item>(item: T): T => ({
+    ...item,
+    entity: { ...item.entity },
+    component: { ...item.component }
+});
 
 interface State {
     scene: Item[];
@@ -281,7 +297,7 @@ function reduce(state: State, action: Action): State {
                 if (item.entity.name !== state.selected) {
                     return item;
                 }
-                const next = { ...item, entity: { ...item.entity }, component: { ...item.component } };
+                const next = copy(item);
                 for (const part of ['entity', 'component'] as const) {
                     const props = next[part] as Props;
                     for (const [prop, value] of Object.entries(action.values[part])) {
@@ -775,8 +791,8 @@ function Editor() {
                 <Script script={Grid} />
             </Entity>
 
-            {scene.map(({ entity, tag, component }) => {
-                const Component = COMPONENTS[tag];
+            {scene.map((item) => {
+                const { entity, tag, component } = item;
                 const props = Object.fromEntries(
                     Object.entries(component).map(([prop, value]) => [prop, isName(value) ? names[value.name] : value])
                 );
@@ -792,7 +808,7 @@ function Editor() {
                         }}
                         {...entity}
                     >
-                        <Component {...props} />
+                        <Part item={item} props={props} />
                         {/* A camera renders while it is selected, whatever its `enabled` says */}
                         {'enabled' in component && (
                             <Enabled tag={tag} value={entity.name === shot || component.enabled === true} />

@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/text.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Element, Script } from '@playcanvas/react/components';
 import { useApp, useFont, useParent } from '@playcanvas/react/hooks';

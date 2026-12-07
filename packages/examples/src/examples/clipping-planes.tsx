@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/clipping-planes.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Light, Render, Script } from '@playcanvas/react/components';
 import { useApp } from '@playcanvas/react/hooks';
@@ -27,6 +26,9 @@ const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
 const FOCUS = new Vec3(0.2, 1.35, 0);
 const PITCH_RANGE = new Vec2(-85, 5);
 const ZOOM_RANGE = new Vec2(3, 16);
+// Where the camera starts. A constant, because <Entity> applies its position again whenever it is
+// given a new array, and the camera's script has moved it by then.
+const CAMERA_POSITION: [number, number, number] = [-4, 3.9, 4.9];
 const LOW_SPOOL = new Vec3(-40, 0, 0);
 const HIGH_SPOOL = new Vec3(-70, 0, 0);
 
@@ -156,7 +158,7 @@ function Scene() {
             <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting />
             {/* Camera. The camera frame clears its linear target with the color as given, so this
                 is the fog color converted to linear. */}
-            <Entity name="camera" position={[-4, 3.9, 4.9]}>
+            <Entity name="camera" position={CAMERA_POSITION}>
                 <Camera
                     clearColor={[0.0331, 0.0363, 0.047] as unknown as string}
                     farClip={100}

@@ -21,11 +21,11 @@ the same tooltip at the same place and size (216 by 88 px at 632, 166).
   starts. Both hold because the manager's `<Script>` comes before the
   annotation entities and the camera entity comes before both.
 - **The tooltip is DOM the engine script appends to `body`**, so it inherits
-  the page's type. The gallery set `font: 14px/1.5 system-ui` and a colour on
-  `body`; the original's `body` sets neither. The tooltip was 104 px tall in
-  the port against 88 px in the original, which compare can't see because the
-  tooltip is closed in the resting frame. Fixed in `src/style.css` (shared):
-  the gallery's type now applies to `.gallery` and `.bar` only.
+  the page's type, and the original's `body` sets no font or colour. With
+  `font: 14px/1.5 system-ui` on `body` the tooltip was 104 px tall in the
+  port against 88 px in the original, which compare can't see because the
+  tooltip is closed in the resting frame. So `src/style.css` (shared) leaves
+  `body`'s type alone.
 
 ## Shared changes made for this port
 

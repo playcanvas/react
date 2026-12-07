@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/physics-cluster.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Collision, Light, Render, RigidBody, Script } from '@playcanvas/react/components';
 import { useApp, usePhysics } from '@playcanvas/react/hooks';

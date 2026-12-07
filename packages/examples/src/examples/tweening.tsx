@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/tweening.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Script } from '@playcanvas/react/components';
 import { DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, Vec4 } from 'playcanvas';
@@ -42,8 +41,7 @@ const TWEENS = [
 
 export default function Tweening() {
     const star = useRef<PcEntity | null>(null);
-    const play = (index: number) =>
-        (star.current?.script as unknown as { tweener: Tweener } | undefined)?.tweener.play(index);
+    const play = (index: number) => star.current?.script?.get(Tweener)?.play(index);
 
     return (
         <Application deviceTypes={DEVICE_TYPES}>

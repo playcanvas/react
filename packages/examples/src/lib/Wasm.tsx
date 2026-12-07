@@ -1,5 +1,4 @@
-import { basisInitialize, WasmModule } from 'playcanvas';
-import { useEffect, useState } from 'react';
+import { basisInitialize, dracoInitialize } from 'playcanvas';
 import type { ReactNode } from 'react';
 
 const MODULES = 'https://playcanvas.github.io/web-components/examples/modules/';
@@ -11,26 +10,22 @@ const FILES = {
 
 export type WasmName = keyof typeof FILES;
 
-const loading = new Map<WasmName, Promise<void>>();
+const configured = new Set<WasmName>();
 
-function load(name: WasmName): Promise<void> {
-    let promise = loading.get(name);
-    if (!promise) {
-        const base = `${MODULES}${FILES[name]}`;
-        const config = { glueUrl: `${base}.wasm.js`, wasmUrl: `${base}.wasm.wasm`, fallbackUrl: `${base}.js` };
-        if (name === 'Basis') {
-            // The engine fetches the transcoder itself when the first Basis texture arrives.
-            basisInitialize(config);
-            promise = Promise.resolve();
-        } else {
-            promise = new Promise<void>((resolve) => {
-                WasmModule.setConfig(name, config);
-                WasmModule.getInstance(name, () => resolve());
-            });
-        }
-        loading.set(name, promise);
+/**
+ * Both decoders run on the engine's own workers, which fetch the module themselves when the first
+ * asset needs it. So this only says where the files are, as `<pc-wasm>` does, and there is nothing
+ * to wait for.
+ */
+function configure(name: WasmName) {
+    if (configured.has(name)) return;
+    configured.add(name);
+    const base = `${MODULES}${FILES[name]}`;
+    if (name === 'Basis') {
+        basisInitialize({ glueUrl: `${base}.wasm.js`, wasmUrl: `${base}.wasm.wasm`, fallbackUrl: `${base}.js` });
+    } else {
+        dracoInitialize({ jsUrl: `${base}.wasm.js`, wasmUrl: `${base}.wasm.wasm` });
     }
-    return promise;
 }
 
 /**
@@ -47,15 +42,8 @@ function load(name: WasmName): Promise<void> {
  * through `<Application usePhysics>`.
  */
 export function Wasm({ modules, children }: { modules: WasmName[]; children: ReactNode }) {
-    const [ready, setReady] = useState(false);
-    const key = modules.join(',');
-    useEffect(() => {
-        let alive = true;
-        Promise.all(modules.map(load)).then(() => alive && setReady(true));
-        return () => {
-            alive = false;
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the modules, by value
-    }, [key]);
-    return ready ? <>{children}</> : null;
+    // Done while rendering, so that it is in place before a child starts loading an asset: a
+    // child's effects run before this component's. It is safe to repeat.
+    modules.forEach(configure);
+    return <>{children}</>;
 }

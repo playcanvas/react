@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/vehicle-physics.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Collision, Light, RigidBody, Script } from '@playcanvas/react/components';
 import { useApp, useAppEvent, useParent, usePhysics } from '@playcanvas/react/hooks';
@@ -35,20 +34,7 @@ const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
 const GEARS = [3.6, 2.2, 1.5, 1.1];
 const LINKAGE_AXIS = new Vec3(1, 0, 0);
 
-/** The members of the vehicle scripts the page reads and writes. */
-interface VehicleScript {
-    speed: number;
-    rpm: number;
-    gear: number;
-    shifting: boolean;
-    gears: number[];
-    idleRpm: number;
-    maxRpm: number;
-    shiftUpRpm: number;
-}
 type InputField = 'steer' | 'throttle' | 'handbrake';
-type VehicleScripts = { vehicle?: VehicleScript; vehicleInput?: Record<InputField, number> };
-const scripts = (vehicle: PcEntity | null) => vehicle?.script as unknown as VehicleScripts | undefined;
 
 export default function VehiclePhysics() {
     return (
@@ -85,13 +71,14 @@ function Scene() {
     // Library gap: <Application> makes a mouse and a touch device and no keyboard, which
     // vehicleInput reads through `app.keyboard`. <pc-app> listens on the window.
     useLayoutEffect(() => {
+        const previous = app.keyboard;
         const keyboard = new Keyboard(window);
         app.keyboard = keyboard;
         return () => {
             // Unless <Application> has destroyed the app, which detaches it.
             if (app.keyboard !== keyboard) return;
             keyboard.detach();
-            app.keyboard = null as unknown as Keyboard;
+            app.keyboard = previous;
         };
     }, [app]);
 
@@ -433,7 +420,7 @@ function Cluster({ vehicle }: { vehicle: PcEntity | null }) {
     const [dials, setDials] = useState<Dials | null>(null);
 
     useAppEvent('update', () => {
-        const script = scripts(vehicle)?.vehicle;
+        const script = vehicle?.script?.get(Vehicle);
         if (!script) {
             return;
         }
@@ -551,7 +538,7 @@ function Pad({
             return;
         }
         setOn(next);
-        const input = scripts(vehicle)?.vehicleInput;
+        const input = vehicle?.script?.get(VehicleInput);
         if (input) {
             input[field] = next ? value : 0;
         }

@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/product-viewer.html
 // and its page module, examples/js/product-viewer.mjs.
 //
 // The drone's parts are <Node>s, and the two things the page does to a part are props on them:
@@ -32,6 +31,9 @@ const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
 const FOCUS = new Vec3(0, 0.045, 0);
 const PITCH_RANGE = new Vec2(-85, 85);
 const ZOOM_RANGE = new Vec2(0.3, 1.8);
+// Where the camera starts. A constant, because <Entity> applies its position again whenever it is
+// given a new array, and the camera's script has moved it by then.
+const CAMERA_POSITION: [number, number, number] = [0.34, 0.38, 0.54];
 
 // Post-processing. ssao.radius is in WORLD UNITS, so it has to be scaled to the subject: this
 // drone is only 0.375 m across, and the usual scene-sized radius of 0.5 samples a hemisphere
@@ -387,7 +389,7 @@ function Scene() {
                 />
             </Entity>
             {/* Camera: 0.72 m from the focus point at 28 degrees elevation */}
-            <Entity name="camera" position={[0.34, 0.38, 0.54]}>
+            <Entity name="camera" position={CAMERA_POSITION}>
                 {/* No tone mapping here: cameraFrame below owns it. That also makes clearColor a
                     LINEAR value - the scene renders into an HDR target and is tone mapped on the
                     way out - so this deliberately dark hex is what arrives on screen as roughly

@@ -17,10 +17,12 @@ export class BakedAo extends Script {
     static scriptName = 'bakedAo';
 
     /**
-     * The number of samples used to bake the occlusion. Higher is smoother, but slower to bake.
+     * The number of samples used to bake the occlusion. Higher is smoother, but slower to bake:
+     * each sample renders a shadow map of every occluder, so the cost grows with the sample count
+     * times the occluders' triangle count. Fewer than about 32 shows as banding around the shadow.
      * @attribute
      */
-    samples = 64;
+    samples = 32;
 
     /**
      * The contrast of the baked occlusion. Negative values soften the falloff.
@@ -42,16 +44,18 @@ export class BakedAo extends Script {
     spherePart = 0.4;
 
     /**
-     * The resolution of the baked lightmap.
+     * The resolution of the baked lightmap. A soft contact shadow needs little detail, so raising
+     * this mostly costs memory.
      * @attribute
      */
-    resolution = 2048;
+    resolution = 1024;
 
     /**
-     * The radius, in lightmap texels, of the denoising filter applied after baking.
+     * The radius, in lightmap texels, of the denoising filter applied after baking. Scale it with
+     * resolution to keep the same blur on the ground.
      * @attribute
      */
-    filterRange = 10;
+    filterRange = 5;
 
     /**
      * The strength of the denoising filter applied after baking.
@@ -102,6 +106,13 @@ export class BakedAo extends Script {
         // castShadowsLightmap defaults to true for them.
         const models = Array.from(document.querySelectorAll('pc-model'));
         const request = () => {
+            // Before the first frame there is nothing to do: the engine bakes every lightmapped
+            // mesh itself as that frame renders, with whatever is in the scene by then. Baking
+            // here as well would repeat the most expensive thing the page does at startup.
+            if (this.app.frame === 0) {
+                return;
+            }
+
             // contentEntity, not entity: the host entity exists from boot, while the content is
             // what the bake needs in the scene.
             if (models.every((model) => model.contentEntity)) {

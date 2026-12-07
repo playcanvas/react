@@ -27,6 +27,8 @@ is also a page of its own at `/<slug>.html`.
 from and compares the two pictures. A port that no longer matches is a change
 in what the library draws.
 
+From `packages/examples`:
+
 ```sh
 pnpm dev --port 5300 &
 pnpm compare                # every port
@@ -46,15 +48,15 @@ checked by hand instead.
 
 ## What is where
 
-| Path                      | What                                                                                         |
-| ------------------------- | -------------------------------------------------------------------------------------------- |
-| `src/examples/<slug>.tsx` | One port. The file name is its slug                                                          |
-| `src/scripts/`            | The originals' scripts, copied unchanged                                                     |
-| `src/lib/`                | Stand-ins for elements the library has no component for yet (`Sky`, `Model`, `Node`, `Wasm`) |
-| `src/browser/`            | The examples browser                                                                         |
-| `src/page/`               | The page a single example is served as                                                       |
-| `scripts/`                | `compare`, `thumbnails` and `original`                                                       |
-| `notes/<slug>.md`         | What each port found missing or different in the library                                     |
+| Path                      | What                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `src/examples/<slug>.tsx` | One port. The file name is its slug                                                                                   |
+| `src/scripts/`            | The originals' scripts, copied unchanged                                                                              |
+| `src/lib/`                | Stand-ins for elements the library has no component for yet (`Sky`, `Model`, `Node`, `Material`, `Wasm`, `XrScripts`) |
+| `src/browser/`            | The examples browser                                                                                                  |
+| `src/page/`               | The page a single example is served as, with the loading bar `<pc-app>` has built in                                  |
+| `scripts/`                | `compare`, `thumbnails` and `original`                                                                                |
+| `notes/<slug>.md`         | What each port found missing or different in the library                                                              |
 
 ## Add a port
 

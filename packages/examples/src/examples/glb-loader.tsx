@@ -1,6 +1,6 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/glb-loader.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Light, Script } from '@playcanvas/react/components';
+import { Vec2 } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 
 import { asset } from '../assets.ts';
@@ -9,6 +9,8 @@ import { Sky } from '../lib/Sky.tsx';
 import { XrScripts } from '../lib/XrScripts.tsx';
 import { Rotate } from '../scripts/rotate.mjs';
 
+const ZOOM_RANGE = new Vec2(1, 10);
+
 export default function GlbLoader() {
     return (
         <Application>
@@ -16,7 +18,7 @@ export default function GlbLoader() {
             <Entity name="camera-root">
                 <Entity name="camera" position={[0, 0, 3]}>
                     <Camera />
-                    <Script script={CameraControls} enableFly={false} enablePan={false} zoomRange={[1, 10]} />
+                    <Script script={CameraControls} enableFly={false} enablePan={false} zoomRange={ZOOM_RANGE} />
                 </Entity>
                 <XrScripts />
             </Entity>

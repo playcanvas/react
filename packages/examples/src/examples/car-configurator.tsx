@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/car-configurator.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Render, Script } from '@playcanvas/react/components';
 import { TONEMAP_NEUTRAL, Vec2, Vec3 } from 'playcanvas';

@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/spinning-cube-dom-api.html
 //
 // The original builds its scene with the DOM API (`document.createElement('pc-entity')`) instead
 // of markup. The React counterpart is building it with the engine API instead of JSX: a component

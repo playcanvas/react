@@ -15,7 +15,7 @@ rest of the picture is identical each time.
 - Orbit, zoom out and zoom in to the limit leave the camera in the same place
   as the original (to three decimals). Pan and fly are off in both.
 - Live, the port has one `<video>`, muted, looping and advancing; after going
-  back to the gallery there is none.
+  back to the examples browser there is none.
 
 ## Traps
 
@@ -30,7 +30,7 @@ rest of the picture is identical each time.
   page never destroys the script, so it never shows. React destroys it when
   the example is left, and once at mount under StrictMode, so the port had
   two hidden videos playing and left both playing after going back to the
-  gallery. The script is copied unchanged; the port calls its `destroy()`
+  examples browser. The script is copied unchanged; the port calls its `destroy()`
   from the event, through the `<Script>` ref.
 - Seeking a paused video fires `canplaythrough` again and the script answers
   with `play()`. Only matters to a test that wants the video held still.

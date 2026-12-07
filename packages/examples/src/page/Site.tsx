@@ -1,9 +1,12 @@
-import { AppBase, MiniStats, XRTYPE_AR, XRTYPE_VR } from 'playcanvas';
+import { MiniStats, XRTYPE_AR, XRTYPE_VR } from 'playcanvas';
+import type { AppBase } from 'playcanvas';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { FRAME_ID, XR_EVENT } from '../xr.ts';
 import type { XrMode } from '../xr.ts';
+
+import { useEngine } from './engine.ts';
 
 const MODES: { name: XrMode; type: string; event: string }[] = [
     { name: 'AR', type: XRTYPE_AR, event: 'ar:start' },
@@ -18,26 +21,6 @@ const enter = (app: AppBase, mode: XrMode) => app.fire(MODES.find(({ name }) => 
  * level and in a cross-origin frame, so an embed anywhere else is never mistaken for it.
  */
 const browserFrame = window.frameElement?.id === FRAME_ID ? window.frameElement : null;
-
-/**
- * The page's engine application. A port creates it somewhere inside its own tree, and may do so
- * more than once: React's strict mode and a hot reload both destroy one and make another. So from
- * out here it is read off the engine, and read again a few times a second.
- */
-function useEngine() {
-    const [app, setApp] = useState<AppBase | null>(null);
-    useEffect(() => {
-        const timer = setInterval(() => {
-            // The current application is not always the page's: before that exists it is one the
-            // library makes with no canvas, to read defaults from, and a destroyed one has let go
-            // of its device
-            const current = AppBase.getApplication();
-            setApp(current?.graphicsDevice?.canvas.isConnected ? current : null);
-        }, 250);
-        return () => clearInterval(timer);
-    }, []);
-    return app;
-}
 
 /**
  * The ways into XR the page offers right now: a mode the device can enter, with a script in the

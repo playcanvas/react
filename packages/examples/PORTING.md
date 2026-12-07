@@ -13,6 +13,8 @@ with `@playcanvas/react`**: don't improve it, restyle it or simplify it.
 3. The port's console is clean (compare fails on an error).
 4. Every control the original has works the same in the port. Compare only
    sees the resting frame, so click through both yourself.
+5. `STATUS.md` has the port's row, and `notes/<slug>.md` says what the port
+   found missing or different in the library.
 
 If compare says `DIFFER`, open `.compare/<slug>.png` (original, port,
 differing pixels) and fix the port. Don't raise the limit and don't change the
@@ -20,22 +22,27 @@ original's values to make it pass.
 
 ## The loop
 
+From `packages/examples`:
+
 ```sh
-pnpm install                                 # once, in a fresh worktree
-pnpm original <slug>                         # the original's HTML and code → .original/<slug>/
-pnpm dev --host 0.0.0.0 --port <5300 + N> --strictPort &   # N is your slot
+pnpm install              # once
+pnpm original <slug>      # the original's HTML and code → .original/<slug>/
+pnpm dev --port 5300 &
 # write src/examples/<slug>.tsx
 pnpm typecheck
-pnpm compare <slug> --port <5300 + N>
-pnpm thumbnails <slug> --port <5300 + N>     # once it matches: the browser's picture of it
+pnpm compare <slug>
+pnpm thumbnails <slug>    # once it matches: the browser's picture of it
 ```
+
+`compare` and `thumbnails` look for the dev server on port 5300; `--port`
+names another.
 
 Read all of `.original/<slug>/` before writing anything. `src/examples/glb-loader.tsx`
 and `shoe-configurator.tsx` are finished ports to copy the shape of.
 
-## What you may touch
+## What a port is made of
 
-| Yours                                                                           | Path                                                                                                                                                        |
+| What                                                                            | Path                                                                                                                                                        |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The port                                                                        | `src/examples/<slug>.tsx`. The file name is the slug; the browser finds it by itself, and takes its name and category from the catalog in `src/examples.ts` |
 | The page's own CSS, if the original has a `<style>` block or its own stylesheet | `src/examples/<slug>.css`, copied verbatim and imported by the port                                                                                         |
@@ -43,10 +50,10 @@ and `shoe-configurator.tsx` are finished ports to copy the shape of.
 | Notes                                                                           | `notes/<slug>.md`: library gaps and traps you hit                                                                                                           |
 | The browser's picture of the port                                               | `src/browser/thumbnails/<slug>.webp`, written by `pnpm thumbnails <slug>`                                                                                   |
 
-`src/lib/`, `src/browser/`, `src/page/`, `scripts/` and this file are shared. Add to `src/lib/` only what
-your brief says you own. If you need something else there, or a change in
-`packages/lib`, make the smallest change that works and list it under "Shared
-changes" in your handoff. Never edit another example.
+`src/lib/`, `src/browser/`, `src/page/` and `scripts/` are shared by every
+example. If a port needs something new there, or a change in `packages/lib`,
+make the smallest change that works and say so in the port's notes. A port
+never edits another example.
 
 ## Translation
 
@@ -80,10 +87,18 @@ Details that decide whether the picture matches:
   Components default, which is not always the React default. If compare shows
   a difference you can't explain, compare the two components' defaults and
   set the Web Components one explicitly, with a comment.
-- **Script attributes** are assigned as given, with no parsing: a `Vec3`
-  attribute needs a `Vec3` (`focusPoint={FOCUS}` with `const FOCUS = new
-Vec3(…)` at module scope, so it isn't a new object every render). Assets
-  need the `Asset`, entities the engine `Entity`.
+- **Script attributes** are assigned as given, with no parsing: a `Vec2` or
+  `Vec3` attribute needs a `Vec2` or `Vec3` (`focusPoint={FOCUS}` with
+  `const FOCUS = new Vec3(…)` at module scope, so it isn't a new object every
+  render). Assets need the `Asset`, entities the engine `Entity`. `<Script>`
+  doesn't type or check these props, so a wrong one is silent: with
+  `zoomRange={[1, 10]}` the camera has no zoom limits at all.
+- **An entity that something else moves** takes its `position`, `rotation`
+  and `scale` from a constant at module scope. `<Entity>` applies them again
+  whenever it is given a new array, and `[x, y, z]` written in the JSX is a
+  new array on every render. So in a component that renders again, the entity
+  is put back where it started, under the script, physics or gizmo that moved
+  it (`AT` in `solar-system.tsx`).
 - **Engine scripts** (`camera-controls`, `shadow-catcher`, the XR ones) are
   imported from `playcanvas/scripts/esm/…`. The example's own scripts are
   copied into `src/scripts/` unchanged and imported from there.
@@ -96,6 +111,18 @@ Vec3(…)` at module scope, so it isn't a new object every render). Assets
   panel styles are already in `src/example.css`.
 - **The shared `js/example.mjs`** (MiniStats, the XR buttons) is the site's
   job, not the port's: `src/page/Site.tsx` adds it to every page. Leave it out.
+- **Loading** is the site's job too. `<pc-app>` loads every asset under a
+  progress bar before it builds the scene; `<Application>` has no such step.
+  So the page keeps a port's scene out of sight, with its clock held still,
+  until everything it asked for has arrived (`src/page/Example.tsx`). A port
+  does nothing for this. An original that turns the bar off to show a loader
+  of its own (`<pc-app loading-bar="false">`) has its slug in `OWN_LOADER`
+  there, and its port brings the loader along (`solar-system.tsx`).
+- **CSS** is copied verbatim, with one exception. Where it has
+  `backdrop-filter` followed by `-webkit-backdrop-filter`, swap the two lines.
+  The build's minifier keeps only the later of the pair, and Chrome doesn't
+  know the prefixed one, so the blur would be missing from the built site and
+  nowhere else.
 - **Physics.** The simulation steps with the frame clock by itself, so compare
   is repeatable. Three things decide whether it also matches:
     - Give every `<Collision>` its `type`, `box` where the original has none.
@@ -108,7 +135,18 @@ Vec3(…)` at module scope, so it isn't a new object every render). Assets
     - A dynamic body must not be simulated before what it stands on has loaded,
       or it falls out of the world. Compare can't see that: it loads with the
       frames held. Mount it from the `onReady` of the model it stands on
-      (`first-person-controller.tsx`).
+      (`first-person-controller.tsx`). The page's hold on the clock while it
+      loads would hide this too, but a port should stand without it.
+    - A script that adds collisions or rigid bodies itself, or uses its
+      entity's, must not start before the physics library is in: the engine
+      makes no shape or body without it, and doesn't make up for it later.
+      The original has loaded Ammo before its scene exists; here it loads
+      beside the assets, and on a dev server it always wins. Hold the script
+      with `usePhysics().isPhysicsLoaded` (`static-body.mjs` in
+      `first-person-controller.tsx`, `gravity.mjs` in `physics-cluster.tsx`).
+    - Add the port's slug to `PHYSICS` in `src/page/Example.tsx`. The page
+      then waits for the physics library as well as the assets before it
+      shows the scene.
 
     `sync-ammo` is an older Ammo than the one the originals load. Falling,
     resting, bouncing, walking and jumping give the same numbers in both; a
@@ -120,15 +158,19 @@ Vec3(…)` at module scope, so it isn't a new object every render). Assets
 ## When the port can't match
 
 - **An element has no React component** (`STATUS.md` lists the known ones:
-  sound, particles, joints, animation and sprite clips, UI layout). Stop.
-  That is a gap in the library, and the fix belongs in `packages/lib`, not in
-  a workaround inside the example. Report it.
+  sound, particles, joints, animation and sprite clips, UI layout), or
+  `useAsset` refuses the asset's type. Stop. That is a gap in the library,
+  and the fix belongs in `packages/lib`, not in a workaround inside the
+  example. Report it.
+- **A script works on the page's `<pc-*>` elements**: it clones markup, or
+  calls methods on an element. It can't be copied unchanged, and there is no
+  element to hand it. Stop, and say so in `STATUS.md`.
 - **A component exists but lacks a prop or behaves differently.** Reach the
   engine through `useApp()` or a ref in the example, with a comment naming the
   gap, and record it in `notes/<slug>.md`. `src/lib/Sky.tsx` is the model: a
   small stand-in that says which gap it covers.
 - **The original isn't repeatable** (real time, video, a camera feed). Say so
-  in your handoff with the compare picture, and describe what you checked by
+  in `STATUS.md` and in the port's notes, and describe what you checked by
   eye instead.
 
 ## The site around a port
@@ -143,16 +185,3 @@ at `#<slug>.html`.
 A port needs a whole document because it portals its controls into
 `document.body`, may style `body` and may scroll the page. So nothing of the
 browser's reaches it: not its stylesheet, not its keys.
-
-## Slots
-
-Agents run in parallel, each in its own worktree. Slot `N` (1, 2, 3 …) owns
-dev port `5300 + N`. Port 5300 is the human's. Never stop a process you didn't
-start; stop yours when you finish.
-
-## Handoff
-
-End with: each slug and its compare result (`match` and the percentage, or
-why not); shared changes; library gaps, one line each; anything you checked by
-eye. Commit on your branch. Don't push and don't open a PR unless your brief
-says to.

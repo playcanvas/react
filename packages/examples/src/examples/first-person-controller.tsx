@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/first-person-controller.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Collision, RigidBody, Script } from '@playcanvas/react/components';
 import { usePhysics } from '@playcanvas/react/hooks';
@@ -28,11 +27,22 @@ export default function FirstPersonController() {
             <Sky src={asset('skies/autumn-field-puresky.webp')} lighting />
             {map && <Controller />}
             <Wasm modules={['Basis']}>
-                <Model name="map" src={asset('models/fps-map.glb')} onReady={() => setMap(true)}>
-                    <Script script={StaticBody} />
-                </Model>
+                <Map onReady={() => setMap(true)} />
             </Wasm>
         </Application>
+    );
+}
+
+function Map({ onReady }: { onReady: () => void }) {
+    const { isPhysicsLoaded } = usePhysics();
+
+    return (
+        <Model name="map" src={asset('models/fps-map.glb')} onReady={onReady}>
+            {/* The script gives every mesh of the map its collision and rigid body as it starts,
+                and the engine makes nothing of either while there is no physics library. The
+                original has loaded it by then; here the map can arrive first. */}
+            {isPhysicsLoaded && <Script script={StaticBody} />}
+        </Model>
     );
 }
 

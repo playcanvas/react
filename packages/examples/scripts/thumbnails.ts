@@ -21,7 +21,7 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
 import type { Page } from 'playwright-core';
 
-import { holdFrames, stepFrames } from './frames.ts';
+import { holdFrames, stepFrames, waitForScene } from './frames.ts';
 
 const { values: args, positionals } = parseArgs({
     allowPositionals: true,
@@ -73,6 +73,7 @@ async function capture(slug: string): Promise<Buffer> {
     await page.goto(`http://localhost:${args.port}/${slug}.html`);
     await page.waitForSelector('canvas', { timeout: 30_000 });
     await idle(page);
+    await waitForScene(page);
     await new Promise((r) => setTimeout(r, 1500));
     await stepFrames(page, LEAD_IN[slug] ?? 0, STEP_MS);
     for (let round = 0; round < MAX_ROUNDS; round++) {

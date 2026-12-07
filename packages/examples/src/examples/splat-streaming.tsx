@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/splat-streaming.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, GSplat, Script } from '@playcanvas/react/components';
 import { useApp, useSplat } from '@playcanvas/react/hooks';

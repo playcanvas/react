@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/first-person-teleport.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, GSplat, Light, Render, Script } from '@playcanvas/react/components';
 import { useSplat, useTexture } from '@playcanvas/react/hooks';

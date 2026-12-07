@@ -8,8 +8,8 @@
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-    backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     color: rgba(255, 255, 255, 0.92);
     font: 600 12px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
 }

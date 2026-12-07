@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/area-lights.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Element, Light, Render, Screen, Script } from '@playcanvas/react/components';
 import { useApp, useParent, useTexture } from '@playcanvas/react/hooks';

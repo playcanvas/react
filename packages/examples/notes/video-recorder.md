@@ -13,14 +13,14 @@ original.
 - **`video-recorder-controls.mjs` never cleans up.** It appends its panel to `document.body` and
   subscribes to `encode:*` on the app in `initialize`, with nothing on destroy: a Web Components
   page is never torn down. In React the script is destroyed when the page unmounts, and once
-  more in development (StrictMode mounts twice), which left a stale panel on the gallery and a
+  more in development (StrictMode mounts twice), which left a stale panel on the next page and a
   second download per recording. The script is copied unchanged, so the port undoes both from
   the script's `destroy` event, through a `ref` on `<Script>`. The recipe says DOM outside
   `<pc-app>` becomes JSX in a portal, but this DOM is built by a script that must stay as it is.
-- **The gallery's `body` font leaked into the panel.** `src/style.css` set `color` and
-  `font: 14px/1.5 …` on `body`; the original's `body` has neither, and the panel sits on `body`,
-  so its rows came out 2px taller (0.38% of pixels, under compare's limit but wrong). The type is
-  now on `.bar` and `.gallery` only.
+- **A font set on `body` leaks into the panel.** The panel sits on `body`, and the original's
+  `body` sets no colour or font. With `font: 14px/1.5 …` there its rows came out 2px taller
+  (0.38% of pixels, under compare's limit but wrong), so `src/style.css` leaves `body`'s type
+  alone.
 - `video-recorder.mjs` imports `mediabunny`, resolved by the original's import map. It is now a
   dependency of this package, at the original's version (1.66.4).
 

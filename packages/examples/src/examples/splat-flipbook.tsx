@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/splat-flipbook.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, GSplat, Light, Render, Script } from '@playcanvas/react/components';
 import { useApp } from '@playcanvas/react/hooks';

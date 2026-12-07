@@ -36,6 +36,15 @@ wall is where they differ.
   cannot see this, because it loads with the frames held. The port mounts
   the controller from the map's `onReady`. The order the bodies enter the
   world does not change the numbers in this scene (tried both).
+- **The map needs physics before its script starts.** `static-body.mjs`
+  gives every mesh of the map a collision and a rigid body in `initialize`,
+  and the engine makes nothing of either while there is no physics library:
+  no shape, no body, and none later when the library does arrive. The
+  original has loaded Ammo before its scene exists. Here the library is a
+  module that loads beside the map, so when the map won, the player dropped
+  through it (y = -75 after seven seconds, with the library held back 2.5 s).
+  It never shows on a dev server, where the library is local and always
+  first. The script is held until `usePhysics().isPhysicsLoaded`.
 - **`<pc-app>` with no `backend` is WebGPU with a WebGL 2 fallback**, and the
   compare browser gives the original WebGPU. `<Application>` defaults to
   WebGL 2 alone, so the port passes

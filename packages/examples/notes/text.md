@@ -48,13 +48,14 @@ original reaches through `component._text._material`.
 
 Don't reach it through the element as the original does. A text element holds
 the bitmap-font material until its font is bound, which happens a moment after
-`<Element>` mounts. My first version set `useFog` on `entity.element._text._material`
-in a layout effect after `<Element>`. It matched on the dev server, where
-StrictMode runs the effect twice, and was unfogged in the production build,
-where it runs once and finds the bitmap-font material.
+`<Element>` mounts. Setting `useFog` on `entity.element._text._material` in a
+layout effect after `<Element>` matched on the dev server, where StrictMode
+runs the effect twice, and was unfogged in the production build, where it
+runs once and finds the bitmap-font material.
 
-Compare called the unfogged version a `match` at 0.93%, on the dev server at
-first and again on the production build: the text covers less than 1% of the
-frame, so every glyph pixel could differ and still pass. Open the picture for
-a scene that is mostly background, and compare the production build too
-(`pnpm build`, then `pnpm preview` on your port).
+Compare's limit on the whole frame called the unfogged version a `match` at
+0.93%: the text covers less than 1% of the frame, so every glyph pixel could
+differ and still pass. Compare now also judges the frame in 32px tiles, which
+catches a small subject like this one. It still only runs against the dev
+server, so look at the production build too (`pnpm build`, then
+`pnpm preview`).

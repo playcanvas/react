@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/basic-splat.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, GSplat, Script } from '@playcanvas/react/components';
 import { useSplat } from '@playcanvas/react/hooks';

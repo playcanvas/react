@@ -31,9 +31,10 @@ type="asset">` and has no Gltf context, so `Modify.Node` and `useEntity`
   material.
 - **Nodes are matched by a dotted path from the GLB's root, not by name.**
   `**.Plane` is the nearest to `name="Plane"`. A node whose name contains a
-  dot cannot be written (this car has `bumper_front.001_2`), there is no
-  `index` for a name several nodes share (the rule applies to all of them),
-  and a path that matches nothing is silent where `<pc-node>` warns.
+  dot cannot be written as a path (this car has `bumper_front.001_2`); it
+  takes a function instead (`path={(entity) => entity.name === '…'}`). There
+  is no `index` for a name several nodes share (the rule applies to all of
+  them), and a path that matches nothing is silent where `<pc-node>` warns.
 - **No handle on the node.** `Modify.Node` has no `ref`. `useEntity` returns
   the entity, but relative to the parent it is called under and only inside
   `<Gltf>`.

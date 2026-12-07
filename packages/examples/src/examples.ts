@@ -33,6 +33,7 @@ const CATALOG: [name: string, category: string][] = [
     ['Falling Blocks', 'Showcases'],
     ['Clock Tower', 'Showcases'],
     ['Golden Meadow', 'Showcases'],
+    ['Tropical Noon', 'Showcases'],
     ['Scroll Story', 'Showcases'],
     ['Ocean Assault', 'Showcases'],
     ['Spinning Cube', 'Getting Started'],

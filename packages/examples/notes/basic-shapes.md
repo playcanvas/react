@@ -13,8 +13,8 @@ Library gaps, all covered by `src/lib/Material.ts`:
 
 - `useMaterial` destroyed its material when it unmounted, after
   `<Application>` had destroyed the graphics device, and threw. Leaving any
-  example with a material took the gallery down. Fixed in
-  `packages/lib/src/hooks/use-material.tsx`.
+  example with a material took the examples browser down. Fixed in the
+  library (playcanvas/react#369).
 
 Traps:
 

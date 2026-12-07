@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/basic-physics.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Collision, Light, RigidBody, Script } from '@playcanvas/react/components';
 import { Vec2 } from 'playcanvas';

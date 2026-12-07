@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import { findExample } from '../examples.ts';
 
+import { Example } from './Example.tsx';
 import { Site } from './Site.tsx';
 import '../style.css';
 import '../example.css';
@@ -27,11 +28,11 @@ createRoot(document.getElementById('root')!).render(
     <StrictMode>
         {Page ? (
             <>
-                <div className="example">
+                <Example slug={slug}>
                     <Suspense fallback={null}>
                         <Page />
                     </Suspense>
-                </div>
+                </Example>
                 <Site />
             </>
         ) : (

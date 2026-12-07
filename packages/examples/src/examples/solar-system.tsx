@@ -1,4 +1,3 @@
-// Ported from https://github.com/playcanvas/web-components/blob/main/examples/solar-system.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Light, Script } from '@playcanvas/react/components';
 import { useApp, useModel } from '@playcanvas/react/hooks';
@@ -18,17 +17,15 @@ import { NormalizeScale, PlanetSpin, PlanetTour, SunGlow, TourStop } from '../sc
 import css from './solar-system.css?inline';
 
 /**
- * The original is a document of its own that scrolls. The gallery's frame (src/style.css) is
- * made for pages that fill the window and stay put, so this hands back what the browser gives
- * the original by default. It also lets the canvas out of the frame's stacking context, to sit
- * between the giant type and the copy as the original's CSS expects, and keeps the frame's bar
- * as it is on other pages: on top, in its own type and box.
+ * The original is a document of its own that scrolls. The page every example is served on
+ * (src/style.css) is made for scenes that fill the window and stay put, so this hands back what
+ * the browser gives the original by default. It also lets the canvas out of the page's stacking
+ * context, to sit between the giant type and the copy as the original's CSS expects.
  */
 const FRAME = `
 html, body, #root { height: auto; }
-body { overflow-y: visible; font-size: medium; line-height: normal; }
+body { overflow-y: visible; }
 .example { position: static; }
-.bar { position: fixed; z-index: 11; box-sizing: content-box; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 `;
 
 /** The original's `pc-app` rule. There is no such element here, so the canvas carries it. */
@@ -49,6 +46,9 @@ const glb = (name: string) => asset(`models/planets/${name}.glb`);
 const SUN_RADIUS = 9;
 const OVERVIEW_POSITION = new Vec3(7, -250, 22);
 const OVERVIEW_TARGET = new Vec3(-20, -150, 0);
+// Where the camera starts. A constant, because <Entity> applies its position again whenever it is
+// given a new array, and the camera's script has moved it by then.
+const CAMERA_POSITION: [number, number, number] = [0, 0, 63];
 const TILT = {
     venus: new Vec3(0, 0, -3),
     earth: new Vec3(0, 0, -23.4),
@@ -321,7 +321,7 @@ function Page() {
                 <Preload key={name} src={glb(name)} onLoad={onAsset} />
             ))}
             {/* Camera */}
-            <Entity name="camera" position={[0, 0, 63]} ref={camera}>
+            <Entity name="camera" position={CAMERA_POSITION} ref={camera}>
                 <Camera clearColor="#00000000" fov={35} nearClip={0.5} farClip={1500} toneMapping={TONEMAP_NEUTRAL} />
                 {/* Lock the camera to the scroll position and drop the idle drift under reduced motion */}
                 <Script

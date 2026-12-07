@@ -1,14 +1,13 @@
 # physics-cluster
 
-`pnpm compare physics-cluster`: **DIFFER, 66.37%**. The port is not what
-differs: the 40 spheres start somewhere else in each page, because the two
-draw their random start positions from different places in compare's seeded
-stream. With the same start positions the two pages match at 0.00% (below).
+`pnpm compare physics-cluster`: match, 0.00%. It took a change to compare
+itself: the 40 spheres start at random positions, and one seeded
+`Math.random` gave the two pages different ones.
 
-## Why compare can't match it as it stands
+## Why one seeded stream was not enough
 
-Compare gives both pages one seeded `Math.random`. The example draws three
-numbers per sphere from it, and so does everything under the example:
+The example draws three numbers per sphere from `Math.random`, and so does
+everything under the example:
 
 - in the original, the engine makes each entity's guid from 31 draws. 93 are
   drawn before the first sphere, and the page module appends each sphere as
@@ -18,18 +17,18 @@ numbers per sphere from it, and so does everything under the example:
   (for its prop schemas) 310, and then the 120 for the positions come in one
   run, before any sphere's entity exists.
 
-So sphere 1 starts at draws 94 to 96 in the original and 313 to 315 in the
-port. No arrangement of the port lines the two up short of imitating the
-engine's bookkeeping, and under StrictMode the port's entities are made twice
-over anyway.
+So sphere 1 started at draws 94 to 96 in the original and 313 to 315 in the
+port (66% of pixels differed). No arrangement of the port lines the two up
+short of imitating the engine's bookkeeping, and under StrictMode the port's
+entities are made twice over anyway.
 
-## What was compared instead
+## Two streams
 
-A scratch copy of `scripts/compare.ts` (not committed) with one change: the
-example's own code draws from one seeded stream and everything else from a
-second. Whose call it is comes from the frame that called `Math.random`:
-`/examples/` in the original's URL, `/src/examples/` or `/src/scripts/` in the
-port's. That gives both pages the same 40 start positions. With it:
+`scripts/frames.ts` gives the example's own code one seeded stream and
+everything else a second. Whose call it is comes from the frame that called
+`Math.random`: `/examples/` in the original's URL, `/src/examples/` or
+`/src/scripts/` in the port's. That gives both pages the same 40 start
+positions. With it:
 
 - 40 frames (compare's own moment): match, 0.00%;
 - 120, 200 and 300 frames, as the spheres fall in and settle into the
@@ -38,13 +37,8 @@ port's. That gives both pages the same 40 start positions. With it:
   positions over 140 frames, one sphere knocked clear of the cluster): match,
   0.00%.
 
-The whole suite was run with that copy as well, to see whether the change
-would move any other port: the verdicts are the ones the unchanged script
-gives (`gizmos` differs by the same 1.57%, and `video-texture` is the video
-that the held clock does not hold; both are in their own notes).
-
-The change belongs in the shared script if it is wanted. I did not make it
-there.
+No other port's verdict changed with it. It reads source URLs, so it only
+tells the two apart on the dev server, where modules aren't bundled.
 
 ## Library gaps
 
