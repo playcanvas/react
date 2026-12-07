@@ -127,23 +127,26 @@ describe('usePicker', () => {
         expect(pickerCtorSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('sends a pointer event to the entity of whatever was hit, a mesh or a splat', async () => {
+    it.each([
+        ['a mesh instance', (entity: pc.Entity) => entity.addComponent('render', { type: 'box' }).meshInstances[0]],
+        ['the component of a unified splat', (entity: pc.Entity) => entity.addComponent('gsplat')]
+    ])('sends a pointer event to the entity when the picker returns %s', async (_name, makeHit) => {
         const { getSelectionSpy } = mockPicker();
         const canvas = createTestCanvas();
         const { app } = createAppWithUpdateCollector(canvas);
 
+        // A real entity, so the hit is the engine's own MeshInstance or GSplatComponent
+        const engine = new pc.Application(document.createElement('canvas'));
+        const entity = new pc.Entity('target', engine);
+        engine.root.addChild(entity);
+        const onPointerDown = vi.fn();
+        entity.on('pointerdown', onPointerDown);
+        getSelectionSpy.mockResolvedValueOnce([makeHit(entity)]);
+
         renderHarness(app, canvas, new Set(['some-mocked-event-listener']));
+        fireEvent.pointerDown(canvas, { clientX: 15, clientY: 20 });
 
-        // A mesh instance names its entity `node`; a GSplatComponent, which the picker returns
-        // for a unified splat, names it `entity`
-        for (const key of ['node', 'entity']) {
-            const hit = { fire: vi.fn(), parent: null };
-            getSelectionSpy.mockResolvedValueOnce([{ [key]: hit }]);
-
-            fireEvent.pointerDown(canvas, { clientX: 15, clientY: 20 });
-
-            await vi.waitFor(() => expect(hit.fire).toHaveBeenCalledWith('pointerdown', expect.anything()));
-        }
+        await vi.waitFor(() => expect(onPointerDown).toHaveBeenCalledTimes(1));
     });
 
     it('resizes picker on canvas resize and unsubscribes on unmount', async () => {
