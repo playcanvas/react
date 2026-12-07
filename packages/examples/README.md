@@ -9,6 +9,9 @@ They run against the library's source in this repo (`packages/lib/src`), not a
 published build. So they are also the quickest way to see what a change to the
 library does: edit the library, and the open example reloads.
 
+They are published at <https://playcanvas.github.io/react/>, rebuilt on every
+push to `main`.
+
 ## Run them
 
 From the repo root:
