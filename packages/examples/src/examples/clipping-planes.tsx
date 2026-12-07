@@ -91,9 +91,25 @@ function Scene() {
             }),
         [aa]
     );
-    const ssaoSettings = useMemo(() => Object.assign(new Ssao(), { type: ssao ? 'combine' : 'none', intensity: 0.5, radius: 0.4, samples: 12, scale: 0.5 }), [ssao]);
-    const bloomSettings = useMemo(() => Object.assign(new Bloom(), { enabled: bloom, intensity: 0.02, blurLevel: 7 }), [bloom]);
-    const vignetteSettings = useMemo(() => Object.assign(new Vignette(), { enabled: vignette, intensity: 0.45, inner: 0.4, outer: 1.2 }), [vignette]);
+    const ssaoSettings = useMemo(
+        () =>
+            Object.assign(new Ssao(), {
+                type: ssao ? 'combine' : 'none',
+                intensity: 0.5,
+                radius: 0.4,
+                samples: 12,
+                scale: 0.5
+            }),
+        [ssao]
+    );
+    const bloomSettings = useMemo(
+        () => Object.assign(new Bloom(), { enabled: bloom, intensity: 0.02, blurLevel: 7 }),
+        [bloom]
+    );
+    const vignetteSettings = useMemo(
+        () => Object.assign(new Vignette(), { enabled: vignette, intensity: 0.45, inner: 0.4, outer: 1.2 }),
+        [vignette]
+    );
     const taa = useMemo(() => Object.assign(new Taa(), { enabled: aa === 'taa' }), [aa]);
 
     // Keep the engine in view across the narrow side of the screen, such as on a phone held
@@ -141,18 +157,44 @@ function Scene() {
             {/* Camera. The camera frame clears its linear target with the color as given, so this
                 is the fog color converted to linear. */}
             <Entity name="camera" position={[-4, 3.9, 4.9]}>
-                <Camera clearColor={[0.0331, 0.0363, 0.047] as unknown as string} farClip={100} fov={portrait ? 58 : 40} horizontalFov={portrait} />
-                <Script script={CameraControls} focusPoint={FOCUS} pitchRange={PITCH_RANGE} zoomRange={ZOOM_RANGE} enableFly={false} />
+                <Camera
+                    clearColor={[0.0331, 0.0363, 0.047] as unknown as string}
+                    farClip={100}
+                    fov={portrait ? 58 : 40}
+                    horizontalFov={portrait}
+                />
+                <Script
+                    script={CameraControls}
+                    focusPoint={FOCUS}
+                    pitchRange={PITCH_RANGE}
+                    zoomRange={ZOOM_RANGE}
+                    enableFly={false}
+                />
                 {/* The scene color map is for the acrylic stand, which refracts the scene behind
                     it */}
-                <Script script={CameraFrame} rendering={rendering} ssao={ssaoSettings} bloom={bloomSettings} vignette={vignetteSettings} taa={taa} />
+                <Script
+                    script={CameraFrame}
+                    rendering={rendering}
+                    ssao={ssaoSettings}
+                    bloom={bloomSettings}
+                    vignette={vignetteSettings}
+                    taa={taa}
+                />
                 {/* An effect the camera frame does not have built in, enabled when it is the
                     anti-aliasing selected */}
                 <Script script={SmaaEffectScript} enabled={aa === 'smaa'} />
             </Entity>
             {/* Key light, shining down into the cut from the front left */}
             <Entity name="light" rotation={[45, -50, 0]}>
-                <Light type="directional" intensity={1.6} castShadows shadowDistance={16} shadowResolution={2048} shadowBias={0.2} normalOffsetBias={0.04} />
+                <Light
+                    type="directional"
+                    intensity={1.6}
+                    castShadows
+                    shadowDistance={16}
+                    shadowResolution={2048}
+                    shadowBias={0.2}
+                    normalOffsetBias={0.04}
+                />
             </Entity>
             <Entity name="floor" scale={[60, 1, 60]}>
                 <Render type="plane" material={floor} castShadows={false} />
@@ -163,7 +205,16 @@ function Scene() {
                 <Model name="turbofan" src={asset('models/turbofan.glb')}>
                     {/* The cut runs along the engine's axis, from its inlet to its exhaust */}
                     <Node name="Engine">
-                        <Script script={Cutaway} cut={cut} opening={opening} rotation={rotation} length={length} start={-2.2} end={2.6} caps={caps} />
+                        <Script
+                            script={Cutaway}
+                            cut={cut}
+                            opening={opening}
+                            rotation={rotation}
+                            length={length}
+                            start={-2.2}
+                            end={2.6}
+                            caps={caps}
+                        />
                     </Node>
                     {/* The spools turn slowly, the fan and its turbine slower than the core.
                         `enabled` is written before `speed` on purpose: <Script> stops comparing
@@ -183,16 +234,39 @@ function Scene() {
                     <span className="panel-caption">Cutaway</span>
                     <label>
                         Enabled
-                        <input id="cut" type="checkbox" checked={cut} onChange={(event) => setCut(event.target.checked)} />
+                        <input
+                            id="cut"
+                            type="checkbox"
+                            checked={cut}
+                            onChange={(event) => setCut(event.target.checked)}
+                        />
                     </label>
                     <label className={row}>
                         Opening
-                        <input id="opening" type="range" min="0" max="180" step="1" value={opening} disabled={!cut} onChange={(event) => setOpening(event.target.valueAsNumber)} />
+                        <input
+                            id="opening"
+                            type="range"
+                            min="0"
+                            max="180"
+                            step="1"
+                            value={opening}
+                            disabled={!cut}
+                            onChange={(event) => setOpening(event.target.valueAsNumber)}
+                        />
                         <span className="cut-value" id="opening-value">{`${opening}°`}</span>
                     </label>
                     <label className={row}>
                         Rotation
-                        <input id="rotation" type="range" min="-180" max="180" step="1" value={rotation} disabled={!cut} onChange={(event) => setRotation(event.target.valueAsNumber)} />
+                        <input
+                            id="rotation"
+                            type="range"
+                            min="-180"
+                            max="180"
+                            step="1"
+                            value={rotation}
+                            disabled={!cut}
+                            onChange={(event) => setRotation(event.target.valueAsNumber)}
+                        />
                         <span className="cut-value" id="rotation-value">{`${rotation}°`}</span>
                     </label>
                     <label className={row}>
@@ -217,11 +291,22 @@ function Scene() {
                     </label>
                     <label className={row}>
                         Section caps
-                        <input id="caps" type="checkbox" checked={caps} disabled={!cut} onChange={(event) => setCaps(event.target.checked)} />
+                        <input
+                            id="caps"
+                            type="checkbox"
+                            checked={caps}
+                            disabled={!cut}
+                            onChange={(event) => setCaps(event.target.checked)}
+                        />
                     </label>
                     <label>
                         Spin
-                        <input id="spin" type="checkbox" checked={spin} onChange={(event) => setSpin(event.target.checked)} />
+                        <input
+                            id="spin"
+                            type="checkbox"
+                            checked={spin}
+                            onChange={(event) => setSpin(event.target.checked)}
+                        />
                     </label>
                     <span className="panel-caption">Post effects</span>
                     <label>
@@ -235,15 +320,30 @@ function Scene() {
                     </label>
                     <label>
                         Bloom
-                        <input id="bloom" type="checkbox" checked={bloom} onChange={(event) => setBloom(event.target.checked)} />
+                        <input
+                            id="bloom"
+                            type="checkbox"
+                            checked={bloom}
+                            onChange={(event) => setBloom(event.target.checked)}
+                        />
                     </label>
                     <label>
                         Ambient occlusion
-                        <input id="ssao" type="checkbox" checked={ssao} onChange={(event) => setSsao(event.target.checked)} />
+                        <input
+                            id="ssao"
+                            type="checkbox"
+                            checked={ssao}
+                            onChange={(event) => setSsao(event.target.checked)}
+                        />
                     </label>
                     <label>
                         Vignette
-                        <input id="vignette" type="checkbox" checked={vignette} onChange={(event) => setVignette(event.target.checked)} />
+                        <input
+                            id="vignette"
+                            type="checkbox"
+                            checked={vignette}
+                            onChange={(event) => setVignette(event.target.checked)}
+                        />
                     </label>
                 </div>,
                 document.body

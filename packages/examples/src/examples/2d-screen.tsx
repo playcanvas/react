@@ -33,10 +33,22 @@ function Scene() {
                 <Screen screenSpace />
                 <ScaleModeNone />
                 <Entity name="text" position={[0, 40, 0]}>
-                    <Element type="text" fontAsset={arial} anchor={[0.5, 0.5, 0.5, 0.5]} pivot={[0.5, 0.5]} text="This is Arial" />
+                    <Element
+                        type="text"
+                        fontAsset={arial}
+                        anchor={[0.5, 0.5, 0.5, 0.5]}
+                        pivot={[0.5, 0.5]}
+                        text="This is Arial"
+                    />
                 </Entity>
                 <Entity name="text2">
-                    <Element type="text" fontAsset={courier} anchor={[0.5, 0.5, 0.5, 0.5]} pivot={[0.5, 0.5]} text="This is Courier" />
+                    <Element
+                        type="text"
+                        fontAsset={courier}
+                        anchor={[0.5, 0.5, 0.5, 0.5]}
+                        pivot={[0.5, 0.5]}
+                        text="This is Courier"
+                    />
                 </Entity>
                 <Entity name="text3" position={[0, -40, 0]}>
                     <Element

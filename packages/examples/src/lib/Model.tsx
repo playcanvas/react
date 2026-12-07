@@ -2,7 +2,7 @@ import { Entity } from '@playcanvas/react';
 import { Render } from '@playcanvas/react/components';
 import { useModel, useParent } from '@playcanvas/react/hooks';
 import type { Asset, Entity as PcEntity } from 'playcanvas';
-import { createContext, useEffect, useMemo, useRef } from 'react';
+import { createContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 
 /**
@@ -19,7 +19,13 @@ export const ModelContext = createContext<{ content: () => PcEntity | null } | n
  * the originals use `whenReady('pc-model')`. Pointer handlers go to the entity,
  * as `onclick` and friends on a `<pc-model>` do.
  */
-export function Model({ src, name, onReady, children, ...transform }: {
+export function Model({
+    src,
+    name,
+    onReady,
+    children,
+    ...transform
+}: {
     src: string;
     name?: string;
     position?: [number, number, number];
@@ -27,11 +33,17 @@ export function Model({ src, name, onReady, children, ...transform }: {
     scale?: [number, number, number];
     onReady?: (entity: PcEntity, asset: Asset) => void;
     children?: ReactNode;
-} & Pick<ComponentProps<typeof Entity>, 'onPointerDown' | 'onPointerUp' | 'onPointerOver' | 'onPointerOut' | 'onClick'>) {
+} & Pick<
+    ComponentProps<typeof Entity>,
+    'onPointerDown' | 'onPointerUp' | 'onPointerOver' | 'onPointerOut' | 'onClick'
+>) {
     const { asset } = useModel(src);
     const entity = useRef<PcEntity>(null);
     const ready = useRef(onReady);
-    ready.current = onReady;
+    // A layout effect, so it has run before the effect below reads it.
+    useLayoutEffect(() => {
+        ready.current = onReady;
+    });
 
     useEffect(() => {
         if (asset && entity.current) ready.current?.(entity.current, asset);
@@ -51,7 +63,10 @@ function Content({ asset, children }: { asset: Asset; children?: ReactNode }) {
     const host = useParent();
     // <Render type="asset"> puts an entity of its own under the model's, first, and the GLB's
     // root under that.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new asset is a new instance, which the <Node>s must bind again
-    const model = useMemo(() => ({ content: () => (host.children[0]?.children[0] as PcEntity | undefined) ?? null }), [host, asset]);
+    const model = useMemo(
+        () => ({ content: () => (host.children[0]?.children[0] as PcEntity | undefined) ?? null }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- a new asset is a new instance, which the <Node>s must bind again
+        [host, asset]
+    );
     return <ModelContext.Provider value={model}>{children}</ModelContext.Provider>;
 }

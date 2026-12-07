@@ -3,7 +3,8 @@ import { Application, Entity } from '@playcanvas/react';
 import { Camera, Light, Script } from '@playcanvas/react/components';
 import { useApp } from '@playcanvas/react/hooks';
 import { fetchAsset } from '@playcanvas/react/utils';
-import { Vec2, Vec3, type Asset } from 'playcanvas';
+import { Vec2, Vec3 } from 'playcanvas';
+import type { Asset } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { Grid } from 'playcanvas/scripts/esm/grid.mjs';
 import { useEffect, useState } from 'react';
@@ -38,7 +39,9 @@ function Scene() {
             <Entity name="light" rotation={[45, -35, 0]}>
                 <Light type="directional" castShadows shadowResolution={2048} />
             </Entity>
-            <Entity name="3d-text">{arial && <Script script={Text3D} font={arial} text="3D Text" thickness={0.2} />}</Entity>
+            <Entity name="3d-text">
+                {arial && <Script script={Text3D} font={arial} text="3D Text" thickness={0.2} />}
+            </Entity>
             <Entity name="grid">
                 <Script script={Grid} />
             </Entity>

@@ -40,7 +40,9 @@ if (!html) process.exit(1);
 // The page's own code: its scripts, its page modules and its stylesheets. Scripts can import each
 // other, so follow relative imports too.
 const seen = new Set<string>();
-const queue = [...html.matchAll(/(?:src|href)="((?:assets\/scripts|js|css)\/[\w./-]+\.(?:mjs|js|css))"/g)].map((m) => m[1]);
+const queue = [...html.matchAll(/(?:src|href)="((?:assets\/scripts|js|css)\/[\w./-]+\.(?:mjs|js|css))"/g)].map(
+    (m) => m[1]
+);
 while (queue.length) {
     const path = queue.pop()!;
     if (seen.has(path)) continue;

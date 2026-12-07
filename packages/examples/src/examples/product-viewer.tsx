@@ -48,10 +48,25 @@ const RENDERING = Object.assign(new Rendering(), {
     renderFormatFallback0: 'rg11b10',
     renderFormatFallback1: 'rgba8'
 });
-const SSAO = Object.assign(new Ssao(), { type: 'combine', blurEnabled: true, intensity: 0.6, radius: 0.035, samples: 16, power: 3, minAngle: 20, scale: 1 });
+const SSAO = Object.assign(new Ssao(), {
+    type: 'combine',
+    blurEnabled: true,
+    intensity: 0.6,
+    radius: 0.035,
+    samples: 16,
+    power: 3,
+    minAngle: 20,
+    scale: 1
+});
 const BLOOM = Object.assign(new Bloom(), { enabled: true, intensity: 0.04, blurLevel: 4 });
 const GRADING = Object.assign(new Grading(), { enabled: true, brightness: 1, contrast: 1.06, saturation: 1.05 });
-const VIGNETTE = Object.assign(new Vignette(), { enabled: true, inner: 0.5, outer: 1.4, curvature: 0.6, intensity: 0.4 });
+const VIGNETTE = Object.assign(new Vignette(), {
+    enabled: true,
+    inner: 0.5,
+    outer: 1.4,
+    curvature: 0.6,
+    intensity: 0.4
+});
 
 type Triple = [number, number, number];
 
@@ -170,7 +185,14 @@ function Scene() {
     // deliberately keeps its own material - being pulled out of the assembly and named in the
     // panel is signal enough, and recoloring it would hide the very material the panel is
     // reporting.
-    const hlHover = useMaterial({ diffuse: [0.07, 0.2, 0.28], metalness: 0.3, gloss: 0.85, useMetalness: true, emissive: '#1f8fbe', emissiveIntensity: 0.16 });
+    const hlHover = useMaterial({
+        diffuse: [0.07, 0.2, 0.28],
+        metalness: 0.3,
+        gloss: 0.85,
+        useMetalness: true,
+        emissive: '#1f8fbe',
+        emissiveIntensity: 0.16
+    });
     // Selects mesh instance 0 - every part in this asset has exactly one. Only hover recolors a
     // part.
     const HOVER = useMemo(() => ({ 'index:0': hlHover }), [hlHover]);
@@ -371,8 +393,22 @@ function Scene() {
                     way out - so this deliberately dark hex is what arrives on screen as roughly
                     #1d1d23. */}
                 <Camera fov={32} clearColor="#101011" />
-                <Script script={CameraControls} enableFly={false} enablePan={false} focusPoint={FOCUS} pitchRange={PITCH_RANGE} zoomRange={ZOOM_RANGE} />
-                <Script script={CameraFrame} rendering={RENDERING} ssao={SSAO} bloom={BLOOM} grading={GRADING} vignette={VIGNETTE} />
+                <Script
+                    script={CameraControls}
+                    enableFly={false}
+                    enablePan={false}
+                    focusPoint={FOCUS}
+                    pitchRange={PITCH_RANGE}
+                    zoomRange={ZOOM_RANGE}
+                />
+                <Script
+                    script={CameraFrame}
+                    rendering={RENDERING}
+                    ssao={SSAO}
+                    bloom={BLOOM}
+                    grading={GRADING}
+                    vignette={VIGNETTE}
+                />
             </Entity>
             {/* Drone */}
             <Model name="drone" src={asset('models/camera-drone.glb')} onReady={onReady}>
@@ -420,7 +456,14 @@ function Scene() {
     );
 }
 
-function Panel({ manifest, detail, explodeAll, resettable, onExplode, onReset }: {
+function Panel({
+    manifest,
+    detail,
+    explodeAll,
+    resettable,
+    onExplode,
+    onReset
+}: {
     manifest: Manifest;
     detail: { part: Part | null; preview: boolean };
     explodeAll: boolean;
@@ -460,14 +503,21 @@ function Panel({ manifest, detail, explodeAll, resettable, onExplode, onReset }:
             <div className="pv-meta">
                 {PARTS.length} parts &middot; {new Set(manifest.materials.values()).size} materials
             </div>
-            <div ref={readout} className={`pv-part${preview ? ' is-preview' : ''}${part ? '' : ' is-idle'}`} aria-live="polite">
+            <div
+                ref={readout}
+                className={`pv-part${preview ? ' is-preview' : ''}${part ? '' : ' is-idle'}`}
+                aria-live="polite"
+            >
                 {part ? (
                     <>
                         <div className="pv-trail">{trail}</div>
                         <div className="pv-label">{part.label}</div>
                         <div className="pv-spec">{part.spec}</div>
                         <span className="pv-material">
-                            <span className="pv-swatch" style={{ backgroundColor: manifest.swatches.get(part) ?? 'transparent' }} />
+                            <span
+                                className="pv-swatch"
+                                style={{ backgroundColor: manifest.swatches.get(part) ?? 'transparent' }}
+                            />
                             <span className="pv-material-name">{manifest.materials.get(part.name) ?? 'unknown'}</span>
                         </span>
                     </>

@@ -5,7 +5,16 @@ import { useLayoutEffect } from 'react';
 type StandardMaterialProps = Parameters<typeof useStandardMaterial>[0];
 
 /** The texture slots `<pc-material>` has. */
-const MAPS = ['aoMap', 'diffuseMap', 'emissiveMap', 'glossMap', 'heightMap', 'metalnessMap', 'normalMap', 'opacityMap'] as const;
+const MAPS = [
+    'aoMap',
+    'diffuseMap',
+    'emissiveMap',
+    'glossMap',
+    'heightMap',
+    'metalnessMap',
+    'normalMap',
+    'opacityMap'
+] as const;
 type MapName = (typeof MAPS)[number];
 
 type ColorName = 'diffuse' | 'emissive' | 'specular';

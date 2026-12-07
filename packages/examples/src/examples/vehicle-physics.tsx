@@ -2,7 +2,17 @@
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Collision, Light, RigidBody, Script } from '@playcanvas/react/components';
 import { useApp, useAppEvent, useParent, usePhysics } from '@playcanvas/react/hooks';
-import { Color, DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, FOG_EXP2, FOG_NONE, Keyboard, SHADOW_PCF5_32F, TONEMAP_NEUTRAL, Vec3 } from 'playcanvas';
+import {
+    Color,
+    DEVICETYPE_WEBGL2,
+    DEVICETYPE_WEBGPU,
+    FOG_EXP2,
+    FOG_NONE,
+    Keyboard,
+    SHADOW_PCF5_32F,
+    TONEMAP_NEUTRAL,
+    Vec3
+} from 'playcanvas';
 import type { Entity as PcEntity, ScriptComponent, StandardMaterial } from 'playcanvas';
 import { ProceduralSky } from 'playcanvas/scripts/esm/sky/procedural-sky.mjs';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -132,7 +142,20 @@ function Scene() {
                     on every load (notes/vehicle-physics.md). */}
                 <Camera clearColor="#d1dbe3" toneMapping={TONEMAP_NEUTRAL} farClip={600} fov={60} renderSceneColorMap />
                 {/* Slow to come round on purpose: the lag swings the truck side-on in a turn. */}
-                {vehicle && <Script script={ChaseCamera} target={vehicle} distance={8.5} height={2.9} aim={1.5} turnRate={2.2} rate={9} pullback={3.5} pullbackAt={70} clearance={1.4} />}
+                {vehicle && (
+                    <Script
+                        script={ChaseCamera}
+                        target={vehicle}
+                        distance={8.5}
+                        height={2.9}
+                        aim={1.5}
+                        turnRate={2.2}
+                        rate={9}
+                        pullback={3.5}
+                        pullbackAt={70}
+                        clearance={1.4}
+                    />
+                )}
             </Entity>
             {/* The sky aims and tints this light, so what is authored here is the daytime peak and
                 the shadow quality. cascadeDistribution biases texels towards the nearest cascade,
@@ -155,7 +178,21 @@ function Scene() {
             </Entity>
             {/* Mid morning, sun in the south east. Turbidity and rayleigh are the haze and the
                 blueness: a dry sky is clearer and bluer than a humid one. */}
-            <Entity name="sky">{sun && <Script script={ProceduralSky} sunLight={sun} elevation={34} azimuth={135} turbidity={3} rayleigh={2.2} mieCoefficient={0.005} mieDirectionalG={0.8} luminance={1} />}</Entity>
+            <Entity name="sky">
+                {sun && (
+                    <Script
+                        script={ProceduralSky}
+                        sunLight={sun}
+                        elevation={34}
+                        azimuth={135}
+                        turbidity={3}
+                        rayleigh={2.2}
+                        mieCoefficient={0.005}
+                        mieDirectionalG={0.8}
+                        luminance={1}
+                    />
+                )}
+            </Entity>
             {/* The chassis is an ordinary dynamic body; the wheels carry no collision of their own
                 because the script casts a ray for each one. It measures the wheel mounts in this
                 entity's frame, so the entity must be unscaled.
@@ -205,7 +242,11 @@ function Scene() {
                     arm and coilover with the wheel's travel. <Wheel> is the vehicleWheel script
                     instance (see below for why it is not a <Script>). */}
                 <Wasm modules={['DracoDecoderModule', 'Basis']}>
-                    <Model src={asset('models/offroad-truck.glb')} position={[0, 0.55, 0]} onReady={() => setTruck(true)}>
+                    <Model
+                        src={asset('models/offroad-truck.glb')}
+                        position={[0, 0.55, 0]}
+                        onReady={() => setTruck(true)}
+                    >
                         <Node name="wheel_front_left">
                             <Wheel
                                 radius={0.572}
@@ -408,7 +449,11 @@ function Cluster({ vehicle }: { vehicle: PcEntity | null }) {
         };
         // The original writes the readout in the frame; a state update by itself would show it
         // a frame late. The same readings as the last frame render nothing.
-        if (labels === boxes && dials && (Object.keys(next) as (keyof Dials)[]).every((key) => dials[key] === next[key])) {
+        if (
+            labels === boxes &&
+            dials &&
+            (Object.keys(next) as (keyof Dials)[]).every((key) => dials[key] === next[key])
+        ) {
             return;
         }
         flushSync(() => {
@@ -420,7 +465,11 @@ function Cluster({ vehicle }: { vehicle: PcEntity | null }) {
     return (
         <div className="cluster">
             <div className="revs">
-                <span id="revs" className={dials?.redline ? 'redline' : undefined} style={dials ? { width: `${Math.min(Math.max(dials.revved, 0), 1) * 100}%` } : undefined} />
+                <span
+                    id="revs"
+                    className={dials?.redline ? 'redline' : undefined}
+                    style={dials ? { width: `${Math.min(Math.max(dials.revved, 0), 1) * 100}%` } : undefined}
+                />
             </div>
             <div className="dials">
                 <span className="speed">
@@ -478,7 +527,19 @@ function Touch({ vehicle }: { vehicle: PcEntity | null }) {
     );
 }
 
-function Pad({ vehicle, field, value, label, children }: { vehicle: PcEntity | null; field: InputField; value: number; label: string; children: ReactNode }) {
+function Pad({
+    vehicle,
+    field,
+    value,
+    label,
+    children
+}: {
+    vehicle: PcEntity | null;
+    field: InputField;
+    value: number;
+    label: string;
+    children: ReactNode;
+}) {
     // Pointer events rather than touch ones, so a pen or a mouse on a touchscreen works the same.
     // Sliding off a button releases it: without that, the release lands on whatever is under the
     // finger instead and the input would stay on. A press and a slide can both report the

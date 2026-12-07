@@ -126,6 +126,7 @@ function Page() {
 
     useEffect(() => {
         const sections = Array.from(document.querySelectorAll<HTMLElement>('.section'));
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the sections are only in the document to find once it has mounted
         setSections(sections);
         const starLayers = [
             { element: starsFar.current!, factor: 0.05, density: 110, alpha: 0.5 },
@@ -745,14 +746,14 @@ const NARRATIVE = (
                 </p>
                 <p className="credits">
                     Built with{' '}
-                    <a href="https://github.com/playcanvas/web-components" target="_blank" rel="noopener">
+                    <a href="https://github.com/playcanvas/web-components" target="_blank" rel="noopener noreferrer">
                         PlayCanvas Web Components
                     </a>{' '}
                     &middot;{' '}
                     <a
                         href="https://github.com/playcanvas/web-components/blob/main/examples/solar-system.html"
                         target="_blank"
-                        rel="noopener"
+                        rel="noopener noreferrer"
                     >
                         View source
                     </a>

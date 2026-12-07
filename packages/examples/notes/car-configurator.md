@@ -16,10 +16,10 @@ new with this port and is what `product-viewer`, `clipping-planes` and
 reasons:
 
 - **They only work under `<Gltf>`, and the ports use `<Model>`.** `<Gltf
-  asset>` instantiates the GLB straight under the current parent, with no
+asset>` instantiates the GLB straight under the current parent, with no
   entity of its own, so it has nowhere to put `<pc-model>`'s `position`,
   `rotation`, scripts or components. `<Model>` is an `<Entity>` with `<Render
-  type="asset">` and has no Gltf context, so `Modify.Node` and `useEntity`
+type="asset">` and has no Gltf context, so `Modify.Node` and `useEntity`
   throw inside it (`useGltf must be used within a <Gltf> component`).
 - **`Modify.Node` can add children and change or remove a light, render or
   camera component. It cannot set `enabled`, `position`, `rotation` or

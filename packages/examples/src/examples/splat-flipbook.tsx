@@ -20,11 +20,23 @@ export default function SplatFlipbook() {
     return (
         <Application graphicsDeviceOptions={{ antialias: false, depth: false, stencil: false }} maxPixelRatio={1}>
             <AlphaClip />
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} type="dome" center={[0, 0.3, 0]} scale={[5, 5, 5]} lighting />
+            <Sky
+                src={asset('skies/octagon-lamps-photo-studio-2k.hdr')}
+                type="dome"
+                center={[0, 0.3, 0]}
+                scale={[5, 5, 5]}
+                lighting
+            />
             <Entity name="camera-root">
                 <Entity name="camera" position={[-2, 1.25, 0]}>
                     <Camera farClip={1500} fov={50} toneMapping={TONEMAP_ACES} />
-                    <Script script={CameraControls} enableFly={false} enablePan={true} focusPoint={FOCUS} zoomRange={ZOOM_RANGE} />
+                    <Script
+                        script={CameraControls}
+                        enableFly={false}
+                        enablePan={true}
+                        focusPoint={FOCUS}
+                        zoomRange={ZOOM_RANGE}
+                    />
                 </Entity>
                 <XrScripts />
             </Entity>
@@ -47,10 +59,28 @@ export default function SplatFlipbook() {
                 <Script script={ShadowCatcher} scale={CATCHER_SCALE} />
             </Entity>
             <Entity name="key-light" rotation={[55, 320, 0]}>
-                <Light type="directional" castShadows shadowBias={0.1} normalOffsetBias={0.05} shadowDistance={10} shadowIntensity={0.15} shadowResolution={1024} shadowType={SHADOW_PCF5_16F} />
+                <Light
+                    type="directional"
+                    castShadows
+                    shadowBias={0.1}
+                    normalOffsetBias={0.05}
+                    shadowDistance={10}
+                    shadowIntensity={0.15}
+                    shadowResolution={1024}
+                    shadowType={SHADOW_PCF5_16F}
+                />
             </Entity>
             <Entity name="fill-light" rotation={[55, 220, 0]}>
-                <Light type="directional" castShadows shadowBias={0.1} normalOffsetBias={0.05} shadowDistance={10} shadowIntensity={0.15} shadowResolution={1024} shadowType={SHADOW_PCF5_16F} />
+                <Light
+                    type="directional"
+                    castShadows
+                    shadowBias={0.1}
+                    normalOffsetBias={0.05}
+                    shadowDistance={10}
+                    shadowIntensity={0.15}
+                    shadowResolution={1024}
+                    shadowType={SHADOW_PCF5_16F}
+                />
             </Entity>
         </Application>
     );

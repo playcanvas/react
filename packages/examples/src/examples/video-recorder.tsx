@@ -53,7 +53,11 @@ const tidy = (controls: VideoRecorderControls | null) => {
 
 export default function VideoRecorderExample() {
     return (
-        <Application deviceTypes={DEVICE_TYPES} graphicsDeviceOptions={{ antialias: false, depth: false, stencil: false }} maxPixelRatio={1}>
+        <Application
+            deviceTypes={DEVICE_TYPES}
+            graphicsDeviceOptions={{ antialias: false, depth: false, stencil: false }}
+            maxPixelRatio={1}
+        >
             <Entity name="camera-root">
                 <Entity name="camera-pitch">
                     <Entity name="camera" position={[0, 1.5, 1]}>

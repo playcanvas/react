@@ -99,7 +99,8 @@ class NodePointer {
 
     private disconnect() {
         this.generation++;
-        for (const [target, type, handler, capture] of this.listeners) target.removeEventListener(type, handler, capture);
+        for (const [target, type, handler, capture] of this.listeners)
+            target.removeEventListener(type, handler, capture);
         this.listeners = [];
         // <Application> may already have destroyed the device on unmount, and the picker with it.
         if (this.app.graphicsDevice) this.picker?.destroy();
@@ -165,7 +166,8 @@ class NodePointer {
         if (rect.width === 0 || rect.height === 0) return null;
         const x = (event.clientX - rect.left) * (canvas.width / rect.width);
         const y = (event.clientY - rect.top) * (canvas.height / rect.height);
-        if (picker.width !== canvas.width || picker.height !== canvas.height) picker.resize(canvas.width, canvas.height);
+        if (picker.width !== canvas.width || picker.height !== canvas.height)
+            picker.resize(canvas.width, canvas.height);
 
         // The camera drawn last is on top, so it is asked first.
         const cameras: CameraComponent[] = app.systems.camera?.cameras ?? [];
@@ -174,7 +176,13 @@ class NodePointer {
             if (!camera || camera.renderTarget) continue;
             const { x: left, y: bottom, z: width, w: height } = camera.rect;
             const top = (1 - bottom) * canvas.height - height * canvas.height;
-            if (x < left * canvas.width || x >= (left + width) * canvas.width || y < top || y >= (1 - bottom) * canvas.height) continue;
+            if (
+                x < left * canvas.width ||
+                x >= (left + width) * canvas.width ||
+                y < top ||
+                y >= (1 - bottom) * canvas.height
+            )
+                continue;
 
             picker.prepare(camera, app.scene);
             const selection = await picker.getSelectionAsync(x, y);

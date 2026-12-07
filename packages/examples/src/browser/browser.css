@@ -24,21 +24,21 @@
        - src/style.css, src/example.css           = example pages do not load this file; they
          carry their own copies of the shared literals. Update them together. */
 
-    --color-bg: #121212;                             /* page base / behind iframe */
-    --color-surface: #1a1a1a;                        /* sidebar, title bar */
-    --color-surface-raised: #242424;                 /* search input, QR modal */
+    --color-bg: #121212; /* page base / behind iframe */
+    --color-surface: #1a1a1a; /* sidebar, title bar */
+    --color-surface-raised: #242424; /* search input, QR modal */
     --color-border: #333;
     --color-border-strong: #4a4a4a;
 
     --color-text: #e0e0e0;
     --color-text-dim: #999;
 
-    --color-accent: #f60;                            /* PlayCanvas orange */
-    --color-accent-bright: #ff8533;                  /* active text, focus rings */
+    --color-accent: #f60; /* PlayCanvas orange */
+    --color-accent-bright: #ff8533; /* active text, focus rings */
     --color-focus: var(--color-accent-bright);
-    --color-accent-soft: rgba(255, 102, 0, 0.12);    /* active-row tint */
+    --color-accent-soft: rgba(255, 102, 0, 0.12); /* active-row tint */
 
-    --color-hover: rgba(255, 255, 255, 0.07);        /* neutral hover fill */
+    --color-hover: rgba(255, 255, 255, 0.07); /* neutral hover fill */
     --color-hover-strong: rgba(255, 255, 255, 0.12); /* pressed state */
 
     --radius-s: 4px;
@@ -48,12 +48,15 @@
 
     --titlebar-height: 48px;
 
-    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* Base layout */
 body {
-    font-family: system-ui, -apple-system, sans-serif;
+    font-family:
+        system-ui,
+        -apple-system,
+        sans-serif;
     background: var(--color-bg);
     color: var(--color-text);
 }
@@ -118,7 +121,9 @@ body {
     margin-left: auto;
     border-radius: var(--radius-m);
     color: var(--color-text-dim);
-    transition: background-color 0.15s, color 0.15s;
+    transition:
+        background-color 0.15s,
+        color 0.15s;
 }
 
 .github-link:hover {
@@ -220,7 +225,9 @@ body {
     background: none;
     color: var(--color-text-dim);
     cursor: pointer;
-    transition: background-color 0.15s, color 0.15s;
+    transition:
+        background-color 0.15s,
+        color 0.15s;
 }
 
 .search-input:not(:placeholder-shown) ~ .search-clear {
@@ -303,7 +310,7 @@ body {
 }
 
 .example-row.active::before {
-    content: "";
+    content: '';
     position: absolute;
     left: 0;
     top: 6px;
@@ -324,7 +331,7 @@ body {
 
 /* Stretched link: the whole row activates the example */
 .example-link::after {
-    content: "";
+    content: '';
     position: absolute;
     inset: 0;
 }
@@ -372,7 +379,9 @@ body {
     background: none;
     cursor: pointer;
     color: var(--color-text-dim);
-    transition: background-color 0.15s, color 0.15s;
+    transition:
+        background-color 0.15s,
+        color 0.15s;
 }
 
 .row-action:hover {
@@ -470,7 +479,9 @@ body {
     color: var(--color-text-dim);
     text-decoration: none;
     cursor: pointer;
-    transition: background-color 0.15s, color 0.15s;
+    transition:
+        background-color 0.15s,
+        color 0.15s;
 }
 
 /* An action's name. In the bar it is only read out, and the title is its tooltip; the menu
@@ -529,7 +540,9 @@ body {
     font-weight: 600;
     letter-spacing: 0.04em;
     cursor: pointer;
-    transition: background-color 0.15s, border-color 0.15s;
+    transition:
+        background-color 0.15s,
+        border-color 0.15s;
 }
 
 .title-bar-xr-button:hover {
@@ -547,13 +560,13 @@ body {
 }
 
 .xr-icon.icon-ar {
-    -webkit-mask-image: url("../img/ar.svg");
-    mask-image: url("../img/ar.svg");
+    -webkit-mask-image: url('../img/ar.svg');
+    mask-image: url('../img/ar.svg');
 }
 
 .xr-icon.icon-vr {
-    -webkit-mask-image: url("../img/vr.svg");
-    mask-image: url("../img/vr.svg");
+    -webkit-mask-image: url('../img/vr.svg');
+    mask-image: url('../img/vr.svg');
 }
 
 /* Hide menu toggle on desktop - it lives in the title bar on mobile */
@@ -592,7 +605,7 @@ body {
 
 /* Spinner: the transition delay means fast loads never flash it */
 .viewport::after {
-    content: "";
+    content: '';
     position: absolute;
     left: 50%;
     top: 50%;
@@ -809,7 +822,9 @@ body {
     background: transparent;
     color: var(--color-text-dim);
     cursor: pointer;
-    transition: background-color 0.15s, color 0.15s;
+    transition:
+        background-color 0.15s,
+        color 0.15s;
 }
 
 .qr-modal-close:hover {
@@ -849,7 +864,7 @@ body {
 }
 
 /* Ours: a title bar button that holds a view open */
-.title-bar-button[aria-pressed="true"] {
+.title-bar-button[aria-pressed='true'] {
     background: var(--color-accent-soft);
     color: var(--color-accent-bright);
 }
@@ -977,7 +992,9 @@ body {
     font-size: 12px;
     text-decoration: none;
     cursor: pointer;
-    transition: background-color 0.15s, color 0.15s;
+    transition:
+        background-color 0.15s,
+        color 0.15s;
 }
 
 .source-action:hover {

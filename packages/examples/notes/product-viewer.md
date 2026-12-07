@@ -43,7 +43,7 @@ controller, used by `<Node>`'s `onPointerEnter`, `onPointerLeave` and
 ## Traps
 
 - **The page reads the asset after `await whenReady('pc-model')` and `await
-  part.ready()`.** In the port that is the `<Model>`'s `onReady`: `<Node>`
+part.ready()`.** In the port that is the `<Model>`'s `onReady`: `<Node>`
   binds and sets its `ref` in the commit that instantiates the model, before
   `onReady` runs.
 - **`pc-model.hierarchy()` has no equivalent on `<Model>`.** The page uses it

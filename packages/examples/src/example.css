@@ -36,7 +36,10 @@
     margin: 0;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+    transition:
+        background-color 0.2s,
+        border-color 0.2s,
+        color 0.2s;
     color: rgba(255, 255, 255, 0.92);
     font-weight: 600;
 }
@@ -66,7 +69,7 @@
 /* Icons are masks rather than background images, so they tint via currentColor - the mixed
    source fills and viewBoxes are irrelevant because only the SVG's alpha channel is used */
 .example-button.icon::before {
-    content: "";
+    content: '';
     width: 24px;
     height: 24px;
     background-color: currentColor;
@@ -75,13 +78,13 @@
 }
 
 .example-button.icon.icon-ar::before {
-    -webkit-mask-image: url("./img/ar.svg");
-    mask-image: url("./img/ar.svg");
+    -webkit-mask-image: url('./img/ar.svg');
+    mask-image: url('./img/ar.svg');
 }
 
 .example-button.icon.icon-vr::before {
-    -webkit-mask-image: url("./img/vr.svg");
-    mask-image: url("./img/vr.svg");
+    -webkit-mask-image: url('./img/vr.svg');
+    mask-image: url('./img/vr.svg');
 }
 
 /* A page's own control panel, marked with this class. The page styles and places it, but on a

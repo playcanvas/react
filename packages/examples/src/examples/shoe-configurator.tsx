@@ -1,7 +1,8 @@
 // Ported from https://github.com/playcanvas/web-components/blob/main/examples/shoe-configurator.html
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Light, Script } from '@playcanvas/react/components';
-import { SHADOW_VSM_16F, Vec3, type Asset, type Entity as PcEntity } from 'playcanvas';
+import { SHADOW_VSM_16F, Vec3 } from 'playcanvas';
+import type { Asset, Entity as PcEntity } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { ShadowCatcher } from 'playcanvas/scripts/esm/shadow-catcher.mjs';
 import { useState } from 'react';
@@ -35,14 +36,31 @@ export default function ShoeConfigurator() {
             <Entity name="camera-root">
                 <Entity name="camera" position={[0.2, 0.15, 0.3]}>
                     <Camera />
-                    <Script script={CameraControls} enableFly={false} enablePan={false} focusPoint={FOCUS} zoomRange={[0.25, 1]} />
+                    <Script
+                        script={CameraControls}
+                        enableFly={false}
+                        enablePan={false}
+                        focusPoint={FOCUS}
+                        zoomRange={[0.25, 1]}
+                    />
                 </Entity>
                 <XrScripts />
             </Entity>
             <Entity name="light">
-                <Light type="directional" castShadows shadowDistance={1} shadowIntensity={0.6} shadowResolution={1024} shadowType={SHADOW_VSM_16F} />
+                <Light
+                    type="directional"
+                    castShadows
+                    shadowDistance={1}
+                    shadowIntensity={0.6}
+                    shadowResolution={1024}
+                    shadowType={SHADOW_VSM_16F}
+                />
             </Entity>
-            <Model name="shoe" src={asset('models/shoe.glb')} onReady={(entity, model) => setShoe({ entity, asset: model })} />
+            <Model
+                name="shoe"
+                src={asset('models/shoe.glb')}
+                onReady={(entity, model) => setShoe({ entity, asset: model })}
+            />
             <Entity name="shadow-catcher">
                 <Script script={ShadowCatcher} scale={CATCHER_SCALE} />
             </Entity>
@@ -60,7 +78,11 @@ function Variants({ shoe }: { shoe: Shoe }) {
     return createPortal(
         <div className="example-button-container top-right">
             {resource.getMaterialVariants().map((variant) => (
-                <button key={variant} className="example-button" onClick={() => resource.applyMaterialVariant(shoe.entity, variant)}>
+                <button
+                    key={variant}
+                    className="example-button"
+                    onClick={() => resource.applyMaterialVariant(shoe.entity, variant)}
+                >
                     {label(variant)}
                 </button>
             ))}

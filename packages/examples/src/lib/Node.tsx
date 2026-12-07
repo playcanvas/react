@@ -81,7 +81,20 @@ const NodeContext = createContext<{ entity: PcEntity; front: Front } | null>(nul
  * above. `Gltf`, `Modify.Node` and `useEntity` in @playcanvas/react are the library's take on
  * this; notes/car-configurator.md says where they fell short.
  */
-export function Node({ name, index, enabled, position, rotation, scale, materialOverrides, onPointerEnter, onPointerLeave, onClick, ref, children }: NodeProps) {
+export function Node({
+    name,
+    index,
+    enabled,
+    position,
+    rotation,
+    scale,
+    materialOverrides,
+    onPointerEnter,
+    onPointerLeave,
+    onClick,
+    ref,
+    children
+}: NodeProps) {
     const app = useApp();
     const model = useContext(ModelContext);
     const host = useContext(NodeContext);
@@ -92,13 +105,11 @@ export function Node({ name, index, enabled, position, rotation, scale, material
 
     // Every render, before the binding below: the handlers and the ref as they are now.
     const hostFront = host?.front ?? null;
-    /* eslint-disable react-hooks/immutability -- `front` is this node's record in the pointer controller, not render state */
     useLayoutEffect(() => {
         latestRef.current = ref;
         front.parent = hostFront;
         front.handlers = { onPointerEnter, onPointerLeave, onClick };
     });
-    /* eslint-enable react-hooks/immutability */
 
     const hostEntity = host?.entity ?? null;
     useLayoutEffect(() => {
@@ -154,7 +165,8 @@ function assign(ref: Ref<PcEntity> | undefined, value: PcEntity | null) {
 /** `/`-separated, below the search root: what `pc-node.path` reports. */
 function pathOf(node: GraphNode, root: GraphNode): string {
     const parts: string[] = [];
-    for (let current: GraphNode | null = node; current && current !== root; current = current.parent) parts.unshift(current.name);
+    for (let current: GraphNode | null = node; current && current !== root; current = current.parent)
+        parts.unshift(current.name);
     return parts.join('/') || node.name;
 }
 
@@ -165,7 +177,8 @@ function resolve(root: PcEntity, name: string, index: number | undefined): PcEnt
         return null;
     }
     if (index !== undefined) {
-        if (index >= matches.length) console.warn(`<Node name="${name}"> index ${index} is out of range - ${matches.length} match(es)`);
+        if (index >= matches.length)
+            console.warn(`<Node name="${name}"> index ${index} is out of range - ${matches.length} match(es)`);
         return matches[index] ?? null;
     }
     if (matches.length > 1) {
@@ -181,7 +194,11 @@ function resolve(root: PcEntity, name: string, index: number | undefined): PcEnt
  * Writes the overrides that changed since the last call. The first override of a property keeps
  * the authored value it displaces; an override that is gone puts that value back.
  */
-function apply(bound: Binding, overrides: Pick<NodeProps, 'enabled' | 'position' | 'rotation' | 'scale' | 'materialOverrides'>, name = '') {
+function apply(
+    bound: Binding,
+    overrides: Pick<NodeProps, 'enabled' | 'position' | 'rotation' | 'scale' | 'materialOverrides'>,
+    name = ''
+) {
     const { entity, authored, applied } = bound;
 
     if (overrides.enabled !== undefined) {
@@ -284,7 +301,9 @@ function applyMaterials(bound: Binding, overrides: MaterialOverrides | undefined
         if (selector.startsWith('name:')) continue;
         const i = selector.startsWith('index:') ? Number(selector.slice('index:'.length)) : NaN;
         if (!Number.isInteger(i) || i < 0 || i >= baseline.length) {
-            console.warn(`${label} materialOverrides '${selector}' selects no assignment - ${baseline.length} assignment(s)`);
+            console.warn(
+                `${label} materialOverrides '${selector}' selects no assignment - ${baseline.length} assignment(s)`
+            );
             continue;
         }
         resolved[i] = material;

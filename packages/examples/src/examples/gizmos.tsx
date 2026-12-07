@@ -355,12 +355,25 @@ function Enabled({ tag, value }: { tag: Item['tag']; value: boolean }) {
  * camera back where it started, facing forward, each time the editor's state changed - and during
  * a gizmo's drag the camera controls are off and would not turn it back.
  */
-const EditorCamera = memo(function EditorCamera({ entity, controls }: { entity: Ref<PcEntity>; controls: Ref<Controls> }) {
+const EditorCamera = memo(function EditorCamera({
+    entity,
+    controls
+}: {
+    entity: Ref<PcEntity>;
+    controls: Ref<Controls>;
+}) {
     return (
         <Entity name="editor camera" ref={entity} position={[5, 3.7, 6.15]}>
             <EditorView />
             {/* The pitch range lets the view cube look straight down the y axis */}
-            <Script script={CameraControls} ref={controls} focusPoint={FOCUS} pitchRange={PITCH_RANGE} zoomRange={ZOOM_RANGE} enableFly={false} />
+            <Script
+                script={CameraControls}
+                ref={controls}
+                focusPoint={FOCUS}
+                pitchRange={PITCH_RANGE}
+                zoomRange={ZOOM_RANGE}
+                enableFly={false}
+            />
         </Entity>
     );
 });
@@ -407,7 +420,11 @@ function Editor() {
     const names: Record<string, unknown> = { slab, orange, teal, cream, gold, violet, TONEMAP_NEUTRAL };
 
     // Start with the move tool on the crate, so there is a gizmo to take hold of
-    const [{ scene, selected, edited }, dispatch] = useReducer(reduce, { scene: SCENE, selected: 'crate', edited: NONE });
+    const [{ scene, selected, edited }, dispatch] = useReducer(reduce, {
+        scene: SCENE,
+        selected: 'crate',
+        edited: NONE
+    });
 
     /** The tool the toolbar has picked: translate, rotate, scale or resize. */
     const [tool, setTool] = useState<Tool>('translate');
@@ -576,7 +593,10 @@ function Editor() {
         canvas.addEventListener('pointerdown', onPointerDown);
 
         const onPointerUp = async (event: PointerEvent) => {
-            const click = press && press.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= CLICK_SLOP;
+            const click =
+                press &&
+                press.id === event.pointerId &&
+                Math.hypot(event.clientX - press.x, event.clientY - press.y) <= CLICK_SLOP;
             press = null;
             if (!click) {
                 return;
@@ -636,6 +656,7 @@ function Editor() {
         resize();
 
         gizmos.current = { transforms, bounds, lights, cameras, icons, dragGizmos };
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the gizmos exist once this effect has built them
         setReady(true);
 
         return () => {
@@ -756,7 +777,9 @@ function Editor() {
 
             {scene.map(({ entity, tag, component }) => {
                 const Component = COMPONENTS[tag];
-                const props = Object.fromEntries(Object.entries(component).map(([prop, value]) => [prop, isName(value) ? names[value.name] : value]));
+                const props = Object.fromEntries(
+                    Object.entries(component).map(([prop, value]) => [prop, isName(value) ? names[value.name] : value])
+                );
                 return (
                     <Entity
                         key={entity.name}
@@ -771,7 +794,9 @@ function Editor() {
                     >
                         <Component {...props} />
                         {/* A camera renders while it is selected, whatever its `enabled` says */}
-                        {'enabled' in component && <Enabled tag={tag} value={entity.name === shot || component.enabled === true} />}
+                        {'enabled' in component && (
+                            <Enabled tag={tag} value={entity.name === shot || component.enabled === true} />
+                        )}
                     </Entity>
                 );
             })}
@@ -779,17 +804,38 @@ function Editor() {
             {createPortal(
                 <>
                     <div className="toolbar editor-glass" role="toolbar" aria-label="Gizmos">
-                        <button type="button" data-tool="translate" title="Move (1)" aria-label="Move" aria-pressed={tool === 'translate'} onClick={() => setTool('translate')}>
+                        <button
+                            type="button"
+                            data-tool="translate"
+                            title="Move (1)"
+                            aria-label="Move"
+                            aria-pressed={tool === 'translate'}
+                            onClick={() => setTool('translate')}
+                        >
                             <svg viewBox="0 0 24 24">
                                 <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />
                             </svg>
                         </button>
-                        <button type="button" data-tool="rotate" title="Rotate (2)" aria-label="Rotate" aria-pressed={tool === 'rotate'} onClick={() => setTool('rotate')}>
+                        <button
+                            type="button"
+                            data-tool="rotate"
+                            title="Rotate (2)"
+                            aria-label="Rotate"
+                            aria-pressed={tool === 'rotate'}
+                            onClick={() => setTool('rotate')}
+                        >
                             <svg viewBox="0 0 24 24">
                                 <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4" />
                             </svg>
                         </button>
-                        <button type="button" data-tool="scale" title="Scale (3)" aria-label="Scale" aria-pressed={tool === 'scale'} onClick={() => setTool('scale')}>
+                        <button
+                            type="button"
+                            data-tool="scale"
+                            title="Scale (3)"
+                            aria-label="Scale"
+                            aria-pressed={tool === 'scale'}
+                            onClick={() => setTool('scale')}
+                        >
                             <svg viewBox="0 0 24 24">
                                 <path d="M4 14h6v6H4zM14 4h6v6M20 4l-8 8" />
                             </svg>
@@ -808,14 +854,25 @@ function Editor() {
                             </svg>
                         </button>
                         <span className="divider"></span>
-                        <button type="button" id="space" title="Drag along the world's axes or the entity's own (L)" onClick={toggleSpace}>
+                        <button
+                            type="button"
+                            id="space"
+                            title="Drag along the world's axes or the entity's own (L)"
+                            onClick={toggleSpace}
+                        >
                             <svg viewBox="0 0 24 24">
                                 <circle cx="12" cy="12" r="9" />
                                 <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
                             </svg>
                             <span id="space-label">{space === 'world' ? 'World' : 'Local'}</span>
                         </button>
-                        <button type="button" id="snap" title="Snap to increments (hold Shift)" aria-pressed={snap} onClick={() => setSnap((value) => !value)}>
+                        <button
+                            type="button"
+                            id="snap"
+                            title="Snap to increments (hold Shift)"
+                            aria-pressed={snap}
+                            onClick={() => setSnap((value) => !value)}
+                        >
                             <svg viewBox="0 0 24 24">
                                 <path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" />
                             </svg>
@@ -827,7 +884,12 @@ function Editor() {
                         <ul id="entities">
                             {scene.map(({ entity: { name }, tag }) => (
                                 <li key={name}>
-                                    <button type="button" aria-current={name === selected} onClick={() => select(name)} onDoubleClick={frame}>
+                                    <button
+                                        type="button"
+                                        aria-current={name === selected}
+                                        onClick={() => select(name)}
+                                        onDoubleClick={frame}
+                                    >
                                         <svg viewBox="0 0 24 24">
                                             <path d={ICONS[tag]} />
                                         </svg>
@@ -840,7 +902,8 @@ function Editor() {
                     <div className="inspector editor-glass example-panel" ref={inspector}>
                         <span className="panel-caption">Markup</span>
                         <p className="hint" id="hint" hidden={!!item}>
-                            Click a shape, or the icon of a light or camera, to select it. Drag a gizmo to edit it, and its handles to resize it.
+                            Click a shape, or the icon of a light or camera, to select it. Drag a gizmo to edit it, and
+                            its handles to resize it.
                         </p>
                         <div className="markup" id="markup" hidden={!item}>
                             {item && (
@@ -880,7 +943,17 @@ const source = (value: Value) => {
  * One tag of the markup: the entity's, left open, or its component's, closed. Each prop is kept
  * whole, so the tag wraps between them.
  */
-function TagLine({ tag, props, part, edited }: { tag: string; props: Props; part: 'entity' | 'component'; edited: ReadonlySet<string> }) {
+function TagLine({
+    tag,
+    props,
+    part,
+    edited
+}: {
+    tag: string;
+    props: Props;
+    part: 'entity' | 'component';
+    edited: ReadonlySet<string>;
+}) {
     const pairs = Object.entries(props);
     const end = part === 'entity' ? '>' : ' />';
     return (
@@ -896,7 +969,10 @@ function TagLine({ tag, props, part, edited }: { tag: string; props: Props; part
                         <span className="attr">{name}</span>
                         {value !== true && (
                             <>
-                                =<span className={edited.has(`${part}.${name}`) ? 'value changed' : 'value'}>{source(value)}</span>
+                                =
+                                <span className={edited.has(`${part}.${name}`) ? 'value changed' : 'value'}>
+                                    {source(value)}
+                                </span>
                             </>
                         )}
                         {index === pairs.length - 1 && end}

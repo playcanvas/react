@@ -1,7 +1,8 @@
 // Ported from https://github.com/playcanvas/web-components/blob/main/examples/glb-animation.html
 import { Application, Entity } from '@playcanvas/react';
 import { Anim, Camera, Light, Script } from '@playcanvas/react/components';
-import { SHADOW_VSM_16F, Vec2, Vec3, type Asset } from 'playcanvas';
+import { SHADOW_VSM_16F, Vec2, Vec3 } from 'playcanvas';
+import type { Asset } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { ShadowCatcher } from 'playcanvas/scripts/esm/shadow-catcher.mjs';
 import { useState } from 'react';
@@ -25,14 +26,31 @@ export default function GlbAnimation() {
             <Entity name="camera-root">
                 <Entity name="camera" position={[4.5, 1.5, 6.5]}>
                     <Camera />
-                    <Script script={CameraControls} focusPoint={FOCUS} pitchRange={PITCH_RANGE} zoomRange={ZOOM_RANGE} />
+                    <Script
+                        script={CameraControls}
+                        focusPoint={FOCUS}
+                        pitchRange={PITCH_RANGE}
+                        zoomRange={ZOOM_RANGE}
+                    />
                 </Entity>
                 <XrScripts />
             </Entity>
             <Entity name="light">
-                <Light type="directional" castShadows shadowDistance={30} shadowIntensity={0.6} shadowResolution={1024} shadowType={SHADOW_VSM_16F} />
+                <Light
+                    type="directional"
+                    castShadows
+                    shadowDistance={30}
+                    shadowIntensity={0.6}
+                    shadowResolution={1024}
+                    shadowType={SHADOW_VSM_16F}
+                />
             </Entity>
-            <Model name="t-rex" src={asset('models/t-rex.glb')} scale={[3, 3, 3]} onReady={(_entity, model) => setTRex(model)}>
+            <Model
+                name="t-rex"
+                src={asset('models/t-rex.glb')}
+                scale={[3, 3, 3]}
+                onReady={(_entity, model) => setTRex(model)}
+            >
                 {/* <pc-anim> plays on its own. <Anim> re-applies `playing: false` on every render unless told otherwise (notes/glb-animation.md). */}
                 {tRex && <Anim asset={tRex} playing />}
             </Model>

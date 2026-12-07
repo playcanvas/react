@@ -2,7 +2,8 @@
 import { Application, Entity } from '@playcanvas/react';
 import { Camera, Element, Script } from '@playcanvas/react/components';
 import { useApp, useFont, useParent } from '@playcanvas/react/hooks';
-import { Color, FOG_LINEAR, FOG_NONE, type StandardMaterial } from 'playcanvas';
+import { Color, FOG_LINEAR, FOG_NONE } from 'playcanvas';
+import type { StandardMaterial } from 'playcanvas';
 import { useEffect, useLayoutEffect } from 'react';
 
 import { asset } from '../assets.ts';

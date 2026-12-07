@@ -35,7 +35,7 @@ labels, and which rows are grayed out and disabled. All fifteen steps agree.
   `equals()` method.** Its memo comparison (`shallowEquals` in
   `packages/lib/src/utils/compare.tsx`) returns `propA.equals(propB)` at the
   first such prop, instead of going on when they are equal. With `<Script
-  script={Rotate} speed={SPEED} enabled={spin} />`, `speed` is a `Vec3`, the
+script={Rotate} speed={SPEED} enabled={spin} />`, `speed` is a `Vec3`, the
   comparison stops there and says "equal", and `enabled` never reaches the
   script: the Spin switch did nothing. The port writes `enabled` before
   `speed`. Not fixed in the library here, because a correct comparison would
@@ -45,5 +45,5 @@ labels, and which rows are grayed out and disabled. All fifteen steps agree.
 - **No component for the scene's own settings**, so `<pc-scene fog …>` is set
   on `app.scene` (as in `text`).
 - **`<Camera clearColor>` is typed `string`**; `clear-color="0.0331 0.0363
-  0.047"` has no exact hex and is passed as an `[r, g, b]` array, which works
+0.047"` has no exact hex and is passed as an `[r, g, b]` array, which works
   (as in `gizmos`).

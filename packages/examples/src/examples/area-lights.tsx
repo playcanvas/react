@@ -11,20 +11,10 @@ import {
     LIGHTSHAPE_SPHERE,
     SCALEMODE_NONE,
     Vec3
-    
-    
 } from 'playcanvas';
 import type { Entity as PcEntity, StandardMaterial } from 'playcanvas';
 import { Bloom, CameraFrame, Rendering, Ssao } from 'playcanvas/scripts/esm/camera-frame.mjs';
-import {
-    createContext,
-    useContext,
-    useEffect,
-    useLayoutEffect,
-    useState
-    
-    
-} from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -392,6 +382,7 @@ function useEntities(names: string[]): Map<string, PcEntity> | null {
     const [entities, setEntities] = useState<Map<string, PcEntity> | null>(null);
     const key = names.join(',');
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the entities are only there to find once the scene has mounted, in an effect
         setEntities(new Map(key.split(',').map((name) => [name, app.root.findByName(name) as PcEntity])));
     }, [app, key]);
     return entities;

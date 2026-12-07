@@ -1,17 +1,17 @@
 {
     "name": "@playcanvas/react-examples",
-    "private": true,
     "version": "0.0.0",
+    "private": true,
     "description": "Examples for @playcanvas/react, ported from the PlayCanvas Web Components examples. They run against the library's source in this repo.",
     "type": "module",
     "scripts": {
-        "dev": "vite",
         "build": "tsc --noEmit && vite build",
-        "preview": "vite preview",
-        "typecheck": "tsc --noEmit",
         "compare": "node scripts/compare.ts",
+        "dev": "vite",
+        "original": "node scripts/original.ts",
+        "preview": "vite preview",
         "thumbnails": "node scripts/thumbnails.ts",
-        "original": "node scripts/original.ts"
+        "typecheck": "tsc --noEmit"
     },
     "dependencies": {
         "@playcanvas/react": "workspace:*",

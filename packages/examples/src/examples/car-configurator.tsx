@@ -46,12 +46,25 @@ function Scene() {
                         logs an error for it every load. The picture is the same either way
                         (notes/car-configurator.md). */}
                     <Camera fov={35} toneMapping={TONEMAP_NEUTRAL} renderSceneColorMap />
-                    <Script script={CameraControls} enableFly={false} enablePan={false} focusPoint={FOCUS} pitchRange={PITCH_RANGE} zoomRange={ZOOM_RANGE} />
+                    <Script
+                        script={CameraControls}
+                        enableFly={false}
+                        enablePan={false}
+                        focusPoint={FOCUS}
+                        pitchRange={PITCH_RANGE}
+                        zoomRange={ZOOM_RANGE}
+                    />
                 </Entity>
                 <XrScripts />
             </Entity>
             <Wasm modules={['DracoDecoderModule']}>
-                <Model name="car" src={asset('models/porsche-911-carrera-4s.glb')} position={[0, 0.625, 0]} rotation={[0, -90, 0]} onReady={() => setCar(true)}>
+                <Model
+                    name="car"
+                    src={asset('models/porsche-911-carrera-4s.glb')}
+                    position={[0, 0.625, 0]}
+                    rotation={[0, -90, 0]}
+                    onReady={() => setCar(true)}
+                >
                     {/* The GLB bakes caption text (and a shadow) into its ground plane - hide
                         it and let the baked AO ground below provide a real one instead */}
                     <Node name="Plane" enabled={false} />

@@ -1,5 +1,6 @@
 import { useApp, useTexture } from '@playcanvas/react/hooks';
-import { EnvLighting, Quat, Vec3, type Texture } from 'playcanvas';
+import { EnvLighting, Quat, Vec3 } from 'playcanvas';
+import type { Texture } from 'playcanvas';
 import { useEffect } from 'react';
 
 /**
@@ -11,7 +12,16 @@ import { useEffect } from 'react';
  * and can't build one from an HDR, so this goes through the app (PORTING.md,
  * "Library gaps").
  */
-export function Sky({ src, lighting = false, enabled = true, type = 'infinite', intensity = 1, rotation = [0, 0, 0], center = [0, 0.01, 0], scale = [100, 100, 100] }: {
+export function Sky({
+    src,
+    lighting = false,
+    enabled = true,
+    type = 'infinite',
+    intensity = 1,
+    rotation = [0, 0, 0],
+    center = [0, 0.01, 0],
+    scale = [100, 100, 100]
+}: {
     src: string;
     lighting?: boolean;
     enabled?: boolean;

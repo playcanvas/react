@@ -31,7 +31,10 @@ canvas {
 .missing {
     padding: 56px 24px;
     color: #e0e0e0;
-    font: 14px/1.5 system-ui, -apple-system, sans-serif;
+    font:
+        14px/1.5 system-ui,
+        -apple-system,
+        sans-serif;
     text-align: center;
 }
 
