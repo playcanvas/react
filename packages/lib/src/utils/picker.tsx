@@ -1,4 +1,4 @@
-import type { AppBase, CameraComponent, Entity, GraphNode } from 'playcanvas';
+import type { AppBase, CameraComponent, Entity, GraphNode, GSplatComponent, MeshInstance } from 'playcanvas';
 import { Picker } from 'playcanvas';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
@@ -41,6 +41,13 @@ const getNearestCommonAncestor = (a: GraphNode | null, b: GraphNode | null): Gra
     return null; // No common ancestor found
 };
 
+/**
+ * The entity a picker hit belongs to. A mesh instance carries it as `node`. The GSplatComponent
+ * of a unified splat, which the picker returns from engine 2.16, carries it as `entity`.
+ */
+const getHitEntity = (hit: MeshInstance | GSplatComponent): Entity =>
+    'node' in hit ? (hit.node as Entity) : hit.entity;
+
 const getEntityAtPointerEvent = async (
     app: AppBase,
     picker: Picker,
@@ -75,10 +82,8 @@ const getEntityAtPointerEvent = async (
     // prepare the picker and perform picking
     try {
         picker.prepare(activeCamera, app.scene);
-        const [meshInstance] = await picker.getSelectionAsync(x * scaleX, y * scaleY);
-        if (!meshInstance) return null;
-
-        return meshInstance?.node as Entity;
+        const [hit] = await picker.getSelectionAsync(x * scaleX, y * scaleY);
+        return hit ? getHitEntity(hit) : null;
     } catch {
         // The picker can fail if the camera is not active or the canvas is not visible
         return null;
