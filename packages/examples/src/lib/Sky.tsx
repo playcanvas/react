@@ -34,7 +34,7 @@ export function Sky({
     scale?: [number, number, number];
 }) {
     const app = useApp();
-    const { asset } = useTexture(src, { mipmaps: false });
+    const { asset } = useTexture(src);
     const [rx, ry, rz] = rotation;
     const [cx, cy, cz] = center;
     const [sx, sy, sz] = scale;
@@ -52,11 +52,6 @@ export function Sky({
             light.destroy();
             scene.envAtlas = envAtlas;
         }
-        scene.sky.type = type;
-        scene.sky.node.setLocalScale(new Vec3(sx, sy, sz));
-        scene.sky.center = new Vec3(cx, cy, cz);
-        scene.skyboxIntensity = intensity;
-        scene.skyboxRotation = new Quat().setFromEulerAngles(rx, ry, rz);
         return () => {
             // <Application> may already have destroyed the device on unmount.
             if (!app.graphicsDevice) return;
@@ -67,10 +62,21 @@ export function Sky({
             skybox.destroy();
             envAtlas?.destroy();
         };
-    }, [app, asset, lighting, type, intensity, rx, ry, rz, cx, cy, cz, sx, sy, sz]);
+    }, [app, asset, lighting]);
+
+    // The sky's settings, in effects of their own: they are cheap to change and must not rebuild
+    // the cubemap.
+    useEffect(() => {
+        if (!asset?.resource) return;
+        const scene = app.scene;
+        scene.sky.type = type;
+        scene.sky.node.setLocalScale(new Vec3(sx, sy, sz));
+        scene.sky.center = new Vec3(cx, cy, cz);
+        scene.skyboxIntensity = intensity;
+        scene.skyboxRotation = new Quat().setFromEulerAngles(rx, ry, rz);
+    }, [app, asset, type, intensity, rx, ry, rz, cx, cy, cz, sx, sy, sz]);
 
     useEffect(() => {
-        // Its own effect: scene.sky.enabled is cheap to flip and must not rebuild the cubemap.
         if (!asset?.resource) return;
         app.scene.sky.enabled = enabled;
     }, [app, asset, enabled]);

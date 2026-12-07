@@ -52,7 +52,6 @@ export default defineConfig({
         dedupe: ['react', 'react-dom', 'playcanvas']
     },
     server: {
-        fs: { allow: ['..'] },
         watch: { ignored: ['**/.compare/**'] }
     },
     build: {

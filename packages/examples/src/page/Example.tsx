@@ -86,7 +86,7 @@ function useLoading(enabled: boolean, physics: boolean): Loading {
     useEffect(() => {
         if (!enabled) return;
         let held: AppBase | null = null;
-        let release = () => {};
+        let release: (() => void) | null = null;
         let settled = 0;
         let furthest = 0;
 
@@ -94,8 +94,8 @@ function useLoading(enabled: boolean, physics: boolean): Loading {
             // Strict mode and a hot reload both replace the application
             const app = currentApp();
             if (app !== held) {
-                release();
-                release = app ? holdClock(app) : () => {};
+                release?.();
+                release = app ? holdClock(app) : null;
                 held = app;
             }
             // An application with nothing under its root has not been given its scene yet.
@@ -111,7 +111,7 @@ function useLoading(enabled: boolean, physics: boolean): Loading {
             settled = whole ? settled + 1 : 0;
             if (settled === SETTLED) {
                 clearInterval(timer);
-                release();
+                release?.();
                 setState({ loading: false, progress: 1 });
                 return;
             }
@@ -126,7 +126,7 @@ function useLoading(enabled: boolean, physics: boolean): Loading {
 
         return () => {
             clearInterval(timer);
-            release();
+            release?.();
         };
     }, [enabled, physics]);
 

@@ -1,4 +1,5 @@
-import { lazy, StrictMode, Suspense } from 'react';
+import { StrictMode } from 'react';
+import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { findExample } from '../examples.ts';
@@ -20,26 +21,31 @@ const slug = window.location.pathname
     .pop()!
     .replace(/\.html$/, '');
 const example = findExample(slug);
-const Page = example && lazy(example.load);
+const root = createRoot(document.getElementById('root')!);
 
-if (example) document.title = `PlayCanvas React - ${example.name}`;
+function show(Page?: ComponentType) {
+    root.render(
+        <StrictMode>
+            {example ? (
+                <>
+                    <Example slug={slug}>{Page && <Page />}</Example>
+                    <Site />
+                </>
+            ) : (
+                <main className="missing">
+                    <h1>No such example</h1>
+                    <a href="./">Browse the examples</a>
+                </main>
+            )}
+        </StrictMode>
+    );
+}
 
-createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-        {Page ? (
-            <>
-                <Example slug={slug}>
-                    <Suspense fallback={null}>
-                        <Page />
-                    </Suspense>
-                </Example>
-                <Site />
-            </>
-        ) : (
-            <main className="missing">
-                <h1>No such example</h1>
-                <a href="./">Browse the examples</a>
-            </main>
-        )}
-    </StrictMode>
-);
+// The page and its loading bar first, then the example once its code has arrived. Not `lazy`
+// under `<Suspense>`: React keeps a boundary's content back until its fallback has been up for
+// 300 ms, which every example would spend on an empty page.
+show();
+if (example) {
+    document.title = `PlayCanvas React - ${example.name}`;
+    void example.load().then((module) => show(module.default));
+}

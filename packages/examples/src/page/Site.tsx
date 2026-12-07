@@ -74,6 +74,11 @@ export function Site() {
         if (!browserFrame || !app) return;
         window.exampleXr = { available: offered, enter: (mode) => enter(app, mode) };
         browserFrame.dispatchEvent(new Event(XR_EVENT));
+        return () => {
+            // The application this offer enters is going away
+            delete window.exampleXr;
+            browserFrame.dispatchEvent(new Event(XR_EVENT));
+        };
     }, [app, offered]);
 
     // On a narrow screen example.css docks a page's own control panel along the bottom edge and
@@ -81,13 +86,28 @@ export function Site() {
     const shown = !browserFrame && offered.length > 0;
     useEffect(() => {
         const buttons = container.current;
-        const panel = document.querySelector<HTMLElement>('body > .example-panel');
-        if (!buttons || !panel) return;
-        const publish = () => buttons.style.setProperty('--example-panel-height', `${panel.offsetHeight}px`);
-        publish();
-        const observer = new ResizeObserver(publish);
-        observer.observe(panel);
-        return () => observer.disconnect();
+        if (!buttons) return;
+        // A port may put its panel on the page after these buttons are shown, so the page is
+        // watched for it.
+        let panel: HTMLElement | null = null;
+        const sized = new ResizeObserver(() =>
+            buttons.style.setProperty('--example-panel-height', `${panel?.offsetHeight ?? 0}px`)
+        );
+        const find = () => {
+            const found = document.querySelector<HTMLElement>('body > .example-panel');
+            if (found === panel) return;
+            if (panel) sized.unobserve(panel);
+            panel = found;
+            if (panel) sized.observe(panel);
+            else buttons.style.removeProperty('--example-panel-height');
+        };
+        find();
+        const added = new MutationObserver(find);
+        added.observe(document.body, { childList: true });
+        return () => {
+            added.disconnect();
+            sized.disconnect();
+        };
     }, [shown]);
 
     if (!app || !shown) return null;
@@ -99,6 +119,7 @@ export function Site() {
                     type="button"
                     className={`example-button icon icon-${mode.toLowerCase()}`}
                     title={`Enter ${mode}`}
+                    aria-label={`Enter ${mode}`}
                     onClick={() => enter(app, mode)}
                 />
             ))}

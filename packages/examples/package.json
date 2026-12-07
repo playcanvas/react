@@ -2,8 +2,8 @@
     "name": "@playcanvas/react-examples",
     "version": "0.0.0",
     "private": true,
-    "license": "MIT",
     "description": "Examples for @playcanvas/react, ported from the PlayCanvas Web Components examples. They run against the library's source in this repo.",
+    "license": "MIT",
     "type": "module",
     "scripts": {
         "build": "tsc --noEmit && vite build",

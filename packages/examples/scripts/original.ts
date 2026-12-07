@@ -9,7 +9,7 @@
  * Web Components site (src/assets.ts).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 
 const slug = process.argv[2];
 if (!slug) {
@@ -50,6 +50,7 @@ while (queue.length) {
     const text = await save(path);
     if (!text || path.endsWith('.css')) continue;
     for (const m of text.matchAll(/from\s+['"](\.\.?\/[\w./-]+\.mjs)['"]/g)) {
-        queue.push(join(dirname(path), m[1]));
+        // These are URL paths, whatever the machine's own separator
+        queue.push(posix.join(posix.dirname(path), m[1]));
     }
 }

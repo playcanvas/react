@@ -111,7 +111,7 @@
     /* The way into XR on a page opened by itself rides on top of the docked panel, lifted by its
        height, which js/example.mjs publishes */
     body:has(> .example-panel) .example-button-container.bottom-right {
-        bottom: calc(var(--example-panel-height) + 12px);
+        bottom: calc(var(--example-panel-height, 0px) + 12px);
     }
 }
 

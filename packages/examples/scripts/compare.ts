@@ -19,7 +19,8 @@
  *
  * Writes .compare/<slug>.png (original, port, differing pixels) and exits 1
  * if a port differs from its original by more than the limit. The ports in
- * KNOWN can't match; they are reported as `known` and don't fail the run.
+ * KNOWN can't match in one part of the picture; a difference there is
+ * reported as `known` and doesn't fail the run, one anywhere else does.
  */
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,6 +47,10 @@ mkdirSync(outDir, { recursive: true });
 const VIEWPORT = { width: 960, height: 600 };
 const STEP_MS = 50;
 const FRAMES = Number(args.frames);
+if (!Number.isInteger(FRAMES) || FRAMES < 1) {
+    console.error(`--frames takes a whole number of frames, 1 or more; got "${args.frames}"`);
+    process.exit(1);
+}
 /** A pixel differs past this summed RGB distance; a port fails past this share of pixels. */
 const PIXEL_TOLERANCE = 48;
 const MAX_CHANGED = 0.01;
@@ -57,12 +62,18 @@ const MAX_CHANGED = 0.01;
 const TILE = 32;
 const MAX_TILE_CHANGED = 0.15;
 /**
- * Ports whose picture can't match, and why. They are rendered and reported like the rest, but a
- * difference in the picture doesn't fail the run, so a failing run always means something changed.
+ * Ports whose picture can't match, why, and where: the rectangle of the picture, in pixels
+ * (left, top, right, bottom), that the difference stays inside. They are rendered and reported
+ * like the rest. A difference inside the rectangle doesn't fail the run; one outside it does, so
+ * a failing run always means something changed.
  */
-const KNOWN: Record<string, string> = {
-    gizmos: 'its markup panel prints JSX where the original prints HTML',
-    'video-texture': 'it plays a live video, which the held frame loop does not hold'
+type Rect = readonly [left: number, top: number, right: number, bottom: number];
+const KNOWN: Record<string, { why: string; within: Rect }> = {
+    gizmos: { why: 'its markup panel prints JSX where the original prints HTML', within: [12, 465, 358, 571] },
+    'video-texture': {
+        why: 'it plays a live video, which the held frame loop does not hold',
+        within: [350, 50, 600, 300]
+    }
 };
 
 const all = readdirSync(join(import.meta.dirname, '..', 'src', 'examples'))
@@ -90,7 +101,8 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
 
     await holdFrames(page);
 
-    await page.goto(url);
+    const response = await page.goto(url);
+    if (!response?.ok()) throw new Error(`${url} answered ${response?.status() ?? 'nothing'}`);
     await page.waitForSelector('canvas', { timeout: 30_000 });
     // Assets arrive in real time; nothing renders until the frames are stepped.
     await page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {
@@ -107,100 +119,153 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
     return { image, log };
 }
 
+type Difference = {
+    /** The share of the picture's pixels that differ, and the worst tile's share of its own. */
+    changed: number;
+    worstTile: number;
+    /** The same two, leaving out the pixels inside the rectangle a known difference stays in. */
+    changedOutside: number;
+    worstTileOutside: number;
+    /** A picture that is one colour all over: nothing was drawn. */
+    blank: 'original' | 'port' | null;
+    sheet: string;
+};
+
 /** Lays original, port and diff side by side, and counts the differing pixels. */
-const scratch = await (await browser.newContext()).newPage();
-async function sideBySide(a: Buffer, b: Buffer): Promise<{ changed: number; worstTile: number; sheet: string }> {
+async function sideBySide(scratch: Page, a: Buffer, b: Buffer, excused: Rect | null): Promise<Difference> {
     return scratch.evaluate(
-        async ([ua, ub, tolerance, tile]) => {
+        async ({ original, port, tolerance, tile, excused }) => {
             const load = async (src: string) => {
                 const img = new Image();
                 img.src = src;
                 await img.decode();
                 return img;
             };
-            const [ia, ib] = await Promise.all([load(ua as string), load(ub as string)]);
+            const [ia, ib] = await Promise.all([load(original), load(port)]);
             const w = ia.width;
             const h = ia.height;
             const data = (img: HTMLImageElement) => {
-                const c = new OffscreenCanvas(w, h);
-                const g = c.getContext('2d')!;
+                const g = new OffscreenCanvas(w, h).getContext('2d');
+                if (!g) throw new Error('No 2d canvas to read the picture from');
                 g.drawImage(img, 0, 0);
-                return g.getImageData(0, 0, w, h);
+                return g.getImageData(0, 0, w, h).data;
             };
             const da = data(ia);
             const db = data(ib);
+            const oneColour = (d: Uint8ClampedArray) => {
+                for (let i = 4; i < d.length; i += 4)
+                    if (d[i] !== d[0] || d[i + 1] !== d[1] || d[i + 2] !== d[2]) return false;
+                return true;
+            };
             const diff = new ImageData(w, h);
+            const cols = Math.ceil(w / tile);
+            const rows = Math.ceil(h / tile);
+            const tiles = new Uint32Array(cols * rows);
+            const tilesOutside = new Uint32Array(cols * rows);
             let changed = 0;
-            const size = tile as number;
-            const cols = Math.ceil(w / size);
-            const tiles = new Uint32Array(cols * Math.ceil(h / size));
-            for (let i = 0; i < da.data.length; i += 4) {
-                const d =
-                    Math.abs(da.data[i] - db.data[i]) +
-                    Math.abs(da.data[i + 1] - db.data[i + 1]) +
-                    Math.abs(da.data[i + 2] - db.data[i + 2]);
-                if (d > (tolerance as number)) {
+            let changedOutside = 0;
+            for (let i = 0; i < da.length; i += 4) {
+                const d = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]);
+                if (d > tolerance) {
+                    const x = (i / 4) % w;
+                    const y = Math.floor(i / 4 / w);
+                    const at = Math.floor(y / tile) * cols + Math.floor(x / tile);
                     changed++;
-                    const px = i / 4;
-                    tiles[Math.floor(Math.floor(px / w) / size) * cols + Math.floor((px % w) / size)]++;
+                    tiles[at]++;
+                    if (!excused || x < excused[0] || y < excused[1] || x >= excused[2] || y >= excused[3]) {
+                        changedOutside++;
+                        tilesOutside[at]++;
+                    }
                     diff.data.set([255, 40, 90, 255], i);
                 } else {
-                    const v = 255 - (255 - (da.data[i] + da.data[i + 1] + da.data[i + 2]) / 3) * 0.25;
+                    const v = 255 - (255 - (da[i] + da[i + 1] + da[i + 2]) / 3) * 0.25;
                     diff.data.set([v, v, v, 255], i);
                 }
             }
+            // A tile on the right or bottom edge is smaller than the rest: its share is of its own
+            // pixels
+            const worst = (counts: Uint32Array) =>
+                counts.reduce((most, count, at) => {
+                    const tw = Math.min(tile, w - (at % cols) * tile);
+                    const th = Math.min(tile, h - Math.floor(at / cols) * tile);
+                    return Math.max(most, count / (tw * th));
+                }, 0);
             const gap = 8;
             const label = 28;
             const sheet = document.createElement('canvas');
             sheet.width = w * 3 + gap * 2;
             sheet.height = h + label;
-            const g = sheet.getContext('2d')!;
+            const g = sheet.getContext('2d');
+            if (!g) throw new Error('No 2d canvas to lay the pictures out on');
             g.fillStyle = '#121212';
             g.fillRect(0, 0, sheet.width, sheet.height);
             g.drawImage(ia, 0, label);
             g.drawImage(ib, w + gap, label);
             g.putImageData(diff, (w + gap) * 2, label);
+            if (excused) {
+                g.strokeStyle = '#ffd000';
+                g.strokeRect(
+                    (w + gap) * 2 + excused[0] + 0.5,
+                    label + excused[1] + 0.5,
+                    excused[2] - excused[0],
+                    excused[3] - excused[1]
+                );
+            }
             g.fillStyle = '#e6e6e6';
             g.font = '600 15px system-ui, sans-serif';
             g.fillText('Web Components original', 4, 19);
             g.fillText('React port', w + gap + 4, 19);
-            g.fillText('Differing pixels in pink', (w + gap) * 2 + 4, 19);
+            g.fillText(
+                excused ? 'Differing pixels in pink; expected inside the box' : 'Differing pixels in pink',
+                (w + gap) * 2 + 4,
+                19
+            );
+            const blank: 'original' | 'port' | null = oneColour(da) ? 'original' : oneColour(db) ? 'port' : null;
             return {
                 changed: changed / (w * h),
-                worstTile: Math.max(...tiles) / (size * size),
+                worstTile: worst(tiles),
+                changedOutside: changedOutside / (w * h),
+                worstTileOutside: worst(tilesOutside),
+                blank,
                 sheet: sheet.toDataURL('image/png')
             };
         },
-        [
-            `data:image/png;base64,${a.toString('base64')}`,
-            `data:image/png;base64,${b.toString('base64')}`,
-            PIXEL_TOLERANCE,
-            TILE
-        ] as const
+        {
+            original: `data:image/png;base64,${a.toString('base64')}`,
+            port: `data:image/png;base64,${b.toString('base64')}`,
+            tolerance: PIXEL_TOLERANCE,
+            tile: TILE,
+            excused
+        }
     );
 }
+
+const within = (changed: number, worstTile: number) => changed <= MAX_CHANGED && worstTile <= MAX_TILE_CHANGED;
 
 let failed = 0;
 let known = 0;
 try {
+    const scratch = await (await browser.newContext()).newPage();
     for (const slug of slugs) {
         try {
             const [original, port] = await Promise.all([
                 render(`${args.original}${slug}.html`),
                 render(`http://localhost:${args.port}/${slug}.html`)
             ]);
-            const { changed, worstTile, sheet } = await sideBySide(original.image, port.image);
-            writeFileSync(join(outDir, `${slug}.png`), Buffer.from(sheet.split(',')[1], 'base64'));
+            const expected = slug in KNOWN ? KNOWN[slug] : null;
+            const d = await sideBySide(scratch, original.image, port.image, expected?.within ?? null);
+            writeFileSync(join(outDir, `${slug}.png`), Buffer.from(d.sheet.split(',')[1], 'base64'));
+            if (d.blank) throw new Error(`the ${d.blank} drew nothing: its picture is one colour all over`);
             const errors = port.log.length ? `; console: ${port.log[0]}` : '';
-            const same = changed <= MAX_CHANGED && worstTile <= MAX_TILE_CHANGED;
-            const expected = !same && slug in KNOWN && port.log.length === 0;
-            const pass = same && port.log.length === 0;
-            if (expected) known++;
-            else if (!pass) failed++;
-            const verdict = pass ? 'match ' : expected ? 'known ' : 'DIFFER';
-            const why = expected ? ` (${KNOWN[slug]})` : '';
+            const same = within(d.changed, d.worstTile);
+            const excused = !same && expected !== null && within(d.changedOutside, d.worstTileOutside);
+            const pass = (same || excused) && port.log.length === 0;
+            if (!pass) failed++;
+            else if (excused) known++;
+            const verdict = !pass ? 'DIFFER' : excused ? 'known ' : 'match ';
+            const why = pass && excused ? ` (${expected.why})` : '';
             console.log(
-                `${verdict}  ${slug}  ${(changed * 100).toFixed(2)}% of pixels differ, worst ${TILE}px tile ${(worstTile * 100).toFixed(0)}%${errors}${why}  → .compare/${slug}.png`
+                `${verdict}  ${slug}  ${(d.changed * 100).toFixed(2)}% of pixels differ, worst ${TILE}px tile ${(d.worstTile * 100).toFixed(0)}%${errors}${why}  → .compare/${slug}.png`
             );
         } catch (err) {
             failed++;

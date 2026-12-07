@@ -35,8 +35,9 @@ export function QrDialog({ example, onClose }: { example: Example | null; onClos
 
     useEffect(() => {
         if (!url) return;
-        // The dialog opens at once, with a pending state until the code is made
-        dialog.current?.showModal();
+        // The dialog opens at once, with a pending state until the code is made. It may be open
+        // already, for another example: going back in history changes the example under it.
+        if (!dialog.current?.open) dialog.current?.showModal();
         let current = true;
         generate(url).then(
             (image) => current && setCode({ url, image }),
@@ -50,6 +51,7 @@ export function QrDialog({ example, onClose }: { example: Example | null; onClos
     // Close on backdrop click: a click outside the dialog's own rectangle can only be the
     // backdrop, which browsers report with the dialog itself as the target
     const onClick = (e: MouseEvent<HTMLDialogElement>) => {
+        if (e.target !== e.currentTarget) return;
         const rect = e.currentTarget.getBoundingClientRect();
         const inside =
             rect.top <= e.clientY && e.clientY <= rect.bottom && rect.left <= e.clientX && e.clientX <= rect.right;

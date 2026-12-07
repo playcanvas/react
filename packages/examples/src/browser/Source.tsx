@@ -15,6 +15,8 @@ function source(slug: string) {
     if (!text) {
         text = files[`../examples/${slug}.tsx`]();
         fetched.set(slug, text);
+        // A fetch that failed is tried again the next time the source is asked for
+        text.catch(() => fetched.delete(slug));
     }
     return text;
 }
@@ -68,7 +70,13 @@ function Copy({ text }: { text: Promise<string> }) {
         <button
             type="button"
             className="source-action"
-            onClick={async () => navigator.clipboard.writeText(await text).then(() => setCopied(true))}
+            onClick={() => {
+                text.then((code) => navigator.clipboard.writeText(code)).then(
+                    () => setCopied(true),
+                    // Refused, or the source never arrived: the label stays as it is
+                    () => undefined
+                );
+            }}
         >
             <CopyIcon />
             <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>

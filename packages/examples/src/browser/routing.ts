@@ -41,11 +41,13 @@ const hash = () => window.location.hash;
 
 /** The active example. A hash that names none shows the first one, and is corrected in place. */
 export function useActiveExample(): Example {
-    const named = fromHash(useSyncExternalStore(subscribe, hash));
-    const active = named ?? EXAMPLES[0];
+    const current = useSyncExternalStore(subscribe, hash);
+    const active = fromHash(current) ?? EXAMPLES[0];
+    // On every change of the hash, not only of the example: a hash that names none leaves the
+    // first example showing, as it may have been already.
     useEffect(() => {
-        if (window.location.hash !== hrefOf(active)) history.replaceState(null, '', hrefOf(active));
-    }, [active]);
+        if (current !== hrefOf(active)) history.replaceState(null, '', hrefOf(active));
+    }, [current, active]);
     return active;
 }
 

@@ -70,7 +70,9 @@ async function capture(slug: string): Promise<Buffer> {
     page.on('request', () => requests++);
     await holdFrames(page);
 
-    await page.goto(`http://localhost:${args.port}/${slug}.html`);
+    const url = `http://localhost:${args.port}/${slug}.html`;
+    const response = await page.goto(url);
+    if (!response?.ok()) throw new Error(`${url} answered ${response?.status() ?? 'nothing'}`);
     await page.waitForSelector('canvas', { timeout: 30_000 });
     await idle(page);
     await waitForScene(page);
@@ -89,31 +91,32 @@ async function capture(slug: string): Promise<Buffer> {
 }
 
 /** Scales a screenshot down to the picture's size and encodes it. */
-const scratch = await (await browser.newContext()).newPage();
-async function shrink(image: Buffer): Promise<Buffer> {
+async function shrink(scratch: Page, image: Buffer): Promise<Buffer> {
     const url = await scratch.evaluate(
-        async ([src, width, height, quality]) => {
+        async ({ src, width, height, quality }) => {
             const img = new Image();
-            img.src = src as string;
+            img.src = src;
             await img.decode();
             const canvas = document.createElement('canvas');
-            canvas.width = width as number;
-            canvas.height = height as number;
-            const g = canvas.getContext('2d')!;
+            canvas.width = width;
+            canvas.height = height;
+            const g = canvas.getContext('2d');
+            if (!g) throw new Error('No 2d canvas to scale the picture on');
             g.imageSmoothingQuality = 'high';
-            g.drawImage(img, 0, 0, canvas.width, canvas.height);
-            return canvas.toDataURL('image/webp', quality as number);
+            g.drawImage(img, 0, 0, width, height);
+            return canvas.toDataURL('image/webp', quality);
         },
-        [`data:image/png;base64,${image.toString('base64')}`, SIZE.width, SIZE.height, QUALITY] as const
+        { src: `data:image/png;base64,${image.toString('base64')}`, ...SIZE, quality: QUALITY }
     );
     return Buffer.from(url.split(',')[1], 'base64');
 }
 
 let failed = 0;
 try {
+    const scratch = await (await browser.newContext()).newPage();
     for (const slug of slugs) {
         try {
-            const picture = await shrink(await capture(slug));
+            const picture = await shrink(scratch, await capture(slug));
             writeFileSync(join(outDir, `${slug}.webp`), picture);
             console.log(
                 `wrote   ${slug}  ${(picture.length / 1024).toFixed(0)} KB  → src/browser/thumbnails/${slug}.webp`

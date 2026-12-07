@@ -17,6 +17,7 @@
         "types": ["vite/client", "node"],
         "paths": {
             "playcanvas": ["./node_modules/playcanvas"],
+            "playcanvas/*": ["./node_modules/playcanvas/*"],
             "react": ["./node_modules/@types/react"],
             "@playcanvas/react": ["../lib/src/index.ts"],
             "@playcanvas/react/*": ["../lib/src/*/index.ts"]

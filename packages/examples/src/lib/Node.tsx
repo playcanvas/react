@@ -177,7 +177,9 @@ function resolve(root: PcEntity, name: string, index: number | undefined): PcEnt
         return null;
     }
     if (index !== undefined) {
-        if (index >= matches.length)
+        if (!Number.isInteger(index) || index < 0)
+            console.warn(`<Node name="${name}"> index ${index} is not a whole number from 0`);
+        else if (index >= matches.length)
             console.warn(`<Node name="${name}"> index ${index} is out of range - ${matches.length} match(es)`);
         return matches[index] ?? null;
     }

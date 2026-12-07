@@ -42,9 +42,10 @@ differs. Both pages are stepped through the same frames with the same clock
 and random numbers, so a moving scene compares like a still one.
 
 A few ports can't be fully compared this way, such as one that plays a live
-video. Compare reports the two whose picture can't match as `known` instead of
-failing. [STATUS.md](STATUS.md) says which ports these are, and what was
-checked by hand instead.
+video. For the two whose picture can't match, compare knows which part of the
+picture differs: a difference there is reported as `known`, and one anywhere
+else still fails. [STATUS.md](STATUS.md) says which ports these are, and what
+was checked by hand instead.
 
 ## What is where
 

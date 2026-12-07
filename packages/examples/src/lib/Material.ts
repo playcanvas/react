@@ -75,7 +75,7 @@ export function useMaterial(props: MaterialProps = {}): StandardMaterial {
             const texture = (value as Asset | null)?.resource;
             if (texture) standard[key] = texture;
         } else if ((DROPPED as readonly string[]).includes(key)) {
-            dropped[key] = value;
+            if (value !== undefined) dropped[key] = value;
         } else {
             standard[key] = value;
         }
@@ -85,6 +85,7 @@ export function useMaterial(props: MaterialProps = {}): StandardMaterial {
 
     // Every render, after the library has applied its own props the same way.
     useLayoutEffect(() => {
+        if (Object.keys(dropped).length === 0) return;
         Object.assign(material, dropped);
         material.update();
     });

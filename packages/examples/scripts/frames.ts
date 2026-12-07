@@ -35,10 +35,13 @@ export async function holdFrames(page: Page) {
         const library = stream(0x85ebca6b);
         // Whose call it is: the frame that called Math.random. The originals' own code is served
         // from examples/, a port's from src/examples/ and src/scripts/. This reads source URLs,
-        // so it only tells them apart on a dev server, where modules aren't bundled.
+        // so it only tells them apart on a dev server, where modules aren't bundled. The folder
+        // is looked for at the start of the URL's path: a library served from a checkout that
+        // has an examples/ folder somewhere above it is still the library.
+        const ownCode = /https?:\/\/[^/]+\/(?:(?:[\w.-]+\/)?examples|src\/(?:examples|scripts))\//;
         Math.random = () => {
             const caller = new Error().stack?.split('\n')[2] ?? '';
-            return /\/examples\/|\/src\/scripts\//.test(caller) ? own() : library();
+            return ownCode.test(caller) ? own() : library();
         };
         let now = 0;
         let nextId = 1;

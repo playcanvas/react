@@ -1,5 +1,5 @@
 import { MeshInstance, Picker } from 'playcanvas';
-import type { AppBase, CameraComponent, GraphNode, GSplatComponent } from 'playcanvas';
+import type { AppBase, CameraComponent, GraphNode } from 'playcanvas';
 
 /**
  * Pointer events for `<Node>`, the way `<pc-app>` dispatches them on `<pc-node>`: the scene is
@@ -81,7 +81,7 @@ class NodePointer {
     }
 
     private connect() {
-        const canvas = this.app.graphicsDevice.canvas as HTMLCanvasElement;
+        const canvas = this.app.graphicsDevice.canvas;
         this.generation++;
         this.canvas = canvas;
         this.picker = new Picker(this.app, canvas.width, canvas.height);
@@ -189,7 +189,7 @@ class NodePointer {
             if (generation !== this.generation) return null;
             if (selection.length > 0) {
                 const item = selection[0];
-                return item instanceof MeshInstance ? item.node : (item as GSplatComponent).entity;
+                return item instanceof MeshInstance ? item.node : item.entity;
             }
             if (camera.clearColorBuffer) return null;
         }

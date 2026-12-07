@@ -108,6 +108,8 @@ export function Browser({ embedded }: { embedded: boolean }) {
                 if (target) navigate(target);
             } else if (e.key === '/' && document.activeElement !== search.current) {
                 e.preventDefault();
+                // A shut drawer is inert and can't take the focus: open it instead
+                if (mobile && !drawer) return setDrawerOpen(true);
                 search.current?.focus();
                 search.current?.select();
             } else if (e.key === 'Escape' && drawer) {
