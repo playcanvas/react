@@ -18,13 +18,15 @@
  *   time step, so a spinning cube has turned by the same angle in each.
  *
  * Writes .compare/<slug>.png (original, port, differing pixels) and exits 1
- * if a port differs from its original by more than the limit.
+ * if a port differs from its original by more than the limit. The ports in
+ * KNOWN can't match; they are reported as `known` and don't fail the run.
  */
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { chromium, type Browser, type Page } from 'playwright-core';
+import { chromium } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 
 import { holdFrames, stepFrames } from './frames.ts';
 
@@ -54,6 +56,14 @@ const MAX_CHANGED = 0.01;
  */
 const TILE = 32;
 const MAX_TILE_CHANGED = 0.15;
+/**
+ * Ports whose picture can't match, and why. They are rendered and reported like the rest, but a
+ * difference in the picture doesn't fail the run, so a failing run always means something changed.
+ */
+const KNOWN: Record<string, string> = {
+    gizmos: 'its markup panel prints JSX where the original prints HTML',
+    'video-texture': 'it plays a live video, which the held frame loop does not hold'
+};
 
 const all = readdirSync(join(import.meta.dirname, '..', 'src', 'examples'))
     .filter((f) => f.endsWith('.tsx'))
@@ -73,7 +83,8 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
     const page: Page = await context.newPage();
     const log: string[] = [];
     page.on('console', (msg) => {
-        if (msg.type() === 'error' && !msg.text().includes('GL Driver Message') && !msg.text().includes('favicon')) log.push(msg.text());
+        if (msg.type() === 'error' && !msg.text().includes('GL Driver Message') && !msg.text().includes('favicon'))
+            log.push(msg.text());
     });
     page.on('pageerror', (err) => log.push(err.message));
 
@@ -82,9 +93,11 @@ async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
     await page.goto(url);
     await page.waitForSelector('canvas', { timeout: 30_000 });
     // Assets arrive in real time; nothing renders until the frames are stepped.
-    // A page that streams (a playing video keeps its request open) never goes idle: go on with
-    // what has loaded once the wait runs out, and let the picture say whether that was enough.
-    await page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {
+        // A page that streams (a playing video keeps its request open) never goes idle: go on
+        // with what has loaded once the wait runs out, and let the picture say whether that
+        // was enough.
+    });
     await new Promise((r) => setTimeout(r, 1500));
     await stepFrames(page, FRAMES, STEP_MS);
     await new Promise((r) => setTimeout(r, 200));
@@ -121,7 +134,10 @@ async function sideBySide(a: Buffer, b: Buffer): Promise<{ changed: number; wors
             const cols = Math.ceil(w / size);
             const tiles = new Uint32Array(cols * Math.ceil(h / size));
             for (let i = 0; i < da.data.length; i += 4) {
-                const d = Math.abs(da.data[i] - db.data[i]) + Math.abs(da.data[i + 1] - db.data[i + 1]) + Math.abs(da.data[i + 2] - db.data[i + 2]);
+                const d =
+                    Math.abs(da.data[i] - db.data[i]) +
+                    Math.abs(da.data[i + 1] - db.data[i + 1]) +
+                    Math.abs(da.data[i + 2] - db.data[i + 2]);
                 if (d > (tolerance as number)) {
                     changed++;
                     const px = i / 4;
@@ -148,13 +164,23 @@ async function sideBySide(a: Buffer, b: Buffer): Promise<{ changed: number; wors
             g.fillText('Web Components original', 4, 19);
             g.fillText('React port', w + gap + 4, 19);
             g.fillText('Differing pixels in pink', (w + gap) * 2 + 4, 19);
-            return { changed: changed / (w * h), worstTile: Math.max(...tiles) / (size * size), sheet: sheet.toDataURL('image/png') };
+            return {
+                changed: changed / (w * h),
+                worstTile: Math.max(...tiles) / (size * size),
+                sheet: sheet.toDataURL('image/png')
+            };
         },
-        [`data:image/png;base64,${a.toString('base64')}`, `data:image/png;base64,${b.toString('base64')}`, PIXEL_TOLERANCE, TILE] as const
+        [
+            `data:image/png;base64,${a.toString('base64')}`,
+            `data:image/png;base64,${b.toString('base64')}`,
+            PIXEL_TOLERANCE,
+            TILE
+        ] as const
     );
 }
 
 let failed = 0;
+let known = 0;
 try {
     for (const slug of slugs) {
         try {
@@ -165,9 +191,16 @@ try {
             const { changed, worstTile, sheet } = await sideBySide(original.image, port.image);
             writeFileSync(join(outDir, `${slug}.png`), Buffer.from(sheet.split(',')[1], 'base64'));
             const errors = port.log.length ? `; console: ${port.log[0]}` : '';
-            const pass = changed <= MAX_CHANGED && worstTile <= MAX_TILE_CHANGED && port.log.length === 0;
-            if (!pass) failed++;
-            console.log(`${pass ? 'match' : 'DIFFER'}  ${slug}  ${(changed * 100).toFixed(2)}% of pixels differ, worst ${TILE}px tile ${(worstTile * 100).toFixed(0)}%${errors}  → .compare/${slug}.png`);
+            const same = changed <= MAX_CHANGED && worstTile <= MAX_TILE_CHANGED;
+            const expected = !same && slug in KNOWN && port.log.length === 0;
+            const pass = same && port.log.length === 0;
+            if (expected) known++;
+            else if (!pass) failed++;
+            const verdict = pass ? 'match ' : expected ? 'known ' : 'DIFFER';
+            const why = expected ? ` (${KNOWN[slug]})` : '';
+            console.log(
+                `${verdict}  ${slug}  ${(changed * 100).toFixed(2)}% of pixels differ, worst ${TILE}px tile ${(worstTile * 100).toFixed(0)}%${errors}${why}  → .compare/${slug}.png`
+            );
         } catch (err) {
             failed++;
             console.log(`ERROR   ${slug}  ${(err as Error).message.split('\n')[0]}`);
@@ -180,4 +213,5 @@ if (failed) {
     console.error(`\n${failed} of ${slugs.length} port(s) don't match their original`);
     process.exit(1);
 }
-console.log(`\nall ${slugs.length} port(s) match their originals`);
+const matched = slugs.length - known;
+console.log(`\n${matched} port(s) match their originals${known ? `; ${known} differ as expected` : ''}`);
