@@ -14,7 +14,7 @@ const ZOOM_RANGE = new Vec2(1, 10);
 export default function GlbLoader() {
     return (
         <Application>
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} lighting />
+            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')} encoding="rgbe" lighting />
             <Entity name="camera-root">
                 <Entity name="camera" position={[0, 0, 3]}>
                     <Camera />

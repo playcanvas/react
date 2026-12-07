@@ -1,9 +1,15 @@
 import { Entity } from '@playcanvas/react';
 import { Render } from '@playcanvas/react/components';
 import { useModel, useParent } from '@playcanvas/react/hooks';
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
+import { meshoptInitialize } from 'playcanvas';
 import type { Asset, Entity as PcEntity } from 'playcanvas';
 import { createContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
+
+// Gives the engine the decoder for models compressed with meshoptimizer, as `<pc-asset>` does when
+// it is imported. Without it such a model fails to load.
+meshoptInitialize({ decoder: MeshoptDecoder });
 
 /**
  * What a `<Model>` tells the `<Node>`s inside it: where the instantiated GLB is, the way

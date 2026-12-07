@@ -57,7 +57,7 @@ export type MaterialProps = Omit<StandardMaterialProps, MapName | ColorName> & C
  * - a texture slot takes an asset rather than a texture, and stays empty until
  *   the asset has loaded:
  *
- *       const { asset: tiles } = useTexture(asset('textures/dark-tiles.png'));
+ *       const { asset: tiles } = useTexture(asset('textures/dark-tiles.webp'));
  *       const ground = useMaterial({ diffuseMap: tiles });
  *
  *   The `<pc-asset>`'s own texture options go to `useTexture`, under `data`:

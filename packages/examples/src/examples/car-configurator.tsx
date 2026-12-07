@@ -36,7 +36,12 @@ function Scene() {
 
     return (
         <>
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting />
+            <Sky
+                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
+                encoding="rgbe"
+                enabled={false}
+                lighting
+            />
             <Entity name="camera-root">
                 <Entity name="camera" position={[0, 1.75, 5]}>
                     {/* renderSceneColorMap is not in the original. The car's "lights" material

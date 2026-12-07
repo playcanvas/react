@@ -21,7 +21,7 @@ export default function GlbAnimation() {
 
     return (
         <Application graphicsDeviceOptions={{ antialias: false }}>
-            <Sky src={asset('skies/dry-lake-bed-2k.hdr')} type="dome" lighting />
+            <Sky src={asset('skies/dry-lake-bed-2k.rgbe.webp')} encoding="rgbe" type="dome" lighting />
             <Entity name="camera-root">
                 <Entity name="camera" position={[4.5, 1.5, 6.5]}>
                     <Camera />

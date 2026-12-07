@@ -155,7 +155,12 @@ function Scene() {
     return (
         <>
             {/* The studio lights the scene and is never drawn */}
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting />
+            <Sky
+                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
+                encoding="rgbe"
+                enabled={false}
+                lighting
+            />
             {/* Camera. The camera frame clears its linear target with the color as given, so this
                 is the fog color converted to linear. */}
             <Entity name="camera" position={CAMERA_POSITION}>

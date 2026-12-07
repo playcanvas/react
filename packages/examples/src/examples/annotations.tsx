@@ -51,7 +51,8 @@ export default function Annotations() {
     return (
         <Application>
             <Sky
-                src={asset('skies/shanghai-riverside-4k.hdr')}
+                src={asset('skies/shanghai-riverside-4k.rgbe.webp')}
+                encoding="rgbe"
                 type="dome"
                 center={[0, 0.1, 0]}
                 scale={[50, 50, 50]}

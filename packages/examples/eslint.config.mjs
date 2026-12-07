@@ -13,8 +13,9 @@ export default [
         }
     },
     {
-        // .compare is the compare script's working folder. src/scripts holds the originals'
-        // scripts, copied unchanged from playcanvas/web-components so they can be diffed against it.
-        ignores: ['dist/', 'node_modules/', '.compare/', 'src/scripts/']
+        // .compare is the compare script's working folder. src/scripts and public/example-assets
+        // hold the originals' scripts and files, copied unchanged from playcanvas/web-components
+        // so they can be diffed against it.
+        ignores: ['dist/', 'node_modules/', '.compare/', 'src/scripts/', 'public/example-assets/']
     }
 ];

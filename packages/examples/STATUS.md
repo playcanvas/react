@@ -1,7 +1,7 @@
 # Port status
 
-One row per Web Components example, as of web-components `6583d0e`
-(2026-12-07). A port is **done** when its file exists in `src/examples/` and
+One row per Web Components example, as of web-components `b26cae0`
+(2026-12-08). A port is **done** when its file exists in `src/examples/` and
 `pnpm compare <slug>` says it matches. "Blocked" examples use an element that
 `@playcanvas/react` has no component for yet, or an asset type `useAsset`
 refuses; each is a library gap to close first, not something to work around in
@@ -146,6 +146,13 @@ their own.
   (`useMetalness`, `metalness` 0). `src/lib/Material.ts` covers both.
 - `<Environment>` takes a prefiltered atlas for lighting and can't build one
   from an HDR. `src/lib/Sky.tsx` does.
+- Nothing for `<pc-asset encoding>`. A texture holding packed HDR data, such
+  as RGBE in a lossless WebP, needs the engine's texture `type` and the
+  sampling that goes with it written into `useTexture`'s `data` by hand.
+  `src/lib/Sky.tsx` does, for skies.
+- The library does not give the engine a meshoptimizer decoder, as
+  `<pc-asset>` does, so a model compressed with it fails to load.
+  `src/lib/Model.tsx` does.
 - Engine scripts (`playcanvas/scripts/esm`) ship no types.
 
 **`<GSplat>`, `<Screen>`, `<Element>`**

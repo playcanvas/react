@@ -20,7 +20,8 @@ export default function SplatFlipbook() {
         <Application graphicsDeviceOptions={{ antialias: false, depth: false, stencil: false }} maxPixelRatio={1}>
             <AlphaClip />
             <Sky
-                src={asset('skies/octagon-lamps-photo-studio-2k.hdr')}
+                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
+                encoding="rgbe"
                 type="dome"
                 center={[0, 0.3, 0]}
                 scale={[5, 5, 5]}

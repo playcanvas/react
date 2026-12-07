@@ -38,8 +38,8 @@ pnpm compare                # every port
 pnpm compare glb-loader     # one
 ```
 
-It needs Chrome installed and a network connection, because the originals and
-the assets load from the Web Components site. It writes
+It needs Chrome installed and a network connection, because the originals load
+from the Web Components site. It writes
 `.compare/<slug>.png` (original, port, differing pixels) and exits 1 if a port
 differs. Both pages are stepped through the same frames with the same clock
 and random numbers, so a moving scene compares like a still one.
@@ -60,6 +60,7 @@ was checked by hand instead.
 | `src/browser/`            | The examples browser                                                                                                  |
 | `src/page/`               | The page a single example is served as, with the loading bar `<pc-app>` has built in                                  |
 | `scripts/`                | `compare`, and the held frame loop it renders with                                                                    |
+| `public/example-assets/`  | The asset files the ports load, and the Basis and Draco decoders                                                      |
 
 ## Add a port
 
@@ -70,4 +71,6 @@ Web Components example with whether it is ported, and what blocks it if not.
 
 The scenes, scripts and styles are from
 [playcanvas/web-components](https://github.com/playcanvas/web-components) (MIT).
-Models, textures and other assets load from its published examples.
+The models, textures, splats and fonts in `public/example-assets/` are copied
+from its examples too; [CREDITS.md](CREDITS.md) lists each one's author and
+licence.
