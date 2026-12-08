@@ -29,7 +29,13 @@ export default function ShadowCascades() {
             {/* The sky is loaded for its lighting only - drawn as a skybox it would have to be
                 bright enough to wash the sun's shadows out, so the backdrop is the camera's
                 clear color instead and the haze blends the horizon into it. */}
-            <Sky src={asset('skies/dry-lake-bed-2k.hdr')} lighting enabled={false} intensity={0.3} />
+            <Sky
+                src={asset('skies/dry-lake-bed-2k.rgbe.webp')}
+                encoding="rgbe"
+                lighting
+                enabled={false}
+                intensity={0.3}
+            />
             {/* Camera (with XR support) at the near end of the causeway. The rig itself stays at
                 the origin, which puts you on the paving at ground level in XR rather than at the
                 desk-view height above it. */}

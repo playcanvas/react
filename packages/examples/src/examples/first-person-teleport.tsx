@@ -43,7 +43,7 @@ function Scene() {
     const { asset: narcissus } = useSplat(asset('splats/statues/narcissus.sog'));
     const { asset: stPeter } = useSplat(asset('splats/statues/st-peter.sog'));
     const { asset: trumpet } = useSplat(asset('splats/statues/trumpet.sog'));
-    const { asset: darkTiles } = useTexture(asset('textures/dark-tiles.png'), { data: { anisotropy: 16 } });
+    const { asset: darkTiles } = useTexture(asset('textures/dark-tiles.webp'), { data: { anisotropy: 16 } });
     const ground = useMaterial({ diffuseMap: darkTiles });
 
     return (

@@ -45,7 +45,12 @@ export default function Tweening() {
 
     return (
         <Application deviceTypes={DEVICE_TYPES}>
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting />
+            <Sky
+                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
+                encoding="rgbe"
+                enabled={false}
+                lighting
+            />
             <Entity name="camera" position={[0, 0, 3]}>
                 <Camera clearColor="#8099e6" />
             </Entity>

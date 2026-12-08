@@ -57,7 +57,7 @@ const NodeContext = createContext<{ entity: PcEntity; front: Front } | null>(nul
  *       <pc-node name="Wheel"><pc-script>…</pc-script></pc-node>
  *   </pc-model>
  *
- *   <Model src={asset('models/car.glb')}>
+ *   <Model src={asset('models/shoe.glb')}>
  *       <Node name="Plane" enabled={false} />
  *       <Node name="Wheel"><Script script={…} /></Node>
  *   </Model>

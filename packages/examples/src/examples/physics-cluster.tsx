@@ -38,7 +38,12 @@ export default function PhysicsCluster() {
     return (
         <Application usePhysics deviceTypes={DEVICE_TYPES}>
             <SceneGravity gravity={NO_GRAVITY} />
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting />
+            <Sky
+                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
+                encoding="rgbe"
+                enabled={false}
+                lighting
+            />
             <Scene />
         </Application>
     );

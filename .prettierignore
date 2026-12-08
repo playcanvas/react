@@ -3,4 +3,5 @@ packages/examples/.compare
 
 # Copied unchanged from playcanvas/web-components, so they can be diffed against it
 packages/examples/src/scripts
+packages/examples/public/example-assets
 packages/examples/src/examples/*.css

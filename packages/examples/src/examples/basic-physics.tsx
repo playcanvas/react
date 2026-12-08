@@ -22,7 +22,12 @@ export default function BasicPhysics() {
     // type builds no shape at all.
     return (
         <Application usePhysics>
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting />
+            <Sky
+                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
+                encoding="rgbe"
+                enabled={false}
+                lighting
+            />
             <Entity name="camera-root">
                 <Entity name="camera" position={[5, 3, 5]}>
                     <Camera clearColor="#222222" />

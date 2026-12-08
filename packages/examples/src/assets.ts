@@ -1,9 +1,11 @@
 /**
- * The examples load the same asset files as the Web Components examples they
- * were ported from, from that project's published site. Nothing is copied
- * here: the originals are about 215 MB.
+ * Where the examples' files are served from: `public/example-assets/`, which holds the asset
+ * files the ports use, copied from the Web Components examples they were ported from.
+ *
+ * A full address, because the engine's decoders fetch from a worker, which has no page to
+ * resolve a relative one against.
  */
-const ASSETS = 'https://playcanvas.github.io/web-components/examples/assets/';
+export const ASSETS = new URL(`${import.meta.env.BASE_URL}example-assets/`, window.location.href).href;
 
 export const asset = (path: string) => `${ASSETS}${path}`;
 

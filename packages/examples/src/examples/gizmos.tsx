@@ -781,7 +781,13 @@ function Editor() {
     return (
         <>
             {/* The studio lights the scene dimly, so the lights below do the work, and is never drawn */}
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting intensity={0.3} />
+            <Sky
+                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
+                encoding="rgbe"
+                enabled={false}
+                lighting
+                intensity={0.3}
+            />
 
             {/* The editor's own entities carry the editor tag, and are kept out of the scene's state,
                 which keeps them out of the hierarchy and out of reach of the gizmos. The effect

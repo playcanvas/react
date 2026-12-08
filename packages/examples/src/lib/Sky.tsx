@@ -4,9 +4,23 @@ import type { Texture } from 'playcanvas';
 import { useEffect } from 'react';
 
 /**
+ * What a texture holding packed HDR data needs, as `<pc-asset encoding>` sets it and as the
+ * engine's own `.hdr` parser does: filtering or mipmapping would average the encoded bytes, which
+ * does not average the colours they decode to, and the bytes are not gamma-encoded colour.
+ */
+const packed = (type: 'rgbe' | 'rgbp') => ({
+    data: { type, mipmaps: false, minfilter: 'nearest', magfilter: 'nearest', srgb: false, addressv: 'clamp' }
+});
+
+const PACKED = { rgbe: packed('rgbe'), rgbp: packed('rgbp') };
+
+/**
  * The equivalent of `<pc-sky>`: shows an equirect HDR as the skybox and, with
  * `lighting`, lights the scene from it. `enabled={false}` hides the sky and
  * keeps its light, as the original does.
+ *
+ * `encoding` is `<pc-asset encoding>`: it says the image's pixels are packed HDR data, such as the
+ * RGBE stored in a `.rgbe.webp`. Without it the engine would read them as ordinary colour.
  *
  * `<Environment>` in @playcanvas/react takes a prefiltered atlas for lighting
  * and can't build one from an HDR, so this goes through the app (STATUS.md,
@@ -14,6 +28,7 @@ import { useEffect } from 'react';
  */
 export function Sky({
     src,
+    encoding,
     lighting = false,
     enabled = true,
     type = 'infinite',
@@ -23,6 +38,7 @@ export function Sky({
     scale = [100, 100, 100]
 }: {
     src: string;
+    encoding?: 'rgbe' | 'rgbp';
     lighting?: boolean;
     enabled?: boolean;
     type?: 'box' | 'dome' | 'infinite';
@@ -34,7 +50,7 @@ export function Sky({
     scale?: [number, number, number];
 }) {
     const app = useApp();
-    const { asset } = useTexture(src);
+    const { asset } = useTexture(src, encoding ? PACKED[encoding] : undefined);
     const [rx, ry, rz] = rotation;
     const [cx, cy, cz] = center;
     const [sx, sy, sz] = scale;

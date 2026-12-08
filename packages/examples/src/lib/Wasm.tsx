@@ -1,7 +1,9 @@
 import { basisInitialize, dracoInitialize } from 'playcanvas';
 import type { ReactNode } from 'react';
 
-const MODULES = 'https://playcanvas.github.io/web-components/examples/modules/';
+import { ASSETS } from '../assets.ts';
+
+const MODULES = `${ASSETS}modules/`;
 
 const FILES = {
     Basis: 'basis/basis',
@@ -35,7 +37,7 @@ function configure(name: WasmName) {
  * `<pc-wasm>` before their `<pc-asset>`s.
  *
  *   <Wasm modules={['Basis', 'DracoDecoderModule']}>
- *       <Model src={asset('models/car.glb')} />
+ *       <Model src={asset('models/shoe.glb')} />
  *   </Wasm>
  *
  * Physics (`<pc-wasm name="Ammo">`) is not handled here: the library loads it

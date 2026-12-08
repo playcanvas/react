@@ -24,7 +24,7 @@ export default function FirstPersonController() {
 
     return (
         <Application usePhysics deviceTypes={DEVICE_TYPES}>
-            <Sky src={asset('skies/autumn-field-puresky.webp')} lighting />
+            <Sky src={asset('skies/autumn-field-puresky-1440.webp')} lighting />
             {map && <Controller />}
             <Wasm modules={['Basis']}>
                 <Map onReady={() => setMap(true)} />

@@ -371,7 +371,12 @@ function Scene() {
     return (
         <>
             {/* Sky (lighting only - the drone reads against a plain backdrop) */}
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.hdr')} enabled={false} lighting />
+            <Sky
+                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
+                encoding="rgbe"
+                enabled={false}
+                lighting
+            />
             {/* Key light. The HDRI alone lights the metals nicely but leaves the dark plastics
                 flat, so one directional light adds a shaping highlight and lets the props drop
                 shadows onto the arms. A light emits along its entity's -Y. */}
