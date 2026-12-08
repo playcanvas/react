@@ -1,0 +1,221 @@
+/* Late sun through smoked glass: a warm, dark pane with the evening's gold in its
+   accents. It sits bottom-left, css/example.css docks it along the bottom edge of a
+   narrow screen, and a short screen folds it away - see the end of this sheet. */
+pc-app {
+    --pc-loading-bar-color: #f2c36b;
+    --pc-loading-bar-background: rgba(242, 195, 107, 0.14);
+}
+
+.meadow-panel {
+    --gold: #f2c36b;
+    --straw: #f7e7c6;
+    --muted: rgba(247, 231, 198, 0.62);
+    --rim: rgba(242, 195, 107, 0.24);
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    width: min(368px, calc(100vw - 32px));
+    padding: 16px 18px 14px;
+    background: linear-gradient(180deg, rgba(40, 32, 20, 0.62), rgba(18, 16, 12, 0.76));
+    border: 1px solid var(--rim);
+    border-radius: 14px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 236, 196, 0.08);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    color: var(--straw);
+    font: 400 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    transition: opacity 1.2s ease, transform 1.2s ease;
+}
+
+/* Hidden until js/golden-meadow.mjs has the meadow ready */
+.meadow-panel:not(.ready) {
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+}
+
+.meadow-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.meadow-mark {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    filter: drop-shadow(0 0 8px rgba(242, 180, 80, 0.55));
+}
+
+.meadow-title {
+    margin: 0;
+    font: 400 21px/1.1 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: 0.01em;
+    color: #fbe9c4;
+    white-space: nowrap;
+}
+
+.meadow-hint {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+}
+
+.meadow-button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--rim);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.22);
+    color: var(--straw);
+    cursor: pointer;
+    transition: border-color 0.2s;
+}
+
+.meadow-button:hover {
+    border-color: var(--gold);
+}
+
+.meadow-buttons {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.meadow-button:focus-visible,
+.meadow-control input:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+}
+
+.meadow-button svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+}
+
+.meadow-button .sound-on,
+.meadow-button .sound-off {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.meadow-button .effects-off {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.meadow-button[aria-pressed="true"] :is(.walk-play, .sound-off, .effects-off),
+.meadow-button[aria-pressed="false"] :is(.walk-pause, .sound-on, .effects-on) {
+    display: none;
+}
+
+.meadow-control {
+    display: grid;
+    grid-template-columns: 40px 1fr 84px;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    font-size: 13px;
+}
+
+.meadow-control output {
+    text-align: right;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.meadow-control input {
+    width: 100%;
+    margin: 0;
+    accent-color: var(--gold);
+}
+
+.meadow-fold {
+    display: none;
+}
+
+.meadow-fold svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.2s;
+}
+
+.meadow-fold[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+/* On a short screen the panel takes too much of the picture: a phone on its side, or
+   any embed - the User Manual's views are never more than 494px tall. So there the
+   panel sits a little tighter, and starts folded away: a pill in the corner with the
+   mark and the title, the fold button that opens it, and the sound toggle, since the
+   meadow's sound is the one thing no one should have to hunt for. */
+@media (max-height: 520px) {
+    .meadow-panel {
+        padding: 10px 14px;
+    }
+
+    .meadow-head {
+        margin-bottom: 8px;
+    }
+
+    .meadow-mark {
+        width: 28px;
+        height: 28px;
+    }
+
+    .meadow-title {
+        font-size: 18px;
+    }
+
+    .meadow-button {
+        width: 30px;
+        height: 30px;
+    }
+
+    .meadow-control {
+        margin-top: 4px;
+    }
+
+    .meadow-fold {
+        display: grid;
+    }
+
+    .meadow-panel:has(.meadow-fold[aria-expanded="false"]) :is(.meadow-hint, .meadow-controls, .meadow-buttons > :not(.meadow-fold, #sound-toggle)) {
+        display: none;
+    }
+
+    .meadow-panel:has(.meadow-fold[aria-expanded="false"]) .meadow-head {
+        margin-bottom: 0;
+    }
+
+    /* Folded, it stays in its corner even where css/example.css would dock it, and
+       the whole pill opens it */
+    body > .meadow-panel:has(.meadow-fold[aria-expanded="false"]) {
+        left: max(16px, env(safe-area-inset-left));
+        right: auto;
+        bottom: max(16px, env(safe-area-inset-bottom));
+        width: auto;
+        padding: 6px 6px 6px 10px;
+        border-width: 1px;
+        border-radius: 999px;
+        cursor: pointer;
+    }
+}

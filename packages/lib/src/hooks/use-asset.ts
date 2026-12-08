@@ -19,7 +19,7 @@ dracoInitialize({
 /**
  * Supported asset types that can be loaded
  */
-const supportedTypes = ['texture', 'gsplat', 'container', 'model', 'font'];
+const supportedTypes = ['texture', 'gsplat', 'container', 'model', 'font', 'audio'];
 
 type AssetResultCallback = (meta: AssetMeta) => void;
 
@@ -54,7 +54,7 @@ export interface AssetResult {
  * Simple hook to fetch an asset from the asset registry.
  *
  * @param src - The source URL of the asset.
- * @param type - The type of the asset (must be one of: texture, gsplat, container, model).
+ * @param type - The type of the asset (must be one of: texture, gsplat, container, model, font, audio).
  * @param props - Additional properties to pass to the asset loader.
  * @returns An object containing the asset, loading state, and any error.
  *
@@ -271,3 +271,24 @@ export const useModel = (src: string, props: Record<string, unknown> = {}): Asse
  * ```
  */
 export const useFont = (src: string, props: Record<string, unknown> = {}): AssetResult => useAsset(src, 'font', props);
+
+/**
+ * Simple hook to load an audio asset, to play with a `<SoundSlot>`.
+ *
+ * @param src - The source URL of the audio file.
+ * @param props - Additional properties to pass to the asset loader.
+ * @returns An object containing the asset, loading state, and any error.
+ *
+ * @example
+ * ```tsx
+ * const { asset } = useAudio('music.mp3');
+ *
+ * return (
+ *   <Sound positional={false}>
+ *     <SoundSlot name="music" asset={asset} autoPlay loop />
+ *   </Sound>
+ * );
+ * ```
+ */
+export const useAudio = (src: string, props: Record<string, unknown> = {}): AssetResult =>
+    useAsset(src, 'audio', props);

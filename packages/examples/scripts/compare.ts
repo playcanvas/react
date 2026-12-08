@@ -89,13 +89,19 @@ const browser: Browser = await chromium.launch({
         : ['--ignore-gpu-blocklist', '--enable-gpu']
 });
 
+/**
+ * Console errors that say nothing about a port. The last is the engine's debug build, which the
+ * dev server serves and the published originals do not: `scroll-story`'s reflection cameras draw
+ * its glass without a scene colour map, and the original logs the same when given that build.
+ */
+const IGNORED = ['GL Driver Message', 'favicon', 'uSceneColorMap texture is used by the shader'];
+
 async function render(url: string): Promise<{ image: Buffer; log: string[] }> {
     const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
     const page: Page = await context.newPage();
     const log: string[] = [];
     page.on('console', (msg) => {
-        if (msg.type() === 'error' && !msg.text().includes('GL Driver Message') && !msg.text().includes('favicon'))
-            log.push(msg.text());
+        if (msg.type() === 'error' && !IGNORED.some((text) => msg.text().includes(text))) log.push(msg.text());
     });
     page.on('pageerror', (err) => log.push(err.message));
 
