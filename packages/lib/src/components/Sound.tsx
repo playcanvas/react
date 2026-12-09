@@ -72,7 +72,6 @@ export const Sound = forwardRef<SoundComponent, SoundProps>(function Sound({ chi
     // The slots are added to the component, and a child's effects run before its parent's. So the
     // slots are only rendered once the component exists, which is still before the browser paints.
     useLayoutEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- the component is created by the effect above
         setComponent(entity.sound ?? null);
         return () => setComponent(null);
     }, [app, entity]);
@@ -172,7 +171,6 @@ export const SoundSlot = forwardRef<PcSoundSlot, SoundSlotProps>(function SoundS
         slotRef.current = created;
         applied.current = given;
         initialAutoPlay.current = given.autoPlay;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- expose the newly created slot to the forwarded ref
         setSlot(created);
 
         return () => {
@@ -203,6 +201,7 @@ export const SoundSlot = forwardRef<PcSoundSlot, SoundSlotProps>(function SoundS
         if (duration !== last.duration) current.duration = duration ?? 0;
 
         if (asset !== last.asset) {
+            if (!current.isStopped) current.stop();
             current.asset = asset?.id ?? null;
             // The engine starts an autoPlay slot when the slot is added. An asset usually arrives
             // later than that, because `useAsset` returns it once it has loaded, so start it here.

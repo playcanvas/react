@@ -124,6 +124,7 @@ function useLoading(enabled: boolean, physics: boolean): Loading {
             if (settled === SETTLED) {
                 clearInterval(timer);
                 release?.();
+                release = null;
                 setState({ loading: false, progress: 1 });
                 return;
             }
