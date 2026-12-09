@@ -38,8 +38,7 @@ function Robot() {
             {/* <pc-anim> plays on its own. <Anim> re-applies `playing: false` on every render unless told otherwise. */}
             {robot && <Anim asset={robot} playing />}
             <Sound maxDistance={12} positional>
-                {/* A <pc-sound-slot> with no name is the slot named ''. */}
-                <SoundSlot name="" asset={footsteps} autoPlay loop />
+                <SoundSlot name="footsteps" asset={footsteps} autoPlay loop />
             </Sound>
             <Script script={Orbit} />
         </Model>

@@ -1,5 +1,5 @@
 import { render, waitFor } from '@testing-library/react';
-import type { Entity as PcEntity } from 'playcanvas';
+import type { Entity as PcEntity, SoundComponent } from 'playcanvas';
 import { Asset, SoundSlot as PcSoundSlot } from 'playcanvas';
 import React, { StrictMode } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -64,6 +64,17 @@ describe('Sound', () => {
 
         rerender(tree(ref, null));
         expect(ref.current!.sound).toBeFalsy();
+    });
+
+    it('forwards a ref to the underlying SoundComponent', async () => {
+        const entityRef = React.createRef<PcEntity>();
+        const soundRef = React.createRef<SoundComponent>();
+        const { rerender } = await mount(entityRef, tree(entityRef, <Sound ref={soundRef} />));
+
+        expect(soundRef.current).toBe(entityRef.current!.sound);
+
+        rerender(tree(entityRef, null));
+        expect(soundRef.current).toBeNull();
     });
 
     it('throws when used outside of an Entity', () => {
@@ -282,11 +293,113 @@ describe('SoundSlot', () => {
         const ref = React.createRef<PcEntity>();
         await mount(ref, tree(ref, <SoundSlot name="lost" />));
 
-        expect(warn).toHaveBeenCalledWith(
-            expect.anything(),
-            expect.anything(),
-            expect.stringContaining('<SoundSlot> must be a child of a <Sound>')
+        await waitFor(() =>
+            expect(warn).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                expect.stringContaining('<SoundSlot> must be a child of a <Sound>')
+            )
         );
+    });
+
+    it('rejects empty and blank slot names with a warning', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const ref = React.createRef<PcEntity>();
+        await mount(
+            ref,
+            tree(
+                ref,
+                <Sound>
+                    <SoundSlot name="" />
+                    <SoundSlot name="   " />
+                </Sound>
+            )
+        );
+
+        expect(Object.keys(ref.current!.sound!.slots)).toEqual([]);
+        await waitFor(() =>
+            expect(warn).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                expect.stringContaining('requires a non-empty "name" prop')
+            )
+        );
+    });
+
+    it('warns when a duplicate slot name is added and preserves the original slot', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const ref = React.createRef<PcEntity>();
+        await mount(
+            ref,
+            tree(
+                ref,
+                <Sound>
+                    <SoundSlot name="dup" volume={0.4} />
+                    <SoundSlot name="dup" volume={0.9} />
+                </Sound>
+            )
+        );
+
+        expect(Object.keys(ref.current!.sound!.slots)).toEqual(['dup']);
+        expect(ref.current!.sound!.slot('dup')!.volume).toBe(0.4);
+        await waitFor(() =>
+            expect(warn).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                expect.stringContaining('already exists on this <Sound>')
+            )
+        );
+    });
+
+    it('warns when autoPlay changes after mount and does not toggle playback', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const ref = React.createRef<PcEntity>();
+        const ui = (asset: Asset | null, autoPlay: boolean) =>
+            tree(
+                ref,
+                <Sound>
+                    <SoundSlot name="toggle-test" asset={asset} autoPlay={autoPlay} />
+                </Sound>
+            );
+        const { rerender } = await mount(ref, ui(null, false));
+        const slot = ref.current!.sound!.slot('toggle-test')!;
+        const play = vi.spyOn(slot, 'play').mockImplementation(() => null as never);
+
+        const asset = new Asset('toggle-test', 'audio', { url: 'toggle.mp3' });
+        ref.current!.sound!.system.app.assets.add(asset);
+
+        rerender(ui(asset, false));
+        expect(play).not.toHaveBeenCalled();
+
+        rerender(ui(asset, true));
+        expect(slot.autoPlay).toBe(false);
+        expect(play).not.toHaveBeenCalled();
+        await waitFor(() =>
+            expect(warn).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                expect.stringContaining('changing "autoPlay" after mount has no effect')
+            )
+        );
+    });
+
+    it('forwards a ref to the underlying SoundSlot', async () => {
+        const entityRef = React.createRef<PcEntity>();
+        const hornRef = React.createRef<PcSoundSlot>();
+        const { rerender } = await mount(
+            entityRef,
+            tree(
+                entityRef,
+                <Sound>
+                    <SoundSlot ref={hornRef} name="horn" />
+                </Sound>
+            )
+        );
+
+        expect(hornRef.current).toBe(entityRef.current!.sound!.slot('horn'));
+
+        rerender(tree(entityRef, <Sound />));
+        expect(hornRef.current).toBeNull();
     });
 });
 
@@ -300,3 +413,30 @@ describe('AudioListener', () => {
         expect(ref.current!.audiolistener).toBeFalsy();
     });
 });
+
+// Compile-time checks that PublicProps filters out engine methods and component internals
+const _soundPropsCheck: React.ComponentProps<typeof Sound> = {
+    enabled: true,
+    volume: 0.5,
+    pitch: 1,
+    positional: true,
+    refDistance: 1,
+    maxDistance: 100,
+    rollOffFactor: 1,
+    distanceModel: 'linear'
+};
+const _slotPropsCheck: React.ComponentProps<typeof SoundSlot> = { name: 'fx', duration: null };
+const _listenerPropsCheck: React.ComponentProps<typeof AudioListener> = { enabled: true };
+void _soundPropsCheck;
+void _slotPropsCheck;
+void _listenerPropsCheck;
+
+// @ts-expect-error Engine methods must not be exposed as Sound props
+const _badSoundMethod: React.ComponentProps<typeof Sound> = { play: () => null };
+// @ts-expect-error Component internals must not be exposed as Sound props
+const _badSoundInternal: React.ComponentProps<typeof Sound> = { entity: null };
+// @ts-expect-error Component internals must not be exposed as AudioListener props
+const _badListenerInternal: React.ComponentProps<typeof AudioListener> = { system: {} };
+void _badSoundMethod;
+void _badSoundInternal;
+void _badListenerInternal;

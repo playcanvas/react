@@ -38,8 +38,7 @@ function Scene() {
             </Model>
             <Entity name="music">
                 <Sound positional={false}>
-                    {/* The original's slot has no name, which <pc-sound-slot> makes the empty string. */}
-                    <SoundSlot name="" asset={music} autoPlay loop />
+                    <SoundSlot name="music" asset={music} autoPlay loop />
                 </Sound>
             </Entity>
         </>

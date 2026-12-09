@@ -2,8 +2,8 @@
 
 import type { Asset, SoundComponent, SoundSlot as PcSoundSlot } from 'playcanvas';
 import { Entity } from 'playcanvas';
-import type { FC, ReactNode } from 'react';
-import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { createContext, forwardRef, useContext, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 
 import { useApp, useComponent, useParent } from '../hooks/index.ts';
 import type { PublicProps, Serializable } from '../utils/types-utils.ts';
@@ -41,7 +41,7 @@ const SoundContext = createContext<SoundComponent | null | undefined>(undefined)
  *   </Sound>
  * </Entity>
  */
-export const Sound: FC<SoundProps> = ({ children, ...props }) => {
+export const Sound = forwardRef<SoundComponent, SoundProps>(function Sound({ children, ...props }, ref) {
     const safeProps = validatePropsPartial(props, componentDefinition);
 
     // Adds and removes the component. The props are applied below.
@@ -77,8 +77,10 @@ export const Sound: FC<SoundProps> = ({ children, ...props }) => {
         return () => setComponent(null);
     }, [app, entity]);
 
+    useImperativeHandle(ref, () => component as SoundComponent, [component]);
+
     return <SoundContext.Provider value={component}>{component ? children : null}</SoundContext.Provider>;
-};
+});
 
 interface SoundProps extends Partial<Omit<Serializable<PublicProps<SoundComponent>>, 'slots'>> {
     /**
@@ -97,8 +99,9 @@ const componentDefinition = createComponentDefinition<SoundProps, SoundComponent
 /**
  * A SoundSlot is one named sound on its parent `<Sound>`: its audio asset, and how it plays.
  *
- * A slot with `autoPlay` starts as soon as it has an asset. Any other slot is played by name
- * through the entity's sound component, for example `entity.sound.play('beep')`.
+ * A slot with `autoPlay` starts once it mounts and has an asset. Any other slot is played via a
+ * `ref` (`soundRef.current?.play('beep')` or `slotRef.current?.play()`) or through the entity's
+ * sound component (`entity.sound.play('beep')`).
  *
  * @param {SoundSlotProps} props - The props to pass to the sound slot.
  * @see https://api.playcanvas.com/engine/classes/SoundSlot.html
@@ -109,27 +112,37 @@ const componentDefinition = createComponentDefinition<SoundProps, SoundComponent
  *   <SoundSlot name="horn" asset={horn} overlap />
  * </Sound>
  */
-export const SoundSlot: FC<SoundSlotProps> = ({
-    name,
-    asset = null,
-    autoPlay = false,
-    loop = false,
-    overlap = false,
-    pitch = 1,
-    startTime = 0,
-    duration = null,
-    volume = 1
-}) => {
+export const SoundSlot = forwardRef<PcSoundSlot, SoundSlotProps>(function SoundSlot(
+    {
+        name,
+        asset = null,
+        autoPlay = false,
+        loop = false,
+        overlap = false,
+        pitch = 1,
+        startTime = 0,
+        duration = null,
+        volume = 1
+    },
+    ref
+) {
     const sound = useContext(SoundContext);
+    const [slot, setSlot] = useState<PcSoundSlot | null>(null);
     const slotRef = useRef<PcSoundSlot | null>(null);
     const props = { asset, autoPlay, loop, overlap, pitch, startTime, duration, volume };
     const latest = useRef(props);
     // What was last given to the slot. A prop is only written when it changes, so a value that a
     // script has set on the slot since, such as a volume it is fading, is left alone.
     const applied = useRef(props);
+    const initialAutoPlay = useRef(autoPlay);
 
     if (sound === undefined) {
         warnOnce('<SoundSlot> must be a child of a <Sound>. It will not play.');
+    }
+
+    const isBlankName = typeof name !== 'string' || name.trim().length === 0;
+    if (isBlankName) {
+        warnOnce('<SoundSlot> requires a non-empty "name" prop. Empty names are ignored.');
     }
 
     useLayoutEffect(() => {
@@ -138,60 +151,76 @@ export const SoundSlot: FC<SoundSlotProps> = ({
 
     // Only the name decides which slot this is. Every other prop is applied by the effect below.
     useLayoutEffect(() => {
-        if (!sound) return;
+        if (!sound || isBlankName) return;
 
         const given = latest.current;
         // The engine plays an autoPlay slot as it is added, and warns if it has nothing to play.
         // Without an asset yet, the slot is told about autoPlay afterwards, which only records it.
-        const slot = sound.addSlot(name, {
+        const created = sound.addSlot(name, {
             ...given,
             asset: given.asset?.id,
             autoPlay: given.autoPlay && !!given.asset,
             duration: given.duration ?? undefined
         });
-        if (slot) slot.autoPlay = given.autoPlay;
-        slotRef.current = slot;
+        if (!created) {
+            warnOnce(
+                `<SoundSlot name="${name}"> was not added because a slot named "${name}" already exists on this <Sound>.`
+            );
+            return;
+        }
+        created.autoPlay = given.autoPlay;
+        slotRef.current = created;
         applied.current = given;
+        initialAutoPlay.current = given.autoPlay;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- expose the newly created slot to the forwarded ref
+        setSlot(created);
 
         return () => {
             slotRef.current = null;
+            setSlot(null);
             // Removing the component removes its slots, and that happens before this runs
-            if (slot && sound.slot(name) === slot) sound.removeSlot(name);
+            if (sound.slot(name) === created) sound.removeSlot(name);
         };
-    }, [sound, name]);
+    }, [sound, name, isBlankName]);
 
     useLayoutEffect(() => {
-        const slot = slotRef.current;
-        if (!sound || !slot) return;
+        const current = slotRef.current;
+        if (!sound || !current) return;
 
         const last = applied.current;
         applied.current = props;
 
-        if (autoPlay !== last.autoPlay) slot.autoPlay = autoPlay;
-        if (loop !== last.loop) slot.loop = loop;
-        if (overlap !== last.overlap) slot.overlap = overlap;
-        if (pitch !== last.pitch) slot.pitch = pitch;
-        if (startTime !== last.startTime) slot.startTime = startTime;
-        if (volume !== last.volume) slot.volume = volume;
-        if (duration !== last.duration) slot.duration = duration as number;
+        if (autoPlay !== last.autoPlay) {
+            warnOnce(
+                `<SoundSlot name="${name}">: changing "autoPlay" after mount has no effect. Use a ref, <Sound enabled>, or conditional rendering to control playback.`
+            );
+        }
+        if (loop !== last.loop) current.loop = loop;
+        if (overlap !== last.overlap) current.overlap = overlap;
+        if (pitch !== last.pitch) current.pitch = pitch;
+        if (startTime !== last.startTime) current.startTime = startTime;
+        if (volume !== last.volume) current.volume = volume;
+        if (duration !== last.duration) current.duration = duration ?? 0;
 
         if (asset !== last.asset) {
-            slot.asset = asset?.id ?? null;
+            current.asset = asset?.id ?? null;
             // The engine starts an autoPlay slot when the slot is added. An asset usually arrives
             // later than that, because `useAsset` returns it once it has loaded, so start it here.
-            if (asset && autoPlay && slot.isStopped && sound.enabled && sound.entity.enabled) {
-                slot.play();
+            if (asset && initialAutoPlay.current && current.isStopped && sound.enabled && sound.entity.enabled) {
+                current.play();
             }
         }
     });
 
+    useImperativeHandle(ref, () => slot as PcSoundSlot, [slot]);
+
     return null;
-};
+});
 
 interface SoundSlotProps {
     /**
-     * The name of the slot, which is how it is played: `entity.sound.play(name)`. Names are unique
-     * within a `<Sound>`.
+     * The non-empty name of the slot, unique within a `<Sound>`. Used to address the slot via
+     * `entity.sound.play(name)`.
      */
     name: string;
     /**
@@ -200,7 +229,9 @@ interface SoundSlotProps {
      */
     asset?: Asset | null;
     /**
-     * Start playing as soon as the slot has an asset.
+     * Start playing automatically once the slot mounts and has an asset.
+     * Changing `autoPlay` after mount has no effect; use a `ref`, `<Sound enabled>`, or conditional
+     * rendering to control playback.
      * @default false
      */
     autoPlay?: boolean;

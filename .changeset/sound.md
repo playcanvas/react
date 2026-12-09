@@ -14,4 +14,4 @@ const { asset } = useAudio('music.mp3');
 </Entity>
 ```
 
-A slot with `autoPlay` starts once it has its asset. Any other slot is played through the engine, as `entity.sound.play('name')`. `<Sound>` and `<SoundSlot>` write a prop to the engine only when it changes, so a value a script has set since, such as a volume it is fading, is kept.
+A slot with `autoPlay` starts once it mounts and has an asset. Any other slot is played via a `ref` on `<Sound>` or `<SoundSlot>` (`soundRef.current?.play('name')` / `slotRef.current?.play()`) or through the engine (`entity.sound.play('name')`). `<Sound>` and `<SoundSlot>` write a prop to the engine only when it changes, so a value a script has set since, such as a volume it is fading, is kept.
