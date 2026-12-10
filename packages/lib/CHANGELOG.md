@@ -1,5 +1,29 @@
 # @playcanvas/react
 
+## 0.12.0
+
+### Minor Changes
+
+- a25d853: Add a `maxPixelRatio` prop to `Application` and `ApplicationWithoutCanvas`, so apps can render sharply on high-DPI screens, for example `<Application maxPixelRatio={2} />`. The canvas renders at the smaller of this value and the display's pixel ratio, which is followed as it changes. When the prop is omitted, the engine's default is kept.
+- 1738bf9: Added sound. `<Sound>` gives an entity a sound component and holds its `<SoundSlot>` children, one per named sound; `<AudioListener>` makes an entity the point positional sounds are heard from; and `useAudio` loads an audio file (`useAsset` now accepts the `audio` type).
+
+    ```tsx
+    const { asset } = useAudio('music.mp3');
+
+    <Entity>
+        <Sound positional={false}>
+            <SoundSlot name="music" asset={asset} autoPlay loop />
+        </Sound>
+    </Entity>;
+    ```
+
+    A slot with `autoPlay` starts once it mounts and has an asset. Any other slot is played through the engine, as `entity.sound.play('name')`. `<Sound>` and `<SoundSlot>` write a prop to the engine only when it changes, so a value a script has set since, such as a volume it is fading, is kept.
+
+### Patch Changes
+
+- afff435: Fix a crash on engine 2.23 and later when an `<Application>` unmounts while a component inside it holds a material from `useMaterial`. The app's graphics device is destroyed before the components inside it clean up, and destroying the material after that threw. The material is now destroyed with the device.
+- 5e95fa9: Pointer events now reach the entity of a unified `<GSplat>`. For a hit on a unified splat the picker returns the splat's component, which has an `entity` where a mesh instance has a `node`, so the hit was read as a miss. The engine only identifies a unified splat when `app.scene.gsplat.enableIds` is on.
+
 ## 0.11.7
 
 ### Patch Changes
