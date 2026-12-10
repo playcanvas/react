@@ -16,33 +16,33 @@ the example.
 | `ar-hand-gestures`        | later: needs a webcam and `@mediapipe/tasks-vision`, and has no stand-in for the camera, so it can only be checked by eye                                             |
 | `ar-optic-blast`          | later: needs a webcam and `@mediapipe/tasks-vision`; its `?sim` mode runs without a camera                                                                            |
 | `ar-sunglasses`           | later: needs a webcam and `@mediapipe/tasks-vision`; its `?sim` mode runs without a camera                                                                            |
-| `ar-wiener-storm`         | blocked: no React component for `<pc-joint>`, `<pc-sound>`, `<pc-sound-slot>`, and its script clones `<pc-model>` markup. Also needs a webcam (`?sim` runs without)   |
+| `ar-wiener-storm`         | blocked: no React component for `<pc-joint>`, and its script clones `<pc-model>` markup. Also needs a webcam (`?sim` runs without)                                    |
 | `area-lights`             | done                                                                                                                                                                  |
 | `basic-particles`         | blocked: no React component for `<pc-particle-system>`; its settings are a `json` asset, which `useAsset` refuses                                                     |
 | `basic-physics`           | done                                                                                                                                                                  |
 | `basic-shapes`            | done                                                                                                                                                                  |
-| `basic-sound`             | blocked: no React component for `<pc-sound>`, `<pc-sound-slot>`; `useAsset` refuses `audio`                                                                           |
+| `basic-sound`             | done                                                                                                                                                                  |
 | `basic-splat`             | done                                                                                                                                                                  |
 | `car-configurator`        | done                                                                                                                                                                  |
 | `clipping-planes`         | done                                                                                                                                                                  |
-| `clock-tower`             | blocked: no React component for `<pc-audio-listener>`, `<pc-particle-system>`, `<pc-sound>`, `<pc-sound-slot>`                                                        |
-| `falling-blocks`          | blocked: no React component for `<pc-sound>`, `<pc-sound-slot>`; its script looks materials up through `@playcanvas/web-components`                                   |
+| `clock-tower`             | blocked: no React component for `<pc-particle-system>`                                                                                                                |
+| `falling-blocks`          | blocked: its script looks materials up through `@playcanvas/web-components`                                                                                           |
 | `first-person-controller` | done                                                                                                                                                                  |
 | `first-person-teleport`   | done                                                                                                                                                                  |
 | `gizmos`                  | done; differs from the original on purpose (its markup panel prints JSX, not HTML)                                                                                    |
 | `glb-animation`           | done                                                                                                                                                                  |
 | `glb-loader`              | done                                                                                                                                                                  |
-| `golden-meadow`           | blocked: no React component for `<pc-audio-listener>`, `<pc-sound>`, `<pc-sound-slot>`                                                                                |
+| `golden-meadow`           | done; while it loads, its bar is the site's orange where the original's is gold (see the gaps)                                                                        |
 | `head-tracked-window`     | later: needs a webcam and `@mediapipe/tasks-vision`; its `?sim` mode runs without a camera                                                                            |
 | `jelly-splat`             | done                                                                                                                                                                  |
-| `ocean-assault`           | blocked: no React component for `<pc-sound>`, `<pc-sound-slot>`, `<pc-sprite-clip>`; `useAsset` refuses `textureatlas` and `sprite`                                   |
+| `ocean-assault`           | blocked: no React component for `<pc-sprite-clip>`; `useAsset` refuses `textureatlas` and `sprite`                                                                    |
 | `physics-cluster`         | done                                                                                                                                                                  |
 | `physics-joints`          | blocked: no React component for `<pc-joint>`                                                                                                                          |
-| `positional-sound`        | blocked: no React component for `<pc-audio-listener>`, `<pc-sound>`, `<pc-sound-slot>` (its one `<pc-anim-clip>` already plays through `<Anim>`)                      |
+| `positional-sound`        | done                                                                                                                                                                  |
 | `product-viewer`          | done                                                                                                                                                                  |
 | `ragdoll`                 | blocked: no React component for `<pc-joint>`; its script looks materials up through `@playcanvas/web-components`                                                      |
 | `robot-arm`               | blocked: no React component for `<pc-anim-clip>`; `useAsset` refuses `animation`                                                                                      |
-| `scroll-story`            | blocked: no React component for `<pc-sound>`, `<pc-sound-slot>`                                                                                                       |
+| `scroll-story`            | done                                                                                                                                                                  |
 | `scroll-view`             | blocked: no React component for `<pc-button>`, `<pc-layout-child>`, `<pc-layout-group>`, `<pc-scroll-view>`, `<pc-scrollbar>`; its script clones `<pc-entity>` markup |
 | `shadow-cascades`         | done                                                                                                                                                                  |
 | `shoe-configurator`       | done                                                                                                                                                                  |
@@ -68,19 +68,14 @@ the example.
 The engine has every one of these components, and `<Application>` registers
 their systems already. What is missing is the React component.
 
-| Missing in `@playcanvas/react`                                   | Examples it holds back                                                                                                                  |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `<Sound>` and its slots, and `audio` in `useAsset`               | `basic-sound`, `scroll-story`, `positional-sound`, `golden-meadow`, `clock-tower`, `falling-blocks`, `ocean-assault`, `ar-wiener-storm` |
-| `<AudioListener>`                                                | `positional-sound`, `golden-meadow`, `clock-tower`                                                                                      |
-| `<Joint>`                                                        | `physics-joints`, `ragdoll`, `ar-wiener-storm`                                                                                          |
-| `<ParticleSystem>`, and `json` in `useAsset`                     | `basic-particles`, `clock-tower`                                                                                                        |
-| Sprite clips, and `textureatlas` and `sprite` in `useAsset`      | `sprites`, `ocean-assault`                                                                                                              |
-| Named animation clips in `<Anim>`, and `animation` in `useAsset` | `robot-arm`, `third-person-controller`                                                                                                  |
-| `<Button>`, `<LayoutGroup>`, `<LayoutChild>`                     | `ui-layout`, `scroll-view`                                                                                                              |
-| `<ScrollView>`, `<Scrollbar>`                                    | `scroll-view`                                                                                                                           |
-
-Sound alone, with `<AudioListener>`, opens four examples: `basic-sound`,
-`scroll-story`, `positional-sound` and `golden-meadow`.
+| Missing in `@playcanvas/react`                                   | Examples it holds back                         |
+| ---------------------------------------------------------------- | ---------------------------------------------- |
+| `<Joint>`                                                        | `physics-joints`, `ragdoll`, `ar-wiener-storm` |
+| `<ParticleSystem>`, and `json` in `useAsset`                     | `basic-particles`, `clock-tower`               |
+| Sprite clips, and `textureatlas` and `sprite` in `useAsset`      | `sprites`, `ocean-assault`                     |
+| Named animation clips in `<Anim>`, and `animation` in `useAsset` | `robot-arm`, `third-person-controller`         |
+| `<Button>`, `<LayoutGroup>`, `<LayoutChild>`                     | `ui-layout`, `scroll-view`                     |
+| `<ScrollView>`, `<Scrollbar>`                                    | `scroll-view`                                  |
 
 Four examples need more than a component, because their scripts work on the
 page's `<pc-*>` elements and so can't be copied unchanged:
@@ -101,6 +96,9 @@ their own.
   builds the scene and starts. `<Application>` starts at once and the scene
   arrives piece by piece. The example's page does the waiting from outside
   (`src/page/Example.tsx`).
+  Its bar ignores the `--pc-loading-bar-color`, `--pc-loading-bar-background`
+  and `--pc-loading-bar-height` variables that `golden-meadow` and
+  `tropical-noon` set on `pc-app`, an element a port does not have.
 - Its defaults differ from `<pc-app>`: WebGL 2 only, where `<pc-app>` asks for
   WebGPU first; a pixel ratio of 1, where `<pc-app>` uses the display's; no
   `ElementInput`, so the XR menu warns; no keyboard.
@@ -111,6 +109,15 @@ their own.
   Ammo build.
 - **Bug:** prop warnings never show in a Vite app. `utils/env.ts` reads
   `process.env.NODE_ENV`, which isn't there, so it assumes production.
+- **Bug:** under StrictMode with WebGPU, the device made for the first,
+  cancelled mount can be destroyed after the second mount's device has
+  configured the same canvas, and destroying it unconfigures the canvas. Every
+  frame then throws "context is not configured". It depends on the order two
+  promises resolve in, so it is rare; `pnpm compare` shows it as an ERROR now
+  and then.
+- Its component systems update in the engine's order, not `<pc-app>`'s
+  (alphabetical): scripts run before the audio listener here and after it
+  there, so a port's listener is one frame ahead of its original's.
 
 **Props**
 
@@ -140,6 +147,9 @@ their own.
 
 - `useAsset` refuses `binary` and `json`, as well as the types the blocked
   examples need.
+- `useAsset` and its hooks load as soon as they are called. There is no
+  counterpart to `<pc-asset lazy>`, so a port registers such an asset through
+  the engine and loads it when the page asks (`scroll-story.tsx`).
 - `useMaterial` drops the properties that live on `Material` itself
   (`blendType`, `depthBias`, `depthTest`, `depthWrite`, `flatShading`,
   `slopeDepthBias`), and its bare material differs from `<pc-material>`'s

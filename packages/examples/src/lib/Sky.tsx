@@ -12,7 +12,11 @@ const packed = (type: 'rgbe' | 'rgbp') => ({
     data: { type, mipmaps: false, minfilter: 'nearest', magfilter: 'nearest', srgb: false, addressv: 'clamp' }
 });
 
-const PACKED = { rgbe: packed('rgbe'), rgbp: packed('rgbp') };
+/**
+ * The `useTexture` props for each encoding. A port that loads the sky's texture itself, to wait
+ * for it, passes the same ones so that it gets the sky's asset and not a second copy.
+ */
+export const PACKED = { rgbe: packed('rgbe'), rgbp: packed('rgbp') };
 
 /**
  * The equivalent of `<pc-sky>`: shows an equirect HDR as the skybox and, with

@@ -8,7 +8,7 @@ import { currentApp } from './engine.ts';
  * Originals that turn the bar off (`<pc-app loading-bar="false">`) to show a loader of their own.
  * Their ports bring that loader along, so the page leaves them alone.
  */
-const OWN_LOADER = ['solar-system'];
+const OWN_LOADER = ['solar-system', 'scroll-story'];
 
 /**
  * Ports with physics (`<Application usePhysics>`, where the original has `<pc-wasm name="Ammo">`).
@@ -40,6 +40,9 @@ const REMOVAL_DELAY_MS = 250;
  * each time it renders, `timeScale` among them, at its default when the port gives none. So the
  * property is stood in for while the hold is on: it reads 0, and what is written to it is kept
  * and becomes its value when the hold is released.
+ *
+ * Sound does not run on that clock, so it is held too. A sound that is played meanwhile, such as
+ * an `autoPlay` slot whose file has arrived, waits and starts with the scene, as in the original.
  */
 function holdClock(app: AppBase): () => void {
     let timeScale = app.timeScale;
@@ -51,6 +54,8 @@ function holdClock(app: AppBase): () => void {
             timeScale = value;
         }
     });
+    const sound = app.soundManager;
+    sound?.suspend();
     return () => {
         Object.defineProperty(app, 'timeScale', {
             configurable: true,
@@ -58,6 +63,13 @@ function holdClock(app: AppBase): () => void {
             writable: true,
             value: timeScale
         });
+        sound?.resume();
+        // A waiting sound starts on the manager's `resume` event, which `resume()` only fires when
+        // it had to wake the audio context. One that was never asleep needs telling. Only asked of
+        // a scene with sound, because reading `context` creates one.
+        if (app.root?.findComponents('sound').length && sound?.context?.state === 'running') {
+            sound.fire('resume');
+        }
     };
 }
 
@@ -112,6 +124,7 @@ function useLoading(enabled: boolean, physics: boolean): Loading {
             if (settled === SETTLED) {
                 clearInterval(timer);
                 release?.();
+                release = null;
                 setState({ loading: false, progress: 1 });
                 return;
             }

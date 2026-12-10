@@ -14,3 +14,5 @@ export { Screen } from './Screen.tsx';
 export { Element } from './Element.tsx';
 export { Gizmo } from './Gizmo.tsx';
 export { Environment } from './Environment.tsx';
+export { Sound, SoundSlot } from './Sound.tsx';
+export { AudioListener } from './AudioListener.tsx';
