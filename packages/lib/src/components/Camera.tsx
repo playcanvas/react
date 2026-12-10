@@ -26,9 +26,7 @@ export const Camera: FC<CameraProps> = (props) => {
     return null;
 };
 
-type CameraProps = Partial<
-    Serializable<PublicProps<CameraComponent>> & Pick<CameraComponent, 'calculateProjection' | 'calculateTransform'>
->;
+type CameraProps = Partial<Serializable<PublicProps<CameraComponent>>>;
 
 const componentDefinition = createComponentDefinition<CameraProps, CameraComponent>(
     'Camera',

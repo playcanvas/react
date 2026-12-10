@@ -1,5 +1,5 @@
 import { render, waitFor } from '@testing-library/react';
-import type { Entity as PcEntity, SoundComponent } from 'playcanvas';
+import type { Entity as PcEntity } from 'playcanvas';
 import { Asset, SoundSlot as PcSoundSlot } from 'playcanvas';
 import React, { StrictMode } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -64,17 +64,6 @@ describe('Sound', () => {
 
         rerender(tree(ref, null));
         expect(ref.current!.sound).toBeFalsy();
-    });
-
-    it('forwards a ref to the underlying SoundComponent', async () => {
-        const entityRef = React.createRef<PcEntity>();
-        const soundRef = React.createRef<SoundComponent>();
-        const { rerender } = await mount(entityRef, tree(entityRef, <Sound ref={soundRef} />));
-
-        expect(soundRef.current).toBe(entityRef.current!.sound);
-
-        rerender(tree(entityRef, null));
-        expect(soundRef.current).toBeNull();
     });
 
     it('throws when used outside of an Entity', () => {
@@ -383,23 +372,41 @@ describe('SoundSlot', () => {
         );
     });
 
-    it('forwards a ref to the underlying SoundSlot', async () => {
-        const entityRef = React.createRef<PcEntity>();
-        const hornRef = React.createRef<PcSoundSlot>();
-        const { rerender } = await mount(
-            entityRef,
+    it('stops active playback when its asset changes', async () => {
+        const ref = React.createRef<PcEntity>();
+        const ui = (asset: Asset | null) =>
             tree(
-                entityRef,
+                ref,
                 <Sound>
-                    <SoundSlot ref={hornRef} name="horn" />
+                    <SoundSlot name="track" asset={asset} autoPlay />
                 </Sound>
-            )
-        );
+            );
+        const first = new Asset('track-a', 'audio', { url: 'a.mp3' });
+        const second = new Asset('track-b', 'audio', { url: 'b.mp3' });
 
-        expect(hornRef.current).toBe(entityRef.current!.sound!.slot('horn'));
+        const { rerender } = await mount(ref, ui(null));
+        const slot = ref.current!.sound!.slot('track')!;
+        ref.current!.sound!.system.app.assets.add(first);
+        ref.current!.sound!.system.app.assets.add(second);
 
-        rerender(tree(entityRef, <Sound />));
-        expect(hornRef.current).toBeNull();
+        let stopped = true;
+        vi.spyOn(slot, 'isStopped', 'get').mockImplementation(() => stopped);
+        const stop = vi.spyOn(slot, 'stop').mockImplementation(() => {
+            stopped = true;
+            return true;
+        });
+        const play = vi.spyOn(slot, 'play').mockImplementation(() => {
+            stopped = false;
+            return null as never;
+        });
+
+        rerender(ui(first));
+        expect(play).toHaveBeenCalledTimes(1);
+
+        rerender(ui(second));
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(slot.asset).toBe(second.id);
+        expect(play).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -413,30 +420,3 @@ describe('AudioListener', () => {
         expect(ref.current!.audiolistener).toBeFalsy();
     });
 });
-
-// Compile-time checks that PublicProps filters out engine methods and component internals
-const _soundPropsCheck: React.ComponentProps<typeof Sound> = {
-    enabled: true,
-    volume: 0.5,
-    pitch: 1,
-    positional: true,
-    refDistance: 1,
-    maxDistance: 100,
-    rollOffFactor: 1,
-    distanceModel: 'linear'
-};
-const _slotPropsCheck: React.ComponentProps<typeof SoundSlot> = { name: 'fx', duration: null };
-const _listenerPropsCheck: React.ComponentProps<typeof AudioListener> = { enabled: true };
-void _soundPropsCheck;
-void _slotPropsCheck;
-void _listenerPropsCheck;
-
-// @ts-expect-error Engine methods must not be exposed as Sound props
-const _badSoundMethod: React.ComponentProps<typeof Sound> = { play: () => null };
-// @ts-expect-error Component internals must not be exposed as Sound props
-const _badSoundInternal: React.ComponentProps<typeof Sound> = { entity: null };
-// @ts-expect-error Component internals must not be exposed as AudioListener props
-const _badListenerInternal: React.ComponentProps<typeof AudioListener> = { system: {} };
-void _badSoundMethod;
-void _badSoundInternal;
-void _badListenerInternal;

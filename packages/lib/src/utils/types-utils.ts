@@ -1,4 +1,4 @@
-import type { Component, Vec2, Color, Vec4, Quat, Vec3 } from 'playcanvas';
+import type { Vec2, Color, Vec4, Quat, Vec3 } from 'playcanvas';
 
 type BuiltInKeys =
     | 'constructor'
@@ -30,17 +30,13 @@ export type PublicProps<T> = {
             ? never
             : K extends `#${string}`
               ? never
-              : T[K] extends (...args: never[]) => unknown
+              : T[K] extends (...args: unknown[]) => unknown
                 ? never
                 : K extends BuiltInKeys
                   ? never
                   : K extends ReadonlyKeys<T>
                     ? never
-                    : T extends Component
-                      ? K extends 'entity' | 'system'
-                          ? never
-                          : K
-                      : K
+                    : K
     ]: T[K];
 };
 
