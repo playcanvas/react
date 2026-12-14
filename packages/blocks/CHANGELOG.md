@@ -1,5 +1,16 @@
 # @playcanvas/blocks
 
+## 0.3.12
+
+### Patch Changes
+
+- 46fb5cf: Allow `lucide-react` ^1.0.0.
+- Updated dependencies [a25d853]
+- Updated dependencies [afff435]
+- Updated dependencies [5e95fa9]
+- Updated dependencies [1738bf9]
+    - @playcanvas/react@0.12.0
+
 ## 0.3.11
 
 ### Patch Changes
