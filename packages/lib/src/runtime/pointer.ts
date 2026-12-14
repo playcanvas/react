@@ -879,6 +879,7 @@ export class PointerManager implements PointerRegistryLike {
     private readonly _inFlightPresses = new Set<number>();
     private readonly _captures = new Map<number, EntityNode>();
     private readonly _lastPointerEvents = new Map<number, DomPointerEventLike>();
+    private _nextHoverEpoch = 0;
     private readonly _hoverEpochs = new Map<number, number>();
     private _lastClick: LastClickState | null = null;
     private _lastDragRejectTime = -Infinity;
@@ -1232,12 +1233,6 @@ export class PointerManager implements PointerRegistryLike {
     // Queueing, Coalescing & Superseding
     // -----------------------------------------------------------------------
 
-    private _bumpHoverEpoch(pointerId: number): number {
-        const next = (this._hoverEpochs.get(pointerId) ?? 0) + 1;
-        this._hoverEpochs.set(pointerId, next);
-        return next;
-    }
-
     private _enqueueEvent(kind: QueuedTaskKind, domEvent: DomPointerEventLike, fromCanvasDom: boolean): Promise<void> {
         if (this._disposed) {
             return Promise.resolve();
@@ -1272,7 +1267,9 @@ export class PointerManager implements PointerRegistryLike {
 
         if (isHoverTask && !this._captures.has(pointerId)) {
             // Supersede any in-flight hover pick for this pointerId.
-            hoverEpoch = this._bumpHoverEpoch(pointerId);
+            // Tokens must stay unique if a pointer ID is reused before an old pick resolves.
+            hoverEpoch = ++this._nextHoverEpoch;
+            this._hoverEpochs.set(pointerId, hoverEpoch);
 
             // Coalesce with a trailing queued hover task for the same pointerId when no discrete event sits between.
             const tail = this._queue.length > 0 ? this._queue[this._queue.length - 1] : null;
@@ -1293,7 +1290,7 @@ export class PointerManager implements PointerRegistryLike {
             }
         } else if (kind === 'pointerleave' || kind === 'pointercancel') {
             // Cancel any in-flight hover pick once the pointer leaves or is cancelled.
-            hoverEpoch = this._bumpHoverEpoch(pointerId);
+            this._hoverEpochs.delete(pointerId);
         }
 
         // Synchronous fast-path when queue is idle.

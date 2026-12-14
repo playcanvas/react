@@ -1104,6 +1104,37 @@ describe('Phase 3 PointerManager', () => {
         await h.unmount();
     });
 
+    it.each(['pointerleave', 'pointercancel'] as const)(
+        'releases hover state on %s even if a new pointer reuses the ID during a pick',
+        async (end) => {
+            let finish!: (hit: PickHit) => void;
+            const pending = new Promise<PickHit>((resolve) => {
+                finish = resolve;
+            });
+            const backend = createMockPickerBackend(() => pending);
+            const h = createPointerHarness({ backend });
+            const moves: (number | undefined)[] = [];
+            const event = { pointerId: 17, pointerType: 'touch', clientX: 10, clientY: 20 };
+
+            try {
+                await h.render(<Entity onPointerMove={(e) => moves.push(e.clientX)} />);
+                const hit = { entity: h.app.root.children[0] as PcEntity };
+                const stale = h.manager.handleDomEvent('pointermove', event);
+                const leave = h.manager.handleDomEvent(end, event);
+                backend.setNextHit(hit);
+                const fresh = h.manager.handleDomEvent('pointermove', { ...event, clientX: 30 });
+                finish(hit);
+                await Promise.all([stale, leave, fresh]);
+
+                expect(moves).toEqual([30]);
+                await h.manager.handleDomEvent(end, event);
+                expect(h.manager['_hoverEpochs'].size).toBe(0);
+            } finally {
+                await h.unmount();
+            }
+        }
+    );
+
     it('discards stale slow async hover picks superseded by newer pointermoves and coalesces queued hovers', async () => {
         interface DeferredPick {
             readonly x: number;
