@@ -1,10 +1,11 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Element, Screen } from '@playcanvas/react/components';
-import { useFont, useParent } from '@playcanvas/react/hooks';
-import { SCALEMODE_NONE } from 'playcanvas';
-import { useLayoutEffect } from 'react';
+import { Application, Camera, Element, Entity, Screen, useAssets } from '@playcanvas/react';
 
 import { asset } from '../assets.ts';
+
+const FONTS = [
+    { src: asset('fonts/arial.json'), type: 'font' },
+    { src: asset('fonts/courier.json'), type: 'font' }
+] as const;
 
 export default function Screen2d() {
     return (
@@ -15,13 +16,7 @@ export default function Screen2d() {
 }
 
 function Scene() {
-    const { asset: arial } = useFont(asset('fonts/arial.json'));
-    const { asset: courier } = useFont(asset('fonts/courier.json'));
-
-    // The original's <pc-asset>s are loaded before its scene is built. Here the scene waits for
-    // both fonts too, and not only for that: an <Element> mounted later than its <Entity> loses
-    // the entity's position.
-    if (!arial || !courier) return null;
+    const [arial, courier] = useAssets(FONTS);
 
     return (
         <>
@@ -29,8 +24,7 @@ function Scene() {
                 <Camera clearColor="black" />
             </Entity>
             <Entity name="screen">
-                <Screen screenSpace />
-                <ScaleModeNone />
+                <Screen screenSpace scaleMode="none" />
                 <Entity name="text" position={[0, 40, 0]}>
                     <Element
                         type="text"
@@ -62,19 +56,4 @@ function Scene() {
             </Entity>
         </>
     );
-}
-
-/**
- * Library gap: <Screen> doesn't accept scaleMode "none", the engine's SCALEMODE_NONE and what
- * <pc-screen> uses unless told otherwise. It falls back to "blend", which scales the UI by the
- * canvas size against a reference resolution. This sets the engine component instead. Place it
- * right after <Screen>: <Screen> applies its props on every render, and this has to follow each
- * time.
- */
-function ScaleModeNone() {
-    const entity = useParent();
-    useLayoutEffect(() => {
-        if (entity.screen) entity.screen.scaleMode = SCALEMODE_NONE;
-    });
-    return null;
 }

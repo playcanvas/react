@@ -1,12 +1,13 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Anim, Camera, Light, Script, Sound, SoundSlot } from '@playcanvas/react/components';
-import { useAudio } from '@playcanvas/react/hooks';
-import type { Asset } from 'playcanvas';
+import { Anim, Application, Camera, Entity, Light, Model, Script, Sound, useAssets } from '@playcanvas/react';
+import type { ContainerResource } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
-import { useState } from 'react';
 
 import { asset } from '../assets.ts';
-import { Model } from '../lib/Model.tsx';
+
+const ASSETS = [
+    { src: asset('models/nyan-cat.glb'), type: 'container' },
+    { src: asset('sounds/nyan-cat.mp3'), type: 'audio' }
+] as const;
 
 /** At module scope: the camera controls move the camera, and a new array would put it back. */
 const CAMERA_AT: [number, number, number] = [0, 0, 7];
@@ -20,8 +21,8 @@ export default function BasicSound() {
 }
 
 function Scene() {
-    const [nyanCat, setNyanCat] = useState<Asset | null>(null);
-    const { asset: music } = useAudio(asset('sounds/nyan-cat.mp3'));
+    const [nyanCat, music] = useAssets(ASSETS);
+    const animations = (nyanCat.resource as ContainerResource).animations;
 
     return (
         <>
@@ -32,13 +33,16 @@ function Scene() {
             <Entity name="light" rotation={[45, 0, 0]}>
                 <Light type="directional" />
             </Entity>
-            <Model src={asset('models/nyan-cat.glb')} onReady={(_entity, model) => setNyanCat(model)}>
-                {/* <pc-anim> plays on its own. <Anim> re-applies `playing: false` on every render unless told otherwise. */}
-                {nyanCat && <Anim asset={nyanCat} playing />}
+            <Model asset={nyanCat}>
+                <Anim playing>
+                    {animations.map((clip, i) => (
+                        <Anim.Clip key={clip.name || i} name={clip.name || `clip_${i}`} track={clip} />
+                    ))}
+                </Anim>
             </Model>
             <Entity name="music">
                 <Sound positional={false}>
-                    <SoundSlot name="music" asset={music} autoPlay loop />
+                    <Sound.Slot name="music" asset={music} autoPlay loop />
                 </Sound>
             </Entity>
         </>

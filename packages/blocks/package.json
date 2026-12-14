@@ -70,9 +70,9 @@
         "tsc-alias": "1.9.5"
     },
     "peerDependencies": {
-        "playcanvas": "^2.11.8",
-        "react": "^19.1.0",
-        "react-dom": "^19.1.0"
+        "playcanvas": "^2.24.4",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1"
     },
     "publishConfig": {
         "access": "public"

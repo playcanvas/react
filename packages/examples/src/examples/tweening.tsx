@@ -1,71 +1,79 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Script } from '@playcanvas/react/components';
-import { DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, Vec4 } from 'playcanvas';
+import { Application, Camera, Entity, Environment, Model, Script, useAssets } from '@playcanvas/react';
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
+import { Vec4 } from 'playcanvas';
 import type { Entity as PcEntity } from 'playcanvas';
 import { useRef } from 'react';
 
 import { asset } from '../assets.ts';
-import { Model } from '../lib/Model.tsx';
-import { Sky } from '../lib/Sky.tsx';
-import { Tweener } from '../scripts/tweener.mjs';
+import { TweenDescriptor, Tweener } from '../scripts/tweener.mjs';
 
-// <pc-app> with no `backend` asks for WebGPU and falls back to WebGL 2. <Application> defaults to WebGL 2 alone.
-const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
+const DECODERS = { meshopt: { decoder: MeshoptDecoder } };
+
+const SCENE_ASSETS = [
+    {
+        src: asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp'),
+        type: 'texture',
+        options: { encoding: 'rgbe' as const }
+    },
+    { src: asset('models/star.glb'), type: 'container' }
+] as const;
 
 const TWEENS = [
-    {
+    Object.assign(new TweenDescriptor(), {
         path: 'localScale',
         start: new Vec4(1, 1, 1, 0),
         end: new Vec4(1.2, 1.2, 1.2, 0),
         duration: 500,
         easingFunction: 'Elastic',
         easingType: 'Out'
-    },
-    {
+    }),
+    Object.assign(new TweenDescriptor(), {
         path: 'localScale',
         start: new Vec4(1.2, 1.2, 1.2, 0),
         end: new Vec4(1, 1, 1, 0),
         duration: 500,
         easingFunction: 'Elastic',
         easingType: 'Out'
-    },
-    {
+    }),
+    Object.assign(new TweenDescriptor(), {
         path: 'localEulerAngles',
         start: new Vec4(0, 0, 0, 0),
         end: new Vec4(0, 360, 0, 0),
         duration: 2000,
         easingFunction: 'Elastic',
         easingType: 'Out'
-    }
+    })
 ];
 
 export default function Tweening() {
+    return (
+        <Application decoders={DECODERS}>
+            <Scene />
+        </Application>
+    );
+}
+
+function Scene() {
+    const [sky, starAsset] = useAssets(SCENE_ASSETS);
     const star = useRef<PcEntity | null>(null);
     const play = (index: number) => star.current?.script?.get(Tweener)?.play(index);
 
     return (
-        <Application deviceTypes={DEVICE_TYPES}>
-            <Sky
-                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
-                encoding="rgbe"
-                enabled={false}
-                lighting
-            />
+        <>
+            <Environment src={sky} encoding="rgbe" lighting showSkybox={false} />
             <Entity name="camera" position={[0, 0, 3]}>
                 <Camera clearColor="#8099e6" />
             </Entity>
             <Model
                 name="star"
-                src={asset('models/star.glb')}
-                onReady={(entity) => (star.current = entity)}
-                // <Entity> has no pointerenter/pointerleave. Its over/out bubble to this entity only when the pointer
-                // enters or leaves the whole model, which is the same moment.
-                onPointerOver={() => play(0)}
-                onPointerOut={() => play(1)}
+                asset={starAsset}
+                ref={star}
+                onPointerEnter={() => play(0)}
+                onPointerLeave={() => play(1)}
                 onClick={() => play(2)}
             >
                 <Script script={Tweener} tweens={TWEENS} />
             </Model>
-        </Application>
+        </>
     );
 }

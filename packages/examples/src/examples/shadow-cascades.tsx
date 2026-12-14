@@ -1,15 +1,21 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Script } from '@playcanvas/react/components';
-import { useApp } from '@playcanvas/react/hooks';
-import { Color, FOG_EXP2, TONEMAP_ACES, Vec2, Vec3 } from 'playcanvas';
+import {
+    Application,
+    Camera,
+    DomPortal,
+    Entity,
+    Environment,
+    Fog,
+    Light,
+    Model,
+    Script,
+    useAssets
+} from '@playcanvas/react';
+import { TONEMAP_ACES, Vec2, Vec3 } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { createPortal } from 'react-dom';
 
 import { asset } from '../assets.ts';
-import { Model } from '../lib/Model.tsx';
-import { Sky } from '../lib/Sky.tsx';
 import { XrScripts } from '../lib/XrScripts.tsx';
 
 import './shadow-cascades.css';
@@ -22,20 +28,29 @@ const FOCUS = new Vec3(0, 6, -85);
 const PITCH_RANGE = new Vec2(-40, 18);
 const ZOOM_RANGE = new Vec2(1, 400);
 
+const SCENE_ASSETS = [
+    { src: asset('skies/dry-lake-bed-2k.rgbe.webp'), type: 'texture', options: { encoding: 'rgbe' as const } },
+    { src: asset('models/desert-ruins.glb'), type: 'container' }
+] as const;
+
 export default function ShadowCascades() {
     return (
         <Application>
-            <Fog />
+            <Scene />
+        </Application>
+    );
+}
+
+function Scene() {
+    const [sky, ruins] = useAssets(SCENE_ASSETS);
+
+    return (
+        <>
+            <Fog type="exp2" color="#e8c79b" density={0.0018} />
             {/* The sky is loaded for its lighting only - drawn as a skybox it would have to be
                 bright enough to wash the sun's shadows out, so the backdrop is the camera's
                 clear color instead and the haze blends the horizon into it. */}
-            <Sky
-                src={asset('skies/dry-lake-bed-2k.rgbe.webp')}
-                encoding="rgbe"
-                lighting
-                enabled={false}
-                intensity={0.3}
-            />
+            <Environment src={sky} encoding="rgbe" lighting showSkybox={false} skyboxIntensity={0.3} />
             {/* Camera (with XR support) at the near end of the causeway. The rig itself stays at
                 the origin, which puts you on the paving at ground level in XR rather than at the
                 desk-view height above it. */}
@@ -60,24 +75,9 @@ export default function ShadowCascades() {
                 <XrScripts />
             </Entity>
             <Sun />
-            <Model name="ruins" src={asset('models/desert-ruins.glb')} />
-        </Application>
+            <Model name="ruins" asset={ruins} />
+        </>
     );
-}
-
-/**
- * `<pc-scene fog="exp2" fog-color="#e8c79b" fog-density="0.0018">`. @playcanvas/react has no
- * component for the scene's settings, so this goes through the app.
- */
-function Fog() {
-    const app = useApp();
-    useEffect(() => {
-        const fog = app.scene.fog;
-        fog.type = FOG_EXP2;
-        fog.color = new Color().fromString('#e8c79b');
-        fog.density = 0.0018;
-    }, [app]);
-    return null;
 }
 
 /**
@@ -135,7 +135,7 @@ function Sun() {
                     normalOffsetBias={0.15}
                 />
             </Entity>
-            {createPortal(
+            <DomPortal target={document.body}>
                 <div className="shadow-panel example-panel">
                     <span className="panel-caption">Cascade split distances (m)</span>
                     <div className="split-bar" id="split-bar">
@@ -228,9 +228,8 @@ function Sun() {
                         Resolution is the whole cascade atlas, so four cascades each get a quarter of it. Fly with
                         W/A/S/D to watch the splits follow the camera.
                     </p>
-                </div>,
-                document.body
-            )}
+                </div>
+            </DomPortal>
         </>
     );
 }

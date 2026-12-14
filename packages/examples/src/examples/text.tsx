@@ -1,16 +1,9 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Element, Script } from '@playcanvas/react/components';
-import { useApp, useFont, useParent } from '@playcanvas/react/hooks';
-import { Color, FOG_LINEAR, FOG_NONE } from 'playcanvas';
+import { Application, Camera, Element, Entity, Fog, Script, useApp, useFont } from '@playcanvas/react';
 import type { StandardMaterial } from 'playcanvas';
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect } from 'react';
 
 import { asset } from '../assets.ts';
 import { TextCrawl } from '../scripts/text-crawl.mjs';
-
-// Library gap: <Element color> is typed as a string, but for a text element the string reaches the
-// engine as it is and the color becomes NaN. A Color goes through.
-const COLOR = new Color().fromString('#ffe81f') as unknown as string;
 
 const TEXT = `It is a period of civil war. Rebel spaceships, striking from a hidden base, have won their first victory against the evil Galactic Empire.
 
@@ -28,21 +21,7 @@ export default function Text() {
 
 function Scene() {
     const app = useApp();
-    const { asset: tradeGothic } = useFont(asset('fonts/trade-gothic-bold.json'));
-
-    // Library gap: there is no component for the scene's own settings, so <pc-scene fog="linear"
-    // fog-start="0" fog-end="8" fog-color="black"> is set on the engine scene.
-    useEffect(() => {
-        const { fog } = app.scene;
-        fog.type = FOG_LINEAR;
-        fog.color = new Color(0, 0, 0);
-        fog.start = 0;
-        fog.end = 8;
-        return () => {
-            // <Application> may already have destroyed the scene on unmount.
-            if (app.scene) app.scene.fog.type = FOG_NONE;
-        };
-    }, [app]);
+    const tradeGothic = useFont(asset('fonts/trade-gothic-bold.json'));
 
     // <pc-element> turns fog on for the material its text is drawn with; the engine leaves it off
     // and <Element> has no prop for it. Without this the crawl doesn't fade into the fog. This is
@@ -53,13 +32,9 @@ function Scene() {
         material.useFog = true;
     }, [app]);
 
-    // The original's <pc-asset>s are loaded before its scene is built. Here the scene waits for
-    // the font too, and not only for that: an <Element> mounted later than its <Entity> loses the
-    // entity's position.
-    if (!tradeGothic) return null;
-
     return (
         <>
+            <Fog type="linear" color="black" start={0} end={8} />
             <Entity name="camera">
                 <Camera clearColor="black" fov={35} />
             </Entity>
@@ -68,7 +43,7 @@ function Scene() {
                     type="text"
                     fontAsset={tradeGothic}
                     pivot={[0.5, 0.5]}
-                    color={COLOR}
+                    color="#ffe81f"
                     autoWidth={false}
                     fontSize={0.2}
                     lineHeight={0.25}
@@ -78,22 +53,8 @@ function Scene() {
                     alignment={[0, 1]}
                     text={TEXT}
                 />
-                <ElementWidth width={2.65} />
                 <Script script={TextCrawl} />
             </Entity>
         </>
     );
-}
-
-/**
- * Library gap: <Element> applies `width` before `autoWidth={false}`, so the automatic width of a
- * text that isn't set yet replaces it and stays. This sets the width again on the engine
- * component. Place it right after <Element>, which applies its props on every render.
- */
-function ElementWidth({ width }: { width: number }) {
-    const entity = useParent();
-    useLayoutEffect(() => {
-        if (entity.element) entity.element.width = width;
-    });
-    return null;
 }

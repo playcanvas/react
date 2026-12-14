@@ -1,33 +1,55 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Render, Script } from '@playcanvas/react/components';
-import { useApp } from '@playcanvas/react/hooks';
-import { Color, DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, FOG_LINEAR, FOG_NONE, Vec2, Vec3 } from 'playcanvas';
+import {
+    Application,
+    Camera,
+    DomPortal,
+    Entity,
+    Environment,
+    Fog,
+    Light,
+    Model,
+    Node,
+    Render,
+    Script,
+    flushSync,
+    useAssets,
+    useMaterial
+} from '@playcanvas/react';
+import { Vec2, Vec3 } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { Bloom, CameraFrame, Rendering, Ssao, Taa, Vignette } from 'playcanvas/scripts/esm/camera-frame.mjs';
 import { SmaaEffectScript } from 'playcanvas/scripts/esm/smaa.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
 
 import { asset } from '../assets.ts';
-import { useMaterial } from '../lib/Material.ts';
-import { Model } from '../lib/Model.tsx';
-import { Node } from '../lib/Node.tsx';
-import { Sky } from '../lib/Sky.tsx';
-import { Wasm } from '../lib/Wasm.tsx';
 import { Cutaway } from '../scripts/cutaway.mjs';
 import { Rotate } from '../scripts/rotate.mjs';
 
 import './clipping-planes.css';
 
-// <pc-app> with no `backend` asks for WebGPU and falls back to WebGL 2. <Application> asks for
-// WebGL 2 alone unless told.
-const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
+const DECODERS = {
+    basis: {
+        glueUrl: asset('modules/basis/basis.wasm.js'),
+        wasmUrl: asset('modules/basis/basis.wasm.wasm'),
+        fallbackUrl: asset('modules/basis/basis.js')
+    },
+    draco: {
+        jsUrl: asset('modules/draco/draco.wasm.js'),
+        wasmUrl: asset('modules/draco/draco.wasm.wasm')
+    }
+};
+
+const ASSETS = [
+    {
+        src: asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp'),
+        type: 'texture',
+        options: { encoding: 'rgbe' as const }
+    },
+    { src: asset('models/turbofan.glb'), type: 'container' }
+] as const;
 
 const FOCUS = new Vec3(0.2, 1.35, 0);
 const PITCH_RANGE = new Vec2(-85, 5);
 const ZOOM_RANGE = new Vec2(3, 16);
-// Where the camera starts. A constant, because <Entity> applies its position again whenever it is
-// given a new array, and the camera's script has moved it by then.
 const CAMERA_POSITION: [number, number, number] = [-4, 3.9, 4.9];
 const LOW_SPOOL = new Vec3(-40, 0, 0);
 const HIGH_SPOOL = new Vec3(-70, 0, 0);
@@ -38,31 +60,15 @@ const isPortrait = () => window.innerWidth < window.innerHeight;
 
 export default function ClippingPlanes() {
     return (
-        <Application deviceTypes={DEVICE_TYPES}>
+        <Application decoders={DECODERS}>
             <Scene />
         </Application>
     );
 }
 
 function Scene() {
-    const app = useApp();
-
-    const floor = useMaterial({ diffuse: [0.06, 0.065, 0.075], gloss: 0.45 });
-
-    // Scene: a studio. The floor fades into the backdrop through the fog, which takes the
-    // backdrop's color.
-    // Library gap: there is no component for the scene's own settings, so <pc-scene fog="linear"
-    // fog-color="0.2 0.21 0.24" fog-start="9" fog-end="24"> is set on the engine scene.
-    useEffect(() => {
-        const { fog } = app.scene;
-        fog.type = FOG_LINEAR;
-        fog.color = new Color(0.2, 0.21, 0.24);
-        fog.start = 9;
-        fog.end = 24;
-        return () => {
-            if (app.scene) app.scene.fog.type = FOG_NONE;
-        };
-    }, [app]);
+    const [sky, turbofan] = useAssets(ASSETS);
+    const floor = useMaterial({ diffuse: [0.06, 0.065, 0.075], metalness: 0, gloss: 0.45 });
 
     // The cut. Each control owns one attribute of the cutaway script.
     const [cut, setCut] = useState(true);
@@ -133,10 +139,14 @@ function Scene() {
         let frame = 0;
         const reveal = (now: number) => {
             if (!revealing.current) return;
+            const input = lengthInput.current;
+            if (!input) {
+                frame = requestAnimationFrame(reveal);
+                return;
+            }
             const t = Math.min(1, (now - started) / 3000);
             // smootherstep. The slider snaps the value to its step, and the cut takes what the
             // slider then holds, as in the original.
-            const input = lengthInput.current!;
             input.value = String(t * t * t * (t * (t * 6 - 15) + 10));
             // The original writes the script's attribute in the frame; a state update by itself
             // would reach the script some time after it.
@@ -154,18 +164,16 @@ function Scene() {
 
     return (
         <>
+            {/* Scene: a studio. The floor fades into the backdrop through the fog, which takes the
+                backdrop's color. */}
+            <Fog type="linear" color={[0.2, 0.21, 0.24]} start={9} end={24} />
             {/* The studio lights the scene and is never drawn */}
-            <Sky
-                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
-                encoding="rgbe"
-                enabled={false}
-                lighting
-            />
+            <Environment src={sky} encoding="rgbe" lighting showSkybox={false} />
             {/* Camera. The camera frame clears its linear target with the color as given, so this
                 is the fog color converted to linear. */}
             <Entity name="camera" position={CAMERA_POSITION}>
                 <Camera
-                    clearColor={[0.0331, 0.0363, 0.047] as unknown as string}
+                    clearColor={[0.0331, 0.0363, 0.047]}
                     farClip={100}
                     fov={portrait ? 58 : 40}
                     horizontalFov={portrait}
@@ -208,34 +216,29 @@ function Scene() {
             </Entity>
             {/* A turbofan on a display stand. The planes clip the render components under its
                 Engine node only, so the stand and the floor stay whole. */}
-            <Wasm modules={['DracoDecoderModule', 'Basis']}>
-                <Model name="turbofan" src={asset('models/turbofan.glb')}>
-                    {/* The cut runs along the engine's axis, from its inlet to its exhaust */}
-                    <Node name="Engine">
-                        <Script
-                            script={Cutaway}
-                            cut={cut}
-                            opening={opening}
-                            rotation={rotation}
-                            length={length}
-                            start={-2.2}
-                            end={2.6}
-                            caps={caps}
-                        />
-                    </Node>
-                    {/* The spools turn slowly, the fan and its turbine slower than the core.
-                        `enabled` is written before `speed` on purpose: <Script> stops comparing
-                        its props at the first one with an equals() method, a Vec3 here, so a
-                        change in a prop after it never reaches the script. */}
-                    <Node name="LowSpool">
-                        <Script script={Rotate} enabled={spin} speed={LOW_SPOOL} />
-                    </Node>
-                    <Node name="HighSpool">
-                        <Script script={Rotate} enabled={spin} speed={HIGH_SPOOL} />
-                    </Node>
-                </Model>
-            </Wasm>
-            {createPortal(
+            <Model name="turbofan" asset={turbofan}>
+                {/* The cut runs along the engine's axis, from its inlet to its exhaust */}
+                <Node name="Engine">
+                    <Script
+                        script={Cutaway}
+                        cut={cut}
+                        opening={opening}
+                        rotation={rotation}
+                        length={length}
+                        start={-2.2}
+                        end={2.6}
+                        caps={caps}
+                    />
+                </Node>
+                {/* The spools turn slowly, the fan and its turbine slower than the core. */}
+                <Node name="LowSpool">
+                    <Script script={Rotate} enabled={spin} speed={LOW_SPOOL} />
+                </Node>
+                <Node name="HighSpool">
+                    <Script script={Rotate} enabled={spin} speed={HIGH_SPOOL} />
+                </Node>
+            </Model>
+            <DomPortal target={document.body}>
                 <div className="cut-panel example-panel">
                     <span className="panel-caption">Cutaway</span>
                     <label>
@@ -351,9 +354,8 @@ function Scene() {
                             onChange={(event) => setVignette(event.target.checked)}
                         />
                     </label>
-                </div>,
-                document.body
-            )}
+                </div>
+            </DomPortal>
         </>
     );
 }

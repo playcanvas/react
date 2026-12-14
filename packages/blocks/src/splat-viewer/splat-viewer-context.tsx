@@ -159,25 +159,7 @@ export function AssetViewerProvider({
         setOverlay(null);
     }, [notifyCameraReset, setMode, setOverlay]);
 
-    // Listen for keyboard events
-    /* eslint-disable react-hooks/immutability -- the event callback preserves the existing later callback binding */
-    const handleKey = useCallback((e: KeyboardEvent) => {
-        const isCmdOrCtrl = isMacPlatform() ? e.metaKey : e.ctrlKey;
-
-        if (e.key === '?' && e.shiftKey) setOverlay('help'); // help
-        if (e.key.toLowerCase() === 'f' && e.shiftKey && isCmdOrCtrl) toggleFullscreen(); // fullscreen
-        if (e.key.toLowerCase() === 'd' && e.shiftKey && isCmdOrCtrl) triggerDownload(); // download
-        if (e.key.toLowerCase() === 'r') resetCamera(); // reset camera
-    }, []);
-    /* eslint-enable react-hooks/immutability */
-
-    useEffect(() => {
-        window.addEventListener('keydown', handleKey);
-        return () => window.removeEventListener('keydown', handleKey);
-    }, [handleKey]);
-
     // toggle fullscreen
-    // eslint-disable-next-line react-hooks/preserve-manual-memoization -- the target ref intentionally keys this callback
     const toggleFullscreen = useCallback(async () => {
         const el = targetRef.current;
         if (!el) return;
@@ -192,6 +174,24 @@ export function AssetViewerProvider({
             setIsFullscreen(true);
         }
     }, [targetRef]);
+
+    // Listen for keyboard events
+    const handleKey = useCallback(
+        (e: KeyboardEvent) => {
+            const isCmdOrCtrl = isMacPlatform() ? e.metaKey : e.ctrlKey;
+
+            if (e.key === '?' && e.shiftKey) setOverlay('help'); // help
+            if (e.key.toLowerCase() === 'f' && e.shiftKey && isCmdOrCtrl) toggleFullscreen(); // fullscreen
+            if (e.key.toLowerCase() === 'd' && e.shiftKey && isCmdOrCtrl) triggerDownload(); // download
+            if (e.key.toLowerCase() === 'r') resetCamera(); // reset camera
+        },
+        [resetCamera, toggleFullscreen, triggerDownload]
+    );
+
+    useEffect(() => {
+        window.addEventListener('keydown', handleKey);
+        return () => window.removeEventListener('keydown', handleKey);
+    }, [handleKey]);
 
     // handle fullscreen state
     useEffect(() => {

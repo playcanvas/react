@@ -1,83 +1,182 @@
 ---
-description: Rules for creating 3D React content
-globs: 
+description: Rules and API guide for creating 3D React content with @playcanvas/react 1.0
+globs:
 alwaysApply: true
 ---
 
-# Overview of @playcanvas/react
+# @playcanvas/react 1.0
 
-@playcanvas/react is a fully featured thin wrapper around the PlayCanvas API. You use it to build 3D content 
+`@playcanvas/react` 1.0 is a custom React 19 reconciler (`react-reconciler`) for PlayCanvas (`>=2.24.0`). Components reconcile directly to PlayCanvas entities, component systems, resources, and scene singletons — with zero DOM wrappers around 3D nodes, React 19 native `ref`s, Suspense-first asset hooks, and transactional physics.
 
-📚 [Full Docs](mdc:https:/playcanvas-react.vercel.app/docs)  
-🔗 [GitHub Repo](mdc:https:/github.com/playcanvas/react)  
-🧩 [API Reference](mdc:https:/playcanvas-react.vercel.app/docs/api)
+- Docs: [developer.playcanvas.com/user-manual/react](https://developer.playcanvas.com/user-manual/react)
+- Repo: [github.com/playcanvas/react](https://github.com/playcanvas/react)
 
+## Entry Points
 
-## Structure
+Everything is exported from the root `@playcanvas/react` package (no `/components`, `/hooks`, or `/utils` subpaths):
+
 ```tsx
-// Core 
-import { Application, Entity } from '@playcanvas/react'
-// Components add behaviors to Entities
-import { Light, Camera, Render, Gsplat, Screen, Collision, RigidBody, Anim } from '@playcanvas/react/components'
-// Hooks add functionality
-import { useModel, useSplat, useAppEvent, useParent, useApp } from '@playcanvas/react/hooks'
+// Full bundle (includes <Application>, <Html>, <DomPortal> + everything from /core)
+import {
+    Application,
+    Entity,
+    Camera,
+    Light,
+    Render,
+    Model,
+    Node,
+    Nodes,
+    Environment,
+    Sky,
+    Fog,
+    Scene,
+    Script,
+    StandardMaterial,
+    Html,
+    DomPortal,
+    useModel,
+    useTexture,
+    useMaterial,
+    useApp,
+    useUpdate
+} from '@playcanvas/react';
+
+// Zero-react-dom core (tree-shakable <AppBase>, presets, createRoot, all components & hooks)
+import { AppBase, standard3dPreset, splatPreset, composePresets } from '@playcanvas/react/core';
+
+// Pure-Node headless test harness (real PlayCanvas AppBase + NullGraphicsDevice)
+import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing';
 ```
 
-## Rules for 3D Content
+## Core Rules
 
-When generating 3D content with `@playcanvas/react`, follow these conventions:
+1. **Wrap the 3D scene in `<Application>`** (or `<AppBase>` from `@playcanvas/react/core` for lean tree-shaken builds).
+   - `<Application>` defaults to `presets={fullPreset}` and renders `<Html>` / `<DomPortal>` overlays in the same React tree.
+   - `<AppBase>` defaults to `presets={standard3dPreset}` with zero `react-dom` dependency.
+   - Combine presets with `presets={[standard3dPreset, physicsPreset]}` or `composePresets(...)`. Available presets: `fullPreset`, `standard3dPreset`, `splatPreset`, `physicsPreset`, `audioPreset`, `uiPreset`.
+   - Control rendering with `frameloop="always" | "demand" | "manual"` (paired with `useInvalidate()` / `useAdvance()`).
+   - Configure WASM decoders via `<Application decoders={{ draco: { jsUrl, wasmUrl }, basis: { glueUrl, wasmUrl, fallbackUrl } }}>`.
+   - Enable physics via `<Application physics>` or `<Application physics={{ gravity: [0, -9.8, 0], glueUrl, wasmUrl }}>`.
 
-- Always wrap components at the root in an `<Application />` to initialize the engine.
-- `<Entity />` defines a transform node — use it for `position`, `rotation`, and `scale`. It does not render anything on its own.
-- Use components from `@playcanvas/react/components` to add functionality (e.g., `<Camera />`, `<Light />`, `<Render />`).
-- Load assets using hooks like `useModel(src)` and `useSplat(src)`.
-- Materials must be created using the `useMaterial()` hook.
-- Use numeric arrays for colors and vectors:
-  - Colors: `[1, 0, 0]`
-  - Position/rotation/scale: `[0, 0, 0]`
+2. **All 19 ECS Components & Compound Sub-Items** attach to their parent `<Entity>` (or `<Model>` / `<Node>`):
+   - Core 3D: `<Camera>`, `<Light>`, `<Render>`, `<GSplat>`, `<ParticleSystem>`
+   - Audio: `<AudioListener>`, `<Sound>` with `<Sound.Slot name="..." asset={...} />`
+   - Animation: `<Anim>` with `<Anim.Clip name="..." track={...} />` and `<Anim.Layer name="..." />`
+   - 2D Sprites: `<Sprite>` with `<Sprite.Clip name="..." sprite={...} />`
+   - Physics (transactional per React commit): `<Collision>`, `<RigidBody>`, `<Joint>`
+   - UI: `<Screen>`, `<Element>`, `<Button>`, `<LayoutGroup>`, `<LayoutChild>`, `<ScrollView>`, `<Scrollbar>`
+   - Escape hatches: `<Component system="..." />`, `<Resource construct={...} attach="..." />`, `createComponent`, `createResource`.
 
+3. **Props are diffed, coerced, and restored on removal**:
+   - Math & color inputs accept tuples, objects, PlayCanvas instances, or CSS strings:
+     - Vectors: `position={[0, 2, 5]}`, `rotation={[0, 45, 0]}`, `scale={2}` or `scale={[1, 2, 1]}`
+     - Colors: `color="#ff8533"`, `color="cornflowerblue"`, `color={[1, 0.5, 0]}`, `color={[1, 0.5, 0, 0.5]}`
+   - Omitting a prop leaves PlayCanvas's own value untouched; removing a previously set prop restores the snapshotted default.
+   - Native React 19 `ref` on any `<Entity>`, component, `<Script>`, `<Model>`, `<Node>`, or material gives the real PlayCanvas instance.
+   - Pointer events (`onClick`, `onPointerDown`, `onPointerUp`, `onPointerMove`, `onPointerEnter`, `onPointerLeave`) attach directly to `<Entity>` or `<Node>`.
 
----
+4. **Asset Hooks suspend with React 19 `use()` and return `Asset` directly**:
+   - **Never destructure `{ asset }`** — `useModel(url)` returns `pc.Asset` directly and suspends until loaded!
+   - Hooks: `useModel`, `useSplat`, `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`, `useAsset(src, type, options)`.
+   - Avoid sequential Suspense waterfalls when loading multiple assets in one component by using `useAssets([{ src, type, options }, ...])`.
+   - Pass `{ lazy: true }` to register an asset without suspending; track status with `useAssetStatus` or aggregate progress with `useLoadingProgress()`.
+   - For RGBE/RGBP HDR textures, pass `{ encoding: 'rgbe' }` or `{ encoding: 'rgbp' }`.
+   - `<Application>` provides a built-in `<Suspense>` boundary (`fallback={...}`, `holdClockUntilReady`). Always call asset hooks in a child component rendered *inside* `<Application>`.
 
-### Examples
+5. **Models, Nodes, and Materials**:
+   - Render GLB/glTF containers with `<Model asset={asset} variant="..." onReady={(entity, asset) => ...} />`.
+   - Target internal GLB nodes declaratively with `<Node name="Wheel" index={0}>`, `<Node path="Chassis/Wheel">`, or `<Nodes match="**[render]">` to attach scripts, colliders, pointer handlers, or `materialOverrides={{ 'index:0': mat }}`.
+   - Create materials declaratively as a child (`<Render type="box"><StandardMaterial diffuse="#ff8533" metalness={0.2} /></Render>`) or share across entities with `useMaterial({ ... })` / `useShaderMaterial({ ... })`. Texture slots accept `pc.Asset | pc.Texture | null` directly.
 
-#### 📸 A Camera
+6. **Scene Singletons & Scripts**:
+   - Configure scene lighting/environment/fog with `<Environment src={hdrTexture} encoding="rgbe" lighting />`, `<Sky type="dome" scale={50} />`, `<Fog type="exp2" color="#050608" density={0.05} />`, `<Scene exposure={1.2} />`.
+   - Attach PlayCanvas `Script` classes with `<Script script={MyScript} speed={2} ref={scriptRef} />` — props and `ref` types are inferred automatically from `MyScript`.
+   - Run per-frame logic with `useUpdate((dt) => ...)` or subscribe to app events with `useAppEvent('update', (dt) => ...)`.
 
-Transform goes on `<Entity />`, camera settings go on `<Camera />`.
+7. **DOM Overlays (`<Html>` & `<DomPortal>`)**:
+   - Pin 3D-tracked HTML to an `<Entity>` with `<Html occlude center><span>Label</span></Html>`.
+   - Render HUD controls from inside the 3D tree into the DOM with `<DomPortal target={document.body}>...</DomPortal>`.
+
+## Quick Examples
+
+### Basic Scene + Model + Environment
 
 ```tsx
-<Entity position={[0, 0, 4]}>
-    <Camera fov={30}/>
-</Entity>
+import {
+    Application,
+    Camera,
+    Entity,
+    Environment,
+    Light,
+    Model,
+    Node,
+    Script,
+    StandardMaterial,
+    useModel,
+    useTexture
+} from '@playcanvas/react';
+import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
+
+function SceneContent() {
+    const sky = useTexture('/skies/studio.rgbe.webp', { encoding: 'rgbe' });
+    const car = useModel('/models/car.glb');
+
+    return (
+        <>
+            <Environment src={sky} encoding="rgbe" lighting />
+            <Entity name="camera" position={[4, 2, 5]}>
+                <Camera clearColor="#11151c" />
+                <Script script={CameraControls} />
+            </Entity>
+            <Entity name="sun" rotation={[45, 30, 0]}>
+                <Light type="directional" castShadows />
+            </Entity>
+            <Model name="car" asset={car}>
+                <Node name="Body">
+                    <StandardMaterial slot="name:Paint" diffuse="#d92b2b" metalness={0.8} gloss={0.9} />
+                </Node>
+            </Model>
+        </>
+    );
+}
+
+export function App() {
+    return (
+        <Application>
+            <SceneContent />
+        </Application>
+    );
+}
 ```
 
-### A Light
+### Physics with Joints
 
 ```tsx
-<Entity position={[0, 0, 4]}>
-    <Light type='directional' />
-</Entity>
-```
+import { Application, Collision, Entity, Joint, Render, RigidBody } from '@playcanvas/react';
+import type { Entity as PcEntity } from 'playcanvas';
+import { useState } from 'react';
 
-### A Primitive
+function Pendulum() {
+    const [anchor, setAnchor] = useState<PcEntity | null>(null);
+    const [arm, setArm] = useState<PcEntity | null>(null);
 
-```tsx
-<Entity position={[0, 0, 4]}>
-    <Render type='sphere' />
-</Entity>
-```
-
-### An Asset
-
-```tsx
-export const Car = () => {
-  const { asset } = useModel('./car.glb');
-  if (!asset) return null;
-
-  return (
-    <Entity>
-      <Render type="asset" asset={asset} />
-    </Entity>
-  );
-};
+    return (
+        <Application physics>
+            <Entity ref={setAnchor} position={[0, 5, 0]}>
+                <Collision type="box" halfExtents={[0.25, 0.25, 0.25]} />
+                <RigidBody type="static" />
+            </Entity>
+            <Entity ref={setArm} position={[1.5, 5, 0]} scale={[2, 0.2, 0.2]}>
+                <Render type="box" />
+                <Collision type="box" halfExtents={[1, 0.1, 0.1]} />
+                <RigidBody type="dynamic" />
+            </Entity>
+            {anchor && arm && (
+                <Entity position={[0.3, 5, 0]} rotation={[0, -90, 0]}>
+                    <Joint type="hinge" entityA={arm} entityB={anchor} enableLimits limits={[-100, 100]} />
+                </Entity>
+            )}
+        </Application>
+    );
+}
 ```

@@ -14,14 +14,22 @@
 //
 // Whatever a gizmo changes is written back to the props of the element it belongs to, so the
 // state stays the scene. The panel in the corner shows the selected entity as it is now rendered.
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Render, Script } from '@playcanvas/react/components';
-import { useApp, useParent } from '@playcanvas/react/hooks';
+import {
+    Application,
+    Camera,
+    DomPortal,
+    Entity,
+    Environment,
+    Light,
+    Render,
+    Script,
+    useApp,
+    useMaterial,
+    useTexture
+} from '@playcanvas/react';
 import {
     BoundingBoxGizmo,
     CameraGizmo,
-    DEVICETYPE_WEBGL2,
-    DEVICETYPE_WEBGPU,
     Gizmo,
     IconGizmo,
     LightGizmo,
@@ -41,11 +49,8 @@ import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { Grid } from 'playcanvas/scripts/esm/grid.mjs';
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { ComponentProps, Ref } from 'react';
-import { createPortal } from 'react-dom';
 
 import { asset } from '../assets.ts';
-import { useMaterial } from '../lib/Material.ts';
-import { Sky } from '../lib/Sky.tsx';
 
 import './gizmos.css';
 
@@ -84,8 +89,7 @@ const ICONS = {
 
 const TOOL_KEYS: Record<string, Tool> = { 1: 'translate', 2: 'rotate', 3: 'scale', 4: 'resize' };
 
-// The original leaves the backend to <pc-app>, which tries WebGPU and falls back to WebGL 2
-const DEVICES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
+const SKY_OPTIONS = { encoding: 'rgbe' as const };
 
 const FOCUS = new Vec3(0.35, 0.3, 0.6);
 const PITCH_RANGE = new Vec2(-89.9, 89.9);
@@ -105,7 +109,8 @@ type Value = string | number | boolean | number[] | Name;
 type Props = Record<string, Value>;
 
 const named = (name: string): Name => ({ name });
-const isName = (value: Value): value is Name => typeof value === 'object' && !Array.isArray(value);
+const isName = (value: Value | undefined): value is Name =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** An entity of the scene and its one component, each as the props it is rendered with, in the order they are written. */
 type Item = { entity: { name: string; position?: Vec; rotation?: Vec; scale?: Vec } } & (
@@ -338,11 +343,6 @@ const fitView = () => {
     return { horizontalFov: narrow, fov: +fov.toFixed(1) };
 };
 
-// <Entity> has no `tags` prop, so the tag goes on through a ref
-const tagEditor = (entity: PcEntity | null) => {
-    entity?.tags.add('editor');
-};
-
 interface Gizmos {
     transforms: { translate: TranslateGizmo; rotate: RotateGizmo; scale: ScaleGizmo };
     bounds: BoundingBoxGizmo;
@@ -353,23 +353,7 @@ interface Gizmos {
 }
 
 /**
- * Sets `enabled` on a component of the entity it is rendered in, after the component itself.
- * <Camera>, <Light> and <Render> drop the prop: they apply what they find on the engine's
- * component class, and `enabled` is an accessor on its base class.
- */
-function Enabled({ tag, value }: { tag: Item['tag']; value: boolean }) {
-    const entity = useParent();
-    useLayoutEffect(() => {
-        entity[tag.toLowerCase() as 'render' | 'light' | 'camera']!.enabled = value;
-    });
-    return null;
-}
-
-/**
- * The editor camera. It is a component of its own, and memoized, so that it renders once: an
- * <Entity> sets its position, rotation and scale again every time it renders, which would put the
- * camera back where it started, facing forward, each time the editor's state changed - and during
- * a gizmo's drag the camera controls are off and would not turn it back.
+ * The editor camera. It is a component of its own, and memoized, so that it renders once.
  */
 const EditorCamera = memo(function EditorCamera({
     entity,
@@ -379,7 +363,7 @@ const EditorCamera = memo(function EditorCamera({
     controls: Ref<Controls>;
 }) {
     return (
-        <Entity name="editor camera" ref={entity} position={[5, 3.7, 6.15]}>
+        <Entity name="editor camera" tags="editor" ref={entity} position={[5, 3.7, 6.15]}>
             <EditorView />
             {/* The pitch range lets the view cube look straight down the y axis */}
             <Script
@@ -416,7 +400,7 @@ const attach = (gizmo: Gizmo, node: GraphNode | null) => {
 
 export default function Gizmos() {
     return (
-        <Application deviceTypes={DEVICES}>
+        <Application>
             <Editor />
         </Application>
     );
@@ -424,13 +408,14 @@ export default function Gizmos() {
 
 function Editor() {
     const app = useApp();
+    const sky = useTexture(asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp'), SKY_OPTIONS);
 
-    const slab = useMaterial({ diffuse: '#7f858e', gloss: 0.55 });
-    const orange = useMaterial({ diffuse: '#ff6600', gloss: 0.6 });
-    const teal = useMaterial({ diffuse: '#1fb5a8', gloss: 0.85 });
-    const cream = useMaterial({ diffuse: '#e9e2d0', gloss: 0.4 });
-    const gold = useMaterial({ diffuse: '#f2b632', gloss: 0.6 });
-    const violet = useMaterial({ diffuse: '#8a6cf0', gloss: 0.7 });
+    const slab = useMaterial({ diffuse: '#7f858e', metalness: 0, gloss: 0.55 });
+    const orange = useMaterial({ diffuse: '#ff6600', metalness: 0, gloss: 0.6 });
+    const teal = useMaterial({ diffuse: '#1fb5a8', metalness: 0, gloss: 0.85 });
+    const cream = useMaterial({ diffuse: '#e9e2d0', metalness: 0, gloss: 0.4 });
+    const gold = useMaterial({ diffuse: '#f2b632', metalness: 0, gloss: 0.6 });
+    const violet = useMaterial({ diffuse: '#8a6cf0', metalness: 0, gloss: 0.7 });
 
     /** What the names in the scene's props stand for. */
     const names: Record<string, unknown> = { slab, orange, teal, cream, gold, violet, TONEMAP_NEUTRAL };
@@ -456,7 +441,7 @@ function Editor() {
     const controls = useRef<Controls>(null);
     const entities = useRef(new Map<string, PcEntity>());
     const shotFrame = useRef<HTMLDivElement>(null);
-    const inspector = useRef<HTMLDivElement>(null);
+    const [inspectorEl, setInspectorEl] = useState<HTMLDivElement | null>(null);
 
     /** The values of the selected item as its drag began. */
     const before = useRef<Values | null>(null);
@@ -466,11 +451,6 @@ function Editor() {
     useLayoutEffect(() => {
         current.current = selected;
     }, [selected]);
-
-    const editorCamera = useCallback((entity: PcEntity | null) => {
-        cameraEntity.current = entity;
-        tagEditor(entity);
-    }, []);
 
     const select = useCallback((name: string | null) => {
         if (name === current.current) {
@@ -570,11 +550,15 @@ function Editor() {
             gizmo.on('pointer:down', (_x: number, _y: number, meshInstance: MeshInstance | null) => {
                 if (meshInstance) {
                     claimed = true;
-                    controls.current!.enabled = false;
+                    if (controls.current) {
+                        controls.current.enabled = false;
+                    }
                 }
             });
             gizmo.on('pointer:up', () => {
-                controls.current!.enabled = true;
+                if (controls.current) {
+                    controls.current.enabled = true;
+                }
             });
 
             // Clicking the icon of a light or camera selects it
@@ -631,7 +615,9 @@ function Editor() {
         // The shot camera renders its view into the corner of the screen while it is selected, in
         // the box of the page's .shot-frame element
         const fitShot = (shot: CameraComponent) => {
-            const box = shotFrame.current!.getBoundingClientRect();
+            const frame = shotFrame.current;
+            if (!frame) return;
+            const box = frame.getBoundingClientRect();
             const view = canvas.getBoundingClientRect();
             shot.rect = new Vec4(
                 (box.left - view.left) / view.width,
@@ -737,12 +723,13 @@ function Editor() {
 
     // On a narrow screen the markup docks along the bottom edge, and the box sits on top of it
     useEffect(() => {
+        if (!inspectorEl) return;
         const observer = new ResizeObserver(() => {
-            shotFrame.current!.style.setProperty('--inspector-height', `${inspector.current!.offsetHeight}px`);
+            shotFrame.current?.style.setProperty('--inspector-height', `${inspectorEl.offsetHeight}px`);
         });
-        observer.observe(inspector.current!);
+        observer.observe(inspectorEl);
         return () => observer.disconnect();
-    }, []);
+    }, [inspectorEl]);
 
     // --- Keyboard ---
 
@@ -781,27 +768,25 @@ function Editor() {
     return (
         <>
             {/* The studio lights the scene dimly, so the lights below do the work, and is never drawn */}
-            <Sky
-                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
-                encoding="rgbe"
-                enabled={false}
-                lighting
-                intensity={0.3}
-            />
+            <Environment src={sky} encoding="rgbe" lighting showSkybox={false} skyboxIntensity={0.3} />
 
             {/* The editor's own entities carry the editor tag, and are kept out of the scene's state,
                 which keeps them out of the hierarchy and out of reach of the gizmos. The effect
                 above adds the gizmos to this camera. */}
-            <EditorCamera entity={editorCamera} controls={controls} />
-            <Entity name="grid" ref={tagEditor}>
+            <EditorCamera entity={cameraEntity} controls={controls} />
+            <Entity name="grid" tags="editor">
                 <Script script={Grid} />
             </Entity>
 
             {scene.map((item) => {
-                const { entity, tag, component } = item;
+                const { entity, component } = item;
                 const props = Object.fromEntries(
                     Object.entries(component).map(([prop, value]) => [prop, isName(value) ? names[value.name] : value])
                 );
+                // A camera renders while it is selected, whatever its `enabled` says
+                if ('enabled' in component) {
+                    props.enabled = entity.name === shot || component.enabled === true;
+                }
                 return (
                     <Entity
                         key={entity.name}
@@ -815,138 +800,131 @@ function Editor() {
                         {...entity}
                     >
                         <Part item={item} props={props} />
-                        {/* A camera renders while it is selected, whatever its `enabled` says */}
-                        {'enabled' in component && (
-                            <Enabled tag={tag} value={entity.name === shot || component.enabled === true} />
-                        )}
                     </Entity>
                 );
             })}
 
-            {createPortal(
-                <>
-                    <div className="toolbar editor-glass" role="toolbar" aria-label="Gizmos">
-                        <button
-                            type="button"
-                            data-tool="translate"
-                            title="Move (1)"
-                            aria-label="Move"
-                            aria-pressed={tool === 'translate'}
-                            onClick={() => setTool('translate')}
-                        >
-                            <svg viewBox="0 0 24 24">
-                                <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />
-                            </svg>
-                        </button>
-                        <button
-                            type="button"
-                            data-tool="rotate"
-                            title="Rotate (2)"
-                            aria-label="Rotate"
-                            aria-pressed={tool === 'rotate'}
-                            onClick={() => setTool('rotate')}
-                        >
-                            <svg viewBox="0 0 24 24">
-                                <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4" />
-                            </svg>
-                        </button>
-                        <button
-                            type="button"
-                            data-tool="scale"
-                            title="Scale (3)"
-                            aria-label="Scale"
-                            aria-pressed={tool === 'scale'}
-                            onClick={() => setTool('scale')}
-                        >
-                            <svg viewBox="0 0 24 24">
-                                <path d="M4 14h6v6H4zM14 4h6v6M20 4l-8 8" />
-                            </svg>
-                        </button>
-                        <button
-                            type="button"
-                            data-tool="resize"
-                            title="Resize the bounds (4)"
-                            aria-label="Resize the bounds"
-                            aria-pressed={tool === 'resize'}
-                            onClick={() => setTool('resize')}
-                        >
-                            <svg viewBox="0 0 24 24">
-                                <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
-                                <path d="M10 10h4v4h-4z" />
-                            </svg>
-                        </button>
-                        <span className="divider"></span>
-                        <button
-                            type="button"
-                            id="space"
-                            title="Drag along the world's axes or the entity's own (L)"
-                            onClick={toggleSpace}
-                        >
-                            <svg viewBox="0 0 24 24">
-                                <circle cx="12" cy="12" r="9" />
-                                <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-                            </svg>
-                            <span id="space-label">{space === 'world' ? 'World' : 'Local'}</span>
-                        </button>
-                        <button
-                            type="button"
-                            id="snap"
-                            title="Snap to increments (hold Shift)"
-                            aria-pressed={snap}
-                            onClick={() => setSnap((value) => !value)}
-                        >
-                            <svg viewBox="0 0 24 24">
-                                <path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" />
-                            </svg>
-                            <span>Snap</span>
-                        </button>
+            <DomPortal target={document.body}>
+                <div className="toolbar editor-glass" role="toolbar" aria-label="Gizmos">
+                    <button
+                        type="button"
+                        data-tool="translate"
+                        title="Move (1)"
+                        aria-label="Move"
+                        aria-pressed={tool === 'translate'}
+                        onClick={() => setTool('translate')}
+                    >
+                        <svg viewBox="0 0 24 24">
+                            <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />
+                        </svg>
+                    </button>
+                    <button
+                        type="button"
+                        data-tool="rotate"
+                        title="Rotate (2)"
+                        aria-label="Rotate"
+                        aria-pressed={tool === 'rotate'}
+                        onClick={() => setTool('rotate')}
+                    >
+                        <svg viewBox="0 0 24 24">
+                            <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4" />
+                        </svg>
+                    </button>
+                    <button
+                        type="button"
+                        data-tool="scale"
+                        title="Scale (3)"
+                        aria-label="Scale"
+                        aria-pressed={tool === 'scale'}
+                        onClick={() => setTool('scale')}
+                    >
+                        <svg viewBox="0 0 24 24">
+                            <path d="M4 14h6v6H4zM14 4h6v6M20 4l-8 8" />
+                        </svg>
+                    </button>
+                    <button
+                        type="button"
+                        data-tool="resize"
+                        title="Resize the bounds (4)"
+                        aria-label="Resize the bounds"
+                        aria-pressed={tool === 'resize'}
+                        onClick={() => setTool('resize')}
+                    >
+                        <svg viewBox="0 0 24 24">
+                            <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+                            <path d="M10 10h4v4h-4z" />
+                        </svg>
+                    </button>
+                    <span className="divider"></span>
+                    <button
+                        type="button"
+                        id="space"
+                        title="Drag along the world's axes or the entity's own (L)"
+                        onClick={toggleSpace}
+                    >
+                        <svg viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                        </svg>
+                        <span id="space-label">{space === 'world' ? 'World' : 'Local'}</span>
+                    </button>
+                    <button
+                        type="button"
+                        id="snap"
+                        title="Snap to increments (hold Shift)"
+                        aria-pressed={snap}
+                        onClick={() => setSnap((value) => !value)}
+                    >
+                        <svg viewBox="0 0 24 24">
+                            <path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" />
+                        </svg>
+                        <span>Snap</span>
+                    </button>
+                </div>
+                <div className="hierarchy editor-glass">
+                    <span className="panel-caption">Scene</span>
+                    <ul id="entities">
+                        {scene.map(({ entity: { name }, tag }) => (
+                            <li key={name}>
+                                <button
+                                    type="button"
+                                    aria-current={name === selected}
+                                    onClick={() => select(name)}
+                                    onDoubleClick={frame}
+                                >
+                                    <svg viewBox="0 0 24 24">
+                                        <path d={ICONS[tag]} />
+                                    </svg>
+                                    {name}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+                <div className="inspector editor-glass example-panel" ref={setInspectorEl}>
+                    <span className="panel-caption">Markup</span>
+                    <p className="hint" id="hint" hidden={!!item}>
+                        Click a shape, or the icon of a light or camera, to select it. Drag a gizmo to edit it, and its
+                        handles to resize it.
+                    </p>
+                    <div className="markup" id="markup" hidden={!item}>
+                        {item && (
+                            <>
+                                <TagLine tag="Entity" props={item.entity} part="entity" edited={edited} />
+                                <TagLine tag={item.tag} props={item.component} part="component" edited={edited} />
+                                <div>
+                                    {'</'}
+                                    <span className="tag">Entity</span>
+                                    {'>'}
+                                </div>
+                            </>
+                        )}
                     </div>
-                    <div className="hierarchy editor-glass">
-                        <span className="panel-caption">Scene</span>
-                        <ul id="entities">
-                            {scene.map(({ entity: { name }, tag }) => (
-                                <li key={name}>
-                                    <button
-                                        type="button"
-                                        aria-current={name === selected}
-                                        onClick={() => select(name)}
-                                        onDoubleClick={frame}
-                                    >
-                                        <svg viewBox="0 0 24 24">
-                                            <path d={ICONS[tag]} />
-                                        </svg>
-                                        {name}
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                    <div className="inspector editor-glass example-panel" ref={inspector}>
-                        <span className="panel-caption">Markup</span>
-                        <p className="hint" id="hint" hidden={!!item}>
-                            Click a shape, or the icon of a light or camera, to select it. Drag a gizmo to edit it, and
-                            its handles to resize it.
-                        </p>
-                        <div className="markup" id="markup" hidden={!item}>
-                            {item && (
-                                <>
-                                    <TagLine tag="Entity" props={item.entity} part="entity" edited={edited} />
-                                    <TagLine tag={item.tag} props={item.component} part="component" edited={edited} />
-                                    <div>
-                                        {'</'}
-                                        <span className="tag">Entity</span>
-                                        {'>'}
-                                    </div>
-                                </>
-                            )}
-                        </div>
-                    </div>
-                    <div className="shot-frame" hidden={!shot} ref={shotFrame}>
-                        <span>{shot ?? 'shot camera'}</span>
-                    </div>
-                </>,
-                document.body
-            )}
+                </div>
+                <div className="shot-frame" hidden={!shot} ref={shotFrame}>
+                    <span>{shot ?? 'shot camera'}</span>
+                </div>
+            </DomPortal>
         </>
     );
 }

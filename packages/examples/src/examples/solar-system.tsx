@@ -1,20 +1,34 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Script } from '@playcanvas/react/components';
-import { useApp, useModel } from '@playcanvas/react/hooks';
+import {
+    Application,
+    Camera,
+    DomPortal,
+    Entity,
+    Light,
+    Model,
+    Script,
+    useApp,
+    useAssetStatus,
+    useAssets
+} from '@playcanvas/react';
 import { TONEMAP_NEUTRAL, Vec3 } from 'playcanvas';
 import type { Entity as PcEntity } from 'playcanvas';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { createPortal } from 'react-dom';
 
 import { asset } from '../assets.ts';
-import { Model } from '../lib/Model.tsx';
-import { Wasm } from '../lib/Wasm.tsx';
 import { NormalizeScale, PlanetSpin, PlanetTour, SunGlow, TourStop } from '../scripts/solar-system.mjs';
 
 // The original's <style> block, verbatim. Inlined rather than imported as a stylesheet so that it
 // leaves the document with the page: it styles `body`, `*` and the scrollbars.
 import css from './solar-system.css?inline';
+
+const DECODERS = {
+    basis: {
+        glueUrl: asset('modules/basis/basis.wasm.js'),
+        wasmUrl: asset('modules/basis/basis.wasm.wasm'),
+        fallbackUrl: asset('modules/basis/basis.js')
+    }
+};
 
 /**
  * The original is a document of its own that scrolls. The page every example is served on
@@ -29,7 +43,7 @@ body { overflow-y: visible; }
 `;
 
 /** The original's `pc-app` rule. There is no such element here, so the canvas carries it. */
-const CANVAS = {
+const CANVAS: CSSProperties = {
     display: 'block',
     position: 'fixed',
     inset: 0,
@@ -42,6 +56,7 @@ const CANVAS = {
 /** The bodies, in tour order: one `<pc-asset>` and one `<pc-model>` each in the original. */
 const BODIES = ['sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
 const glb = (name: string) => asset(`models/planets/${name}.glb`);
+const PLANET_ASSETS = BODIES.map((name) => ({ src: glb(name), type: 'container' }));
 
 const SUN_RADIUS = 9;
 const OVERVIEW_POSITION = new Vec3(7, -250, 22);
@@ -77,21 +92,71 @@ const accent = (color: string) => ({ '--accent': color }) as CSSProperties;
 
 export default function SolarSystem() {
     return (
-        <Application style={CANVAS}>
-            <Wasm modules={['Basis']}>
-                <Page />
-            </Wasm>
+        <Application style={CANVAS} decoders={DECODERS}>
+            <Page />
         </Application>
     );
 }
 
 /** `<pc-asset>`: the original's app loads every asset before it builds the scene. */
 function Preload({ src, onLoad }: { src: string; onLoad: () => void }) {
-    const { asset: model } = useModel(src);
+    const { status } = useAssetStatus(src, 'container');
     useEffect(() => {
-        if (model) onLoad();
-    }, [model, onLoad]);
+        if (status === 'loaded') onLoad();
+    }, [status, onLoad]);
     return null;
+}
+
+function Planets({ onReady }: { onReady: (sun: PcEntity) => void }) {
+    const [sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune] = useAssets(PLANET_ASSETS);
+    const sunRef = useRef<PcEntity | null>(null);
+
+    useEffect(() => {
+        if (sunRef.current) onReady(sunRef.current);
+    }, [onReady]);
+
+    return (
+        <>
+            <Model name="sun" asset={sun} ref={sunRef}>
+                <Script script={NormalizeScale} radius={SUN_RADIUS} />
+                <Script script={PlanetSpin} speed={1.5} />
+                <Script script={SunGlow} intensity={6} />
+            </Model>
+            <Model name="mercury" asset={mercury} position={AT.mercury}>
+                <Script script={NormalizeScale} radius={1.05} />
+                <Script script={PlanetSpin} speed={2} />
+            </Model>
+            <Model name="venus" asset={venus} position={AT.venus}>
+                <Script script={NormalizeScale} radius={1.55} />
+                <Script script={PlanetSpin} speed={-1.5} tilt={TILT.venus} />
+            </Model>
+            <Model name="earth" asset={earth} position={AT.earth}>
+                <Script script={NormalizeScale} radius={1.65} />
+                <Script script={PlanetSpin} speed={5} tilt={TILT.earth} />
+            </Model>
+            <Model name="mars" asset={mars} position={AT.mars}>
+                <Script script={NormalizeScale} radius={1.3} />
+                <Script script={PlanetSpin} speed={5} tilt={TILT.mars} />
+            </Model>
+            <Model name="jupiter" asset={jupiter} position={AT.jupiter}>
+                <Script script={NormalizeScale} radius={4.5} />
+                <Script script={PlanetSpin} speed={12} tilt={TILT.jupiter} />
+            </Model>
+            <Model name="saturn" asset={saturn} position={AT.saturn}>
+                <Script script={NormalizeScale} radius={6.2} />
+                <Script script={PlanetSpin} speed={10} tilt={TILT.saturn} />
+                <Script script={TourStop} radius={4.6} />
+            </Model>
+            <Model name="uranus" asset={uranus} position={AT.uranus}>
+                <Script script={NormalizeScale} radius={2.6} />
+                <Script script={PlanetSpin} speed={7} tilt={TILT.uranus} />
+            </Model>
+            <Model name="neptune" asset={neptune} position={AT.neptune}>
+                <Script script={NormalizeScale} radius={2.5} />
+                <Script script={PlanetSpin} speed={7} tilt={TILT.neptune} />
+            </Model>
+        </>
+    );
 }
 
 function Page() {
@@ -99,8 +164,8 @@ function Page() {
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const halo = useRef<HTMLDivElement>(null);
-    const starsFar = useRef<HTMLDivElement>(null);
-    const starsNear = useRef<HTMLDivElement>(null);
+    const [starsFar, setStarsFar] = useState<HTMLDivElement | null>(null);
+    const [starsNear, setStarsNear] = useState<HTMLDivElement | null>(null);
 
     // What the original's script builds in the DOM (the rail's buttons, the bright stars) is
     // state here, drawn as JSX below
@@ -113,24 +178,23 @@ function Page() {
     const camera = useRef<PcEntity>(null);
     const [planets, setPlanets] = useState<PcEntity | null>(null);
     const [loaded, setLoaded] = useState(0);
-    const [bodies, setBodies] = useState<Record<string, PcEntity>>({});
+    const [sunEntity, setSunEntity] = useState<PcEntity | null>(null);
     const preloaded = loaded >= BODIES.length;
-    const ready = Object.keys(bodies).length === BODIES.length;
-    const sunEntity = bodies.sun;
+    const ready = sunEntity !== null;
     const onAsset = useCallback(() => setLoaded((count) => count + 1), []);
-    const onBody = (entity: PcEntity) => setBodies((found) => ({ ...found, [entity.name]: entity }));
 
     // What both halves of the script use, either side of its `await whenReady`
     const tourProgress = useRef(0);
     const remeasure = useRef<(() => void) | null>(null);
 
     useEffect(() => {
+        if (!starsFar || !starsNear) return;
         const sections = Array.from(document.querySelectorAll<HTMLElement>('.section'));
         // eslint-disable-next-line react-hooks/set-state-in-effect -- the sections are only in the document to find once it has mounted
         setSections(sections);
         const starLayers = [
-            { element: starsFar.current!, factor: 0.05, density: 110, alpha: 0.5 },
-            { element: starsNear.current!, factor: 0.12, density: 55, alpha: 0.85 }
+            { element: starsFar, factor: 0.05, density: 110, alpha: 0.5 },
+            { element: starsNear, factor: 0.12, density: 55, alpha: 0.85 }
         ];
 
         // ---- procedural starfield ----
@@ -240,11 +304,11 @@ function Page() {
             window.removeEventListener('resize', onResize);
             document.body.classList.remove('scrolled');
         };
-    }, [app, reducedMotion]);
+    }, [app, reducedMotion, starsFar, starsNear]);
 
     // The rest of the script: what it does once `await whenReady('pc-app')` resolves
     useEffect(() => {
-        if (!ready) return;
+        if (!ready || !sunEntity) return;
 
         document.body.classList.add('ready');
         remeasure.current?.();
@@ -348,57 +412,20 @@ function Page() {
             {/* Bodies: the tour visits this group's children, in order */}
             <Entity name="planets" ref={setPlanets}>
                 {preloaded && (
-                    <>
-                        <Model name="sun" src={glb('sun')} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={SUN_RADIUS} />
-                            <Script script={PlanetSpin} speed={1.5} />
-                            <Script script={SunGlow} intensity={6} />
-                        </Model>
-                        <Model name="mercury" src={glb('mercury')} position={AT.mercury} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={1.05} />
-                            <Script script={PlanetSpin} speed={2} />
-                        </Model>
-                        <Model name="venus" src={glb('venus')} position={AT.venus} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={1.55} />
-                            <Script script={PlanetSpin} speed={-1.5} tilt={TILT.venus} />
-                        </Model>
-                        <Model name="earth" src={glb('earth')} position={AT.earth} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={1.65} />
-                            <Script script={PlanetSpin} speed={5} tilt={TILT.earth} />
-                        </Model>
-                        <Model name="mars" src={glb('mars')} position={AT.mars} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={1.3} />
-                            <Script script={PlanetSpin} speed={5} tilt={TILT.mars} />
-                        </Model>
-                        <Model name="jupiter" src={glb('jupiter')} position={AT.jupiter} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={4.5} />
-                            <Script script={PlanetSpin} speed={12} tilt={TILT.jupiter} />
-                        </Model>
-                        <Model name="saturn" src={glb('saturn')} position={AT.saturn} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={6.2} />
-                            <Script script={PlanetSpin} speed={10} tilt={TILT.saturn} />
-                            <Script script={TourStop} radius={4.6} />
-                        </Model>
-                        <Model name="uranus" src={glb('uranus')} position={AT.uranus} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={2.6} />
-                            <Script script={PlanetSpin} speed={7} tilt={TILT.uranus} />
-                        </Model>
-                        <Model name="neptune" src={glb('neptune')} position={AT.neptune} onReady={onBody}>
-                            <Script script={NormalizeScale} radius={2.5} />
-                            <Script script={PlanetSpin} speed={7} tilt={TILT.neptune} />
-                        </Model>
-                    </>
+                    <Suspense fallback={null}>
+                        <Planets onReady={setSunEntity} />
+                    </Suspense>
                 )}
             </Entity>
-            {createPortal(
+            <DomPortal target={document.body}>
                 <>
                     <style>{css}</style>
                     <style>{FRAME}</style>
 
                     {/* Starfield (procedural - no texture assets) */}
                     <div id="stars" aria-hidden="true">
-                        <div className="star-layer" id="stars-far" ref={starsFar}></div>
-                        <div className="star-layer" id="stars-near" ref={starsNear}>
+                        <div className="star-layer" id="stars-far" ref={setStarsFar}></div>
+                        <div className="star-layer" id="stars-near" ref={setStarsNear}>
                             {brightStars.map((star, index) => (
                                 <div key={index} className="bright-star" style={star}></div>
                             ))}
@@ -435,9 +462,8 @@ function Page() {
                             <div id="loader-fill" style={{ transform: `scaleX(${loaded / BODIES.length})` }}></div>
                         </div>
                     </div>
-                </>,
-                document.body
-            )}
+                </>
+            </DomPortal>
         </>
     );
 }

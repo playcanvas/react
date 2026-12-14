@@ -12,7 +12,7 @@ export default [
         settings: {
             'import/resolver': {
                 node: {
-                    extensions: ['.js', '.ts', '.json']
+                    extensions: ['.js', '.ts', '.tsx', '.json']
                 }
             }
         },

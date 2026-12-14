@@ -2,8 +2,7 @@
 // The original builds its scene with the DOM API (`document.createElement('pc-entity')`) instead
 // of markup. The React counterpart is building it with the engine API instead of JSX: a component
 // inside <Application> gets the app from `useApp()` and creates the entities itself.
-import { Application } from '@playcanvas/react';
-import { useApp } from '@playcanvas/react/hooks';
+import { Application, useApp } from '@playcanvas/react';
 import { Color, Entity, Script } from 'playcanvas';
 import { useEffect } from 'react';
 

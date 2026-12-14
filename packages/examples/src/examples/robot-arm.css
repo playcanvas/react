@@ -1,0 +1,212 @@
+/* Transport bar. Glass recipe copied from example.css's .example-button, applied once
+   to the panel. */
+.anim-bar {
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 620px;
+    padding: 0 10px;
+    background-color: rgba(18, 18, 18, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: rgba(255, 255, 255, 0.92);
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+    .anim-bar {
+        background-color: rgba(18, 18, 18, 0.88);
+    }
+}
+
+.anim-ctl {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: 600 13px/1 inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.anim-ctl:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.anim-ctl:focus-visible,
+.anim-select:focus-visible,
+.anim-scrub:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: -2px;
+}
+
+.anim-ctl.active {
+    color: #ff8533;
+}
+
+.anim-check {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font: 600 13px/1 inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.anim-check:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.anim-check input {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: #f60;
+    cursor: pointer;
+}
+
+.anim-check input:focus-visible {
+    outline: 2px solid #ff8533;
+    outline-offset: 2px;
+}
+
+/* Inlined masks rather than new files in img/ - see example.css for the icon pattern */
+.anim-ctl.icon {
+    width: 36px;
+    padding: 0;
+}
+
+.anim-ctl.icon::before {
+    content: "";
+    width: 20px;
+    height: 20px;
+    background-color: currentColor;
+    -webkit-mask: center / 20px 20px no-repeat;
+    mask: center / 20px 20px no-repeat;
+}
+
+.anim-ctl.icon-play::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E");
+}
+
+.anim-ctl.icon-pause::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zm8 0h4v14h-4z'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zm8 0h4v14h-4z'/%3E%3C/svg%3E");
+}
+
+.anim-select {
+    flex: 0 0 auto;
+    height: 40px;
+    padding: 0 26px 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.08);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    background-size: 12px;
+    color: inherit;
+    font: 600 13px/1 inherit;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.anim-select:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* The popup list is drawn by the OS, so it needs its own colors */
+.anim-select option {
+    background: #1b1b1b;
+    color: #fff;
+}
+
+/* Button-height hit area around a hairline rail */
+.anim-scrub {
+    display: flex;
+    flex: 1 1 90px;
+    align-items: center;
+    min-width: 60px;
+    height: 40px;
+    padding: 0 4px;
+    border-radius: 6px;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.anim-rail {
+    position: relative;
+    width: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.anim-fill {
+    position: relative;
+    width: 0;
+    height: 100%;
+    border-radius: 2px;
+    background: #f60;
+}
+
+.anim-fill::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -6px;
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: #ff8533;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.anim-readout {
+    flex: 0 0 auto;
+    min-width: 84px;
+    font: 600 11px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+/* Too narrow for one row: the scrubber takes a row of its own, under the controls */
+@media (max-width: 720px) {
+    .anim-bar {
+        max-width: none;
+        flex-wrap: wrap;
+        padding: 6px 8px;
+        gap: 6px;
+    }
+
+    .anim-scrub {
+        order: 10;
+        flex-basis: 100%;
+        height: 26px;
+    }
+}

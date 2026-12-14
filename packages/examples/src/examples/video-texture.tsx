@@ -1,16 +1,33 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Script } from '@playcanvas/react/components';
+import { Application, Camera, Entity, Environment, Light, Model, Script, useAssets } from '@playcanvas/react';
 import { SHADOW_VSM_16F, Vec2, Vec3 } from 'playcanvas';
 import type { Script as PcScript } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { ShadowCatcher } from 'playcanvas/scripts/esm/shadow-catcher.mjs';
 
 import { asset } from '../assets.ts';
-import { Model } from '../lib/Model.tsx';
-import { Sky } from '../lib/Sky.tsx';
-import { Wasm } from '../lib/Wasm.tsx';
 import { XrScripts } from '../lib/XrScripts.tsx';
 import { VideoTexture as VideoTextureScript } from '../scripts/video-texture.mjs';
+
+const DECODERS = {
+    basis: {
+        glueUrl: asset('modules/basis/basis.wasm.js'),
+        wasmUrl: asset('modules/basis/basis.wasm.wasm'),
+        fallbackUrl: asset('modules/basis/basis.js')
+    },
+    draco: {
+        jsUrl: asset('modules/draco/draco.wasm.js'),
+        wasmUrl: asset('modules/draco/draco.wasm.wasm')
+    }
+};
+
+const SCENE_ASSETS = [
+    {
+        src: asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp'),
+        type: 'texture',
+        options: { encoding: 'rgbe' as const }
+    },
+    { src: asset('models/vintage-pc.glb'), type: 'container' }
+] as const;
 
 const FOCUS = new Vec3(0, 0.225, 0);
 const PITCH_RANGE = new Vec2(-90, 0);
@@ -27,14 +44,18 @@ const cleanUpOnDestroy = (script: PcScript | null) => {
 
 export default function VideoTexture() {
     return (
-        <Application>
-            <Sky
-                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
-                encoding="rgbe"
-                enabled={false}
-                intensity={0.5}
-                lighting
-            />
+        <Application decoders={DECODERS}>
+            <Scene />
+        </Application>
+    );
+}
+
+function Scene() {
+    const [sky, pc] = useAssets(SCENE_ASSETS);
+
+    return (
+        <>
+            <Environment src={sky} encoding="rgbe" lighting showSkybox={false} skyboxIntensity={0.5} />
             <Entity name="camera-root">
                 <Entity name="camera" position={[-0.6, 0.3, 0.85]}>
                     <Camera />
@@ -60,19 +81,17 @@ export default function VideoTexture() {
                     vsmBlurSize={16}
                 />
             </Entity>
-            <Wasm modules={['Basis', 'DracoDecoderModule']}>
-                <Model name="pc" src={asset('models/vintage-pc.glb')}>
-                    <Script
-                        ref={cleanUpOnDestroy}
-                        script={VideoTextureScript}
-                        materialName="Screen"
-                        url={asset('videos/doom.mp4')}
-                    />
-                </Model>
-            </Wasm>
+            <Model name="pc" asset={pc}>
+                <Script
+                    ref={cleanUpOnDestroy}
+                    script={VideoTextureScript}
+                    materialName="Screen"
+                    url={asset('videos/doom.mp4')}
+                />
+            </Model>
             <Entity name="shadow-catcher">
                 <Script script={ShadowCatcher} scale={CATCHER_SCALE} />
             </Entity>
-        </Application>
+        </>
     );
 }

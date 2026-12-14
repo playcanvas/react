@@ -1,10 +1,18 @@
 'use client';
 
-import { Application, Entity } from '@playcanvas/react';
-import { GSplat } from '@playcanvas/react/components';
-import { useApp, useSplat } from '@playcanvas/react/hooks';
-import { RESOLUTION_AUTO, FILLMODE_NONE } from 'playcanvas';
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import {
+    AppBase,
+    Entity,
+    GSplat,
+    getAssetCache,
+    splatPreset,
+    useApp,
+    useAssetStatus,
+    useSplat
+} from '@playcanvas/react/core';
+import type { AssetSource } from '@playcanvas/react/core';
+import type { AppBase as PcAppBase } from 'playcanvas';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { TooltipProvider } from '@components/ui/tooltip';
 import { cn } from '@lib/utils';
@@ -93,32 +101,52 @@ export type SplatViewerProps = SplatViewerComponentProps &
         children?: React.ReactNode;
     };
 
-const identity = (a: unknown) => a;
+const identity = (url: string) => url;
 
-function SplatComponent({ src, variant = 'neutral', onAssetProgress }: SplatViewerComponentProps) {
-    const isObject = typeof src === 'object';
-    const { asset, error, subscribe } = useSplat(
-        isObject ? 'vfs://force-use-sogs-parser.json' : src,
-        isObject ? { data: src, options: { mapUrl: identity } } : {}
-    );
+function resolveSplatSource(src: string | Record<string, unknown>): AssetSource {
+    if (typeof src === 'object' && src !== null) {
+        return {
+            url: 'vfs://force-use-sogs-parser.json',
+            contents: src,
+            mapUrl: identity
+        };
+    }
+    return src;
+}
+
+function AssetProgressBridge({
+    source,
+    onAssetProgress
+}: {
+    source: AssetSource;
+    onAssetProgress?: (progress: number) => void;
+}) {
+    const status = useAssetStatus(source, 'gsplat');
+
+    useEffect(() => {
+        onAssetProgress?.(status.progress);
+    }, [status.progress, onAssetProgress]);
+
+    return null;
+}
+
+function SplatComponent({
+    source,
+    variant = 'neutral'
+}: {
+    source: AssetSource;
+    variant?: SplatViewerComponentProps['variant'];
+}) {
+    const asset = useSplat(source);
 
     const { isInteracting } = useAssetViewer();
     const { isPlaying } = useTimeline();
     const app = useApp();
 
-    // unload the asset when the component is unmounted
-    useEffect(() => {
-        return () => asset?.unload();
-    }, [asset]);
-
-    useEffect(() => {
-        return subscribe(({ progress }) => onAssetProgress?.(progress));
-    }, [subscribe, onAssetProgress]);
-
     // Hide the cursor when the timeline is playing and the user is not interacting
     useEffect(() => {
         if (app.graphicsDevice.canvas) {
-            // eslint-disable-next-line react-hooks/immutability -- this effect synchronizes the engine canvas cursor
+            // eslint-disable-next-line react-hooks/immutability, react-compiler/react-compiler -- this effect synchronizes the engine canvas cursor
             app.graphicsDevice.canvas.style.cursor = isPlaying && !isInteracting ? 'none' : 'grab';
         }
     }, [isInteracting, app, isPlaying]);
@@ -147,17 +175,9 @@ function SplatComponent({ src, variant = 'neutral', onAssetProgress }: SplatView
         };
     }, [app, isPlaying, isInteracting]);
 
-    if (error) throw new Error(error);
-    if (!asset) return null;
-
     return (
         <>
-            {
-                // type === 'animation' ? <AnimationCamera fov={30} track={track} /> :
-                // type === 'orbit' ? <InteractiveCamera fov={30} /> :
-                // <InteractiveCamera fov={30} type={type} />
-                <SmartCamera fov={30} variant={variant} />
-            }
+            <SmartCamera fov={30} variant={variant} />
             <Entity rotation={[0, 0, 180]}>
                 <GSplat asset={asset} />
             </Entity>
@@ -179,11 +199,30 @@ export function SplatViewer({
     mode = 'orbit',
     defaultMode = 'orbit',
     onTypeChange,
+    onAssetProgress: onAssetProgressProp,
     className,
     children
 }: SplatViewerProps) {
     const [subscribe, notify] = useSubscribe<number>();
-    const onAssetProgress = useCallback((progress: number) => notify(progress), [src, notify]);
+    const [app, setApp] = useState<PcAppBase | null>(null);
+    const onAssetProgress = useCallback(
+        (progress: number) => {
+            notify(progress);
+            onAssetProgressProp?.(progress);
+        },
+        [notify, onAssetProgressProp]
+    );
+
+    const assetSource = useMemo(() => resolveSplatSource(src), [src]);
+
+    // Stream aggregate cache progress while SplatComponent is suspended behind AppBase's fallback
+    useEffect(() => {
+        if (!app) return;
+        const cache = getAssetCache(app);
+        return cache.subscribeProgress(() => {
+            onAssetProgress(cache.getProgress());
+        });
+    }, [app, onAssetProgress]);
 
     const isControlled = !mode;
     const containerRef = useRef<HTMLDivElement>(null!);
@@ -208,17 +247,17 @@ export function SplatViewer({
                 setMode={setCameraMode}
                 subscribe={subscribe}
             >
-                <Suspense fallback={<PosterComponent poster={poster} />}>
-                    <Application
-                        fillMode={FILLMODE_NONE}
-                        resolutionMode={RESOLUTION_AUTO}
-                        autoRender={false}
-                        graphicsDeviceOptions={{ antialias: false }}
-                    >
-                        <SplatComponent src={src} onAssetProgress={onAssetProgress} variant={variant} />
-                    </Application>
-                    <TooltipProvider>{children}</TooltipProvider>
-                </Suspense>
+                <AppBase
+                    presets={splatPreset}
+                    frameloop="demand"
+                    graphicsDeviceOptions={{ antialias: false }}
+                    fallback={poster ? <PosterComponent poster={poster} /> : undefined}
+                    onReady={setApp}
+                >
+                    <AssetProgressBridge source={assetSource} onAssetProgress={onAssetProgress} />
+                    <SplatComponent source={assetSource} variant={variant} />
+                </AppBase>
+                <TooltipProvider>{children}</TooltipProvider>
                 <HelpDialog />
             </AssetViewerProvider>
         </div>

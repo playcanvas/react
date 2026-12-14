@@ -1,21 +1,9 @@
-'use client';
+export * from './core.ts';
 
-export { Application, ApplicationWithoutCanvas } from './Application.tsx';
-export { Container } from './Container.tsx';
-export { Entity } from './Entity.tsx';
-
-// GLTF Scene Modification API
-export { Gltf, Modify, useEntity } from './gltf/index.ts';
-
-export type {
-    GltfProps,
-    Rule,
-    Action,
-    MergedRule,
-    ModifyNodeProps,
-    ModifyLightProps,
-    ModifyRenderProps,
-    ModifyCameraProps,
-    PathPredicate,
-    EntityMetadata
-} from './gltf/index.ts';
+// react-dom boundary & Single-Tree DOM Overlays
+export { Application, ApplicationWithoutCanvas } from './dom/Application.tsx';
+export type { ApplicationProps, ApplicationWithoutCanvasProps } from './dom/Application.tsx';
+export { DomPortal, Html, OverlayHost } from './dom/Html.tsx';
+export type { DomPortalProps, HtmlProps, OverlayHostProps } from './dom/Html.tsx';
+export { OverlayStoreContext, createOverlayStore } from './dom/overlay-store.ts';
+export type { OverlayEntry, OverlayStore } from './dom/overlay-store.ts';

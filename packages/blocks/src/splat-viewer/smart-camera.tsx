@@ -1,8 +1,6 @@
 'use client';
 
-import { Entity } from '@playcanvas/react';
-import { Camera, Script } from '@playcanvas/react/components';
-import { useApp, useParent } from '@playcanvas/react/hooks';
+import { Camera, Entity, Script, useApp, useInvalidate } from '@playcanvas/react/core';
 import type { Entity as PcEntity } from 'playcanvas';
 import { Vec3 } from 'playcanvas';
 // @ts-expect-error there is no type definition for the camera-controls script
@@ -39,27 +37,22 @@ type CameraControlsProps = {
     animate?: boolean;
 };
 
+type CameraControlsScript = {
+    focus: (point: Vec3, smooth?: boolean) => void;
+};
+
 function CameraController({ focus = [0, 0, 0], distance = 0, animate = false, ...props }: CameraControlsProps) {
-    const entity = useParent();
+    const controlsRef = useRef<CameraControlsScript | null>(null);
+    const invalidate = useInvalidate();
 
     useEffect(() => {
-        /**
-         * FIXME:
-         * `cameraControls` name will be mangled in many bundlers. This needs to be updated when
-         * PlayCanvas engine > v2.7.5 is released. See https://github.com/playcanvas/engine/pull/7593
-         */
-        // @ts-expect-error CameraControls is not defined in the script
-        const controls = (entity.script?.cameraControls || entity.script?._CameraControls) as CameraControls;
-        if (controls) {
-            controls.focus(new Vec3().fromArray(focus), false);
+        if (controlsRef.current) {
+            controlsRef.current.focus(new Vec3().fromArray(focus), false);
+            invalidate();
         }
-    }, [focus, distance, animate]);
+    }, [focus, distance, animate, invalidate]);
 
-    return (
-        <>
-            <Script script={CameraControls} rotateSpeed={0.5} rotateDamping={0.985} {...props} />
-        </>
-    );
+    return <Script ref={controlsRef} script={CameraControls} rotateSpeed={0.5} rotateDamping={0.985} {...props} />;
 }
 
 export function SmartCamera({
@@ -77,15 +70,16 @@ export function SmartCamera({
     const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [shouldUseRenderOnCameraChange, setShouldUseRenderOnCameraChange] = useState(false);
     const app = useApp();
+    const invalidate = useInvalidate();
     const initialPoseRef = useRef<PoseType | null>(null);
 
     useEffect(() => {
         timeoutRef.current = setTimeout(() => {
             setShouldUseRenderOnCameraChange(true);
-            app.renderNextFrame = true;
+            invalidate();
         }, 200);
         return () => clearTimeout(timeoutRef.current!);
-    });
+    }, [invalidate]);
 
     // eslint-disable-next-line react-hooks/refs -- the camera hook consumes the existing imperative entity ref
     useRenderOnCameraChange(shouldUseRenderOnCameraChange ? entityRef.current : null);
@@ -105,15 +99,15 @@ export function SmartCamera({
 
         // eslint-disable-next-line react-hooks/set-state-in-effect -- the engine-derived pose initializes camera state
         setPose(initialPose);
-        if (!animation) {
+        setAnimation((prev) => {
+            if (prev) return prev;
             const actualPose = new Pose().fromLookAt(
                 new Vec3().fromArray(initialPose.position),
                 new Vec3().fromArray(initialPose.target)
             );
-            const track = createRotationTrack(actualPose);
-            setAnimation(track);
-        }
-    }, [app]);
+            return createRotationTrack(actualPose);
+        });
+    }, [app, fov]);
 
     // Expose reset functionality through callback
     useEffect(() => {
@@ -125,11 +119,11 @@ export function SmartCamera({
             setPose(computeStartingPose(app, fov));
 
             // Force a render
-            app.renderNextFrame = true;
+            invalidate();
         });
 
         return unsubscribe;
-    }, [subscribeCameraReset]);
+    }, [subscribeCameraReset, app, fov, invalidate]);
 
     // Listen to timeline changes
     useEffect(() => {
@@ -138,6 +132,7 @@ export function SmartCamera({
         const pose = new Pose();
         // const rot = new Quat();
         const unsub = subscribe((t) => {
+            // eslint-disable-next-line react-compiler/react-compiler -- AnimCamera is an imperative engine animation controller
             animation.cursor.value = t * animation.frameRate;
             animation.update();
             animation.getPose(pose);
@@ -145,6 +140,7 @@ export function SmartCamera({
             //   if (mode === "animation") {
             entityRef.current?.setPosition(animation.position);
             entityRef.current?.setRotation(pose.rotation);
+            invalidate();
 
             //   } else if (mode === "transition") {
             // // blend from previous to this
@@ -165,7 +161,7 @@ export function SmartCamera({
         });
 
         return unsub;
-    }, [mode, animation, isPlaying]);
+    }, [mode, animation, isPlaying, subscribe, invalidate]);
 
     // When timeline starts playing, begin transition
     //   useEffect(() => {

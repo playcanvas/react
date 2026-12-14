@@ -1,4 +1,4 @@
-import { Script } from '@playcanvas/react/components';
+import { Script } from '@playcanvas/react/core';
 // @ts-expect-error There is no type definition for the camera-frame script
 import { CameraFrame } from 'playcanvas/scripts/esm/camera-frame.mjs';
 import type { FC } from 'react';

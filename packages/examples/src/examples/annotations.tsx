@@ -1,5 +1,4 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Script } from '@playcanvas/react/components';
+import { Application, Camera, Entity, Environment, Light, Model, Script, Sky, useAssets } from '@playcanvas/react';
 import { SHADOW_VSM_16F, Vec2, Vec3 } from 'playcanvas';
 import { Annotation, AnnotationManager } from 'playcanvas/scripts/esm/annotations.mjs';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
@@ -7,10 +6,24 @@ import { Bloom, CameraFrame, Grading, Rendering, Ssao, Vignette } from 'playcanv
 import { ShadowCatcher } from 'playcanvas/scripts/esm/shadow-catcher.mjs';
 
 import { asset } from '../assets.ts';
-import { Model } from '../lib/Model.tsx';
-import { Sky } from '../lib/Sky.tsx';
-import { Wasm } from '../lib/Wasm.tsx';
 import { XrScripts } from '../lib/XrScripts.tsx';
+
+const DECODERS = {
+    basis: {
+        glueUrl: asset('modules/basis/basis.wasm.js'),
+        wasmUrl: asset('modules/basis/basis.wasm.wasm'),
+        fallbackUrl: asset('modules/basis/basis.js')
+    },
+    draco: {
+        jsUrl: asset('modules/draco/draco.wasm.js'),
+        wasmUrl: asset('modules/draco/draco.wasm.wasm')
+    }
+};
+
+const ASSETS = [
+    { src: asset('skies/shanghai-riverside-4k.rgbe.webp'), type: 'texture', options: { encoding: 'rgbe' as const } },
+    { src: asset('models/jet-fighter.glb'), type: 'container' }
+] as const;
 
 const FOCUS = new Vec3(1.2, 1.6, 0);
 const PITCH_RANGE = new Vec2(-90, 0);
@@ -49,15 +62,19 @@ const VIGNETTE = Object.assign(new Vignette(), {
 
 export default function Annotations() {
     return (
-        <Application>
-            <Sky
-                src={asset('skies/shanghai-riverside-4k.rgbe.webp')}
-                encoding="rgbe"
-                type="dome"
-                center={[0, 0.1, 0]}
-                scale={[50, 50, 50]}
-                lighting
-            />
+        <Application decoders={DECODERS}>
+            <Scene />
+        </Application>
+    );
+}
+
+function Scene() {
+    const [sky, jetFighter] = useAssets(ASSETS);
+
+    return (
+        <>
+            <Environment src={sky} encoding="rgbe" lighting />
+            <Sky type="dome" center={[0, 0.1, 0]} scale={[50, 50, 50]} />
             <Entity name="camera-root">
                 <Entity name="camera" position={[8, 3.3, 9.5]}>
                     <Camera />
@@ -90,9 +107,7 @@ export default function Annotations() {
             </Entity>
             <Entity name="jet-fighter" position={[-2, 1.6, 0]} rotation={[0, 0, 3]}>
                 <Script script={AnnotationManager} />
-                <Wasm modules={['Basis', 'DracoDecoderModule']}>
-                    <Model src={asset('models/jet-fighter.glb')} />
-                </Wasm>
+                <Model asset={jetFighter} />
                 <Entity name="annotation1" position={[5.5, 1.2, 0]}>
                     <Script
                         script={Annotation}
@@ -153,6 +168,6 @@ export default function Annotations() {
             <Entity name="shadow-catcher">
                 <Script script={ShadowCatcher} scale={CATCHER_SCALE} />
             </Entity>
-        </Application>
+        </>
     );
 }

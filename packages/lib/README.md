@@ -4,140 +4,204 @@
 [![Issues](https://img.shields.io/github/issues/playcanvas/react?style=flat&colorA=333333&colorB=444444)](https://github.com/playcanvas/react)
 [![pkg.pr.new](https://pkg.pr.new/badge/playcanvas/react)](https://pkg.pr.new/~/playcanvas/react)
 
-## @playcanvas/react
+# @playcanvas/react
 
-_⚡ A full-featured library for interactive 3D in React._
+_A custom React 19 renderer for PlayCanvas — build interactive 3D, Gaussian splat, physics, audio, and UI experiences declaratively._
 
-@playcanvas/react is a thin wrapper around PlayCanvas - a batteries included library for building interactive 3D content in React. Designed to get you up and running fast.
+`@playcanvas/react` 1.0 reconciles JSX directly to PlayCanvas's scene graph, component systems, resources, and singletons via a dedicated `react-reconciler` host. It supports WebGPU and WebGL2, ships modular tree-shakable presets, and runs identically in browsers and headless Node tests.
 
-<img src="https://github.com/user-attachments/assets/4e652314-8540-41ba-ba90-7ffba9f1731d" />
+## Highlights
 
-## Why PlayCanvas React?
+- **Custom React 19 Reconciler** — Zero DOM wrappers around 3D entities, native React 19 `ref`s, React StrictMode and `<Activity>` safety, and clean default-restoration when props are removed.
+- **3 Clean Entry Points** — `@playcanvas/react` (batteries-included `<Application>` + `<Html>`/`<DomPortal>`), `@playcanvas/react/core` (zero-`react-dom` `<AppBase>`, `createRoot`, and presets), and `@playcanvas/react/testing` (pure-Node `NullGraphicsDevice` test harness).
+- **Modular Tree-Shakable Presets** — `fullPreset`, `standard3dPreset`, `splatPreset`, `physicsPreset`, `audioPreset`, `uiPreset`, and `composePresets(...)` so you only ship the PlayCanvas systems you use.
+- **Complete ECS Coverage (19 Components + Compound Sub-Items)** — `<Camera>`, `<Light>`, `<Render>`, `<GSplat>`, `<ParticleSystem>`, `<AudioListener>`, `<Sound>` + `<Sound.Slot>`, `<Sprite>` + `<Sprite.Clip>`, `<Anim>` + `<Anim.Clip>` + `<Anim.Layer>`, `<Collision>`, `<RigidBody>`, `<Joint>`, `<Screen>`, `<Element>`, `<Button>`, `<LayoutGroup>`, `<LayoutChild>`, `<ScrollView>`, `<Scrollbar>`.
+- **Declarative Models & Materials** — `<Model>`, `<Node>`, `<Nodes match="...">`, `<StandardMaterial>`, `<ShaderMaterial>`, `useMaterial`, `useShaderMaterial`, and scene singletons `<Scene>`, `<Environment>`, `<Sky>`, `<Fog>`.
+- **Type-Safe `<Script<T>>`** — Infers writable attributes and `ref` types directly from PlayCanvas `Script` classes.
+- **Suspense-First Asset Hooks** — `useModel`, `useSplat`, `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`, `useAsset`, `useAssets`, plus `{ lazy: true }`, `useAssetStatus`, `useLoadingProgress`, and `configureDecoders`.
+- **Frame Loop Control** — `frameloop="always" | "demand" | "manual"` with `useUpdate`, `useInvalidate`, and `useAdvance`.
+- **Transactional Physics** — Batches `collision`, `rigidbody`, and `joint` additions, updates, and removals per commit in strict topological order (safe with compound colliders and StrictMode).
+- **Single-Tree DOM Overlays** — `<Html>` (3D-projected labels with optional occlusion) and `<DomPortal>` render inside `<Application>`'s outer DOM tree with full React Context continuity.
 
-**@playcanvas/react is designed to get you building fast** — without the usual mess of wiring together separate libraries for physics, input or asset management. It's a complete, batteries-included toolkit for interactive 3D experiences in React.
+## Installation
 
-It's built around PlayCanvas - a battle-tested, real-time 3D engine and ships with powerful built-in features out of the box.
-
-<p>  
-  <a href="https://playcanvas-react.vercel.app/examples/motion">
-    <img src="https://github.com/user-attachments/assets/f7be5ba5-69ae-454e-b730-f37a4b4f37ef" width="49%" style="margin: 6px;" />
-  </a>
-  <a href="https://playcanvas-react.vercel.app/examples/model-viewer">
-    <img src="https://github.com/user-attachments/assets/fc90d53e-0d7f-485a-9d14-855d1662bc89" width="49%" style="margin: 6px;" />
-  </a>
-  <a href="https://playcanvas-react.vercel.app/examples/physics">
-    <img src="https://github.com/user-attachments/assets/084fc21a-8efa-4967-9e50-e9520a627e8c" width="49%" style="margin: 6px;" />
-  </a>
-  <a href="https://stackblitz.com/edit/pc-react-tick-tock?file=src%2FScene.tsx">
-    <img src="https://github.com/user-attachments/assets/66eab2db-197f-4f66-b159-cf62eba8a928" width="49%" style="margin: 6px;" />
-  </a>
-</p>
-
-### Features
-
-- 🎭 Simple Scene API
-- ⏳ Suspenseful Asset loading
-- ️👆 Pointer Events
-- 🛠️ Physics out of the box
-- ⚡ Script component
-- 🏗️ Entity Component System
-
-## Getting Started
-
-⚡ Start building in minutes with our [Getting Started guide](https://developer.playcanvas.com/user-manual/playcanvas-react/getting-started).
-
-### Quick Start
-
-Create a new @playcanvas/react project and follow the instructions:
+`@playcanvas/react` 1.0 requires React 19 (`>=19.3.0`) and PlayCanvas `>=2.24.0`:
 
 ```bash
-npm create playcanvas@latest my-app -- -f react
+npm install @playcanvas/react playcanvas react react-dom
 ```
 
-### Manual Installation
-
-Or install in an existing project with your favorite package manager:
-
-**npm**
+For physics (`<Application physics>`), optionally install `sync-ammo` (or pass custom Ammo WASM URLs via `physics={{ glueUrl, wasmUrl }}`):
 
 ```bash
-npm install @playcanvas/react
+npm install sync-ammo
 ```
 
-### Show me the code
+## Quick Start
 
-Here's how you render a sphere.
+```tsx
+import {
+    Application,
+    Camera,
+    Entity,
+    Environment,
+    Light,
+    Model,
+    Node,
+    Render,
+    Script,
+    StandardMaterial,
+    useModel,
+    useTexture
+} from '@playcanvas/react';
+import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 
-```jsx
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Render } from '@playcanvas/react/components';
-import { OrbitControls } from '@playcanvas/react/scripts';
+function SceneContent() {
+    const sky = useTexture('/skies/studio.rgbe.webp', { encoding: 'rgbe' });
+    const model = useModel('/models/shoe.glb');
 
-export function AssetViewer() {
+    return (
+        <>
+            <Environment src={sky} encoding="rgbe" lighting />
+            <Entity name="camera" position={[0, 1.5, 4]}>
+                <Camera clearColor="#11151c" />
+                <Script script={CameraControls} />
+            </Entity>
+            <Entity name="light" rotation={[45, 30, 0]}>
+                <Light type="directional" castShadows />
+            </Entity>
+            <Model name="shoe" asset={model}>
+                <Node name="Laces">
+                    <StandardMaterial slot="index:0" diffuse="#ff6600" metalness={0} gloss={0.3} />
+                </Node>
+            </Model>
+            <Entity name="floor" position={[0, -0.5, 0]} scale={[10, 1, 10]}>
+                <Render type="box">
+                    <StandardMaterial diffuse="#22252b" metalness={0} gloss={0.2} />
+                </Render>
+            </Entity>
+        </>
+    );
+}
+
+export function App() {
     return (
         <Application>
-            <Entity position={[0, 2, 0]}>
-                <Camera />
-                <OrbitControls />
-            </Entity>
-            <Render type="sphere" />
+            <SceneContent />
         </Application>
     );
 }
 ```
 
-Et voilà! ✨
+## Modular Entry Points & Presets
 
-## Ready to build something?
+For minimal bundle size (e.g., a Gaussian splat viewer or zero-`react-dom` custom host), import from `@playcanvas/react/core` and pick only the presets you need:
 
-Now you've got the tools you're ready to start building. Start with the [Getting Started](https://developer.playcanvas.com/user-manual/playcanvas-react/getting-started) for a step-by-step intro, or jump straight into the [Playground](https://playcanvas-react.vercel.app/examples) to explore real examples in action.
+```tsx
+import { AppBase, Camera, Entity, GSplat, splatPreset, useSplat } from '@playcanvas/react/core';
 
-- [Hello World](https://playcanvas-react.vercel.app/examples/hello-world)
-- [Loading a 3D model](https://playcanvas-react.vercel.app/examples/load-a-3D-model)
-- [Interaction](https://playcanvas-react.vercel.app/examples/pointer-events)
-- [Physics](https://playcanvas-react.vercel.app/examples/physics)
-- [Splats](https://playcanvas-react.vercel.app/examples/splats)
+function SplatScene() {
+    const splat = useSplat('/splats/scene.sog');
+    return (
+        <>
+            <Entity position={[0, 1, 4]}>
+                <Camera clearColor="#000000" />
+            </Entity>
+            <Entity>
+                <GSplat asset={splat} />
+            </Entity>
+        </>
+    );
+}
 
-You can also jump straight into the [docs](https://developer.playcanvas.com/user-manual/playcanvas-react) or [api](https://developer.playcanvas.com/user-manual/playcanvas-react/api).
-
-## Who’s building with @playcanvas/react?
-
-Developers and studios are already using @playcanvas/react in production
-
-- ⚡ Snap AI uses @playcanvas/react to build real-time 3D interfaces inside their next-gen tools.
-- ✨ Your project here? [Submit a PR](https://github.com/playcanvas/react/compare) and we’ll feature it below.
-
-## AI Ready
-
-Every component comes with MDC rules for autocompletion, documentation, and AI integration — ready for use in tools like Cursor or Windsurf.
-
-Coding agents: start from the [PlayCanvas React guides index](https://developer.playcanvas.com/user-manual/react/llms.txt), which links a Markdown version of every page.
-
-### Install AI Rules for @playcanvas/react
-
-```bash
-mkdir -p .cursor/rules && curl -s https://developer.playcanvas.com/user-manual/playcanvas-react/rules -o .cursor/rules/playcanvas-react.mdc
+export function SplatViewer() {
+    return (
+        <AppBase presets={splatPreset} frameloop="demand">
+            <SplatScene />
+        </AppBase>
+    );
+}
 ```
 
-### Install AI Rules for Blocks
+## Headless Testing (`@playcanvas/react/testing`)
 
-To install rules for PlayCanvas Blocks:
+Test scenes, scripts, pointer events, and animations in pure Node with real PlayCanvas `AppBase` + `NullGraphicsDevice` (no jsdom, no mocks):
 
-```bash
-npx shadcn@latest add https://developer.playcanvas.com/user-manual/playcanvas-react/r/blocks.json
+```tsx
+import { Entity, Render } from '@playcanvas/react/core';
+import { createTestRoot } from '@playcanvas/react/testing';
+
+const root = createTestRoot();
+await root.render(
+    <Entity name="box" position={[1, 2, 3]}>
+        <Render type="box" />
+    </Entity>
+);
+
+const box = root.app.root.findByName('box');
+root.stepFrame(1 / 60);
+await root.unmount();
 ```
 
-This installs the rules for the registry and for @playcanvas/react and adds them to your project.
+## Migrating from 0.x to 1.0 (AI Migration Prompt)
 
-[Grab the rules manually here](https://developer.playcanvas.com/user-manual/playcanvas-react/rules) if you prefer.
+`@playcanvas/react` 1.0 replaces the 0.x React-DOM wrapper architecture with a native React 19 reconciler and flattens all imports onto `@playcanvas/react` (plus `/core` and `/testing`).
+
+### Key Breaking Changes (0.x → 1.0)
+
+| 0.x                                                         | 1.0                                                                                                         |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `@playcanvas/react/components`, `/hooks`, `/utils`          | Single root import: `@playcanvas/react` (or `@playcanvas/react/core`)                                       |
+| `const { asset } = useModel(url); if (!asset) return null;` | `const asset = useModel(url);` (Suspense with React 19 `use()`; pass `{ lazy: true }` to opt out)           |
+| `useAssets` (not available)                                 | `useAssets([{ src, type, options }, ...])` for parallel loading                                             |
+| `<Application usePhysics>`                                  | `<Application physics>` or `<Application physics={{ gravity, glueUrl, wasmUrl }}>`                          |
+| `<EnvAtlas asset={...} />` / manual sky setup               | `<Environment src={hdr} encoding="rgbe" lighting />` + `<Sky type="dome" />`                                |
+| `<Gltf>` / `<Modify.Node path="a.b">`                       | `<Model asset={asset}>` + `<Node path="a/b">` or `<Node name="b" index={0}>` + `<Nodes match="**[render]">` |
+| `<Render type="asset" asset={modelAsset} />`                | `<Model asset={modelAsset} />` (for GLB/glTF containers)                                                    |
+| `<Sound>` + `<SoundSlot>`                                   | `<Sound>` + `<Sound.Slot>`                                                                                  |
+| `<Anim>` (single clip)                                      | `<Anim>` + `<Anim.Clip>` + `<Anim.Layer>`                                                                   |
+| `<Sprite>` (no clips)                                       | `<Sprite>` + `<Sprite.Clip>`                                                                                |
+| `usePhysics().isPhysicsLoaded`                              | `usePhysics()` (returns `boolean`)                                                                          |
+| `useParent()`                                               | Native React 19 `ref` on `<Entity>` / `<Node>` or component                                                 |
+| `createPortal(..., document.body)`                          | `<DomPortal target={document.body}>` or `<Html>` for 3D-tracked overlays                                    |
+| Manual `dracoInitialize` / `basisInitialize`                | `<Application decoders={{ draco: { jsUrl, wasmUrl }, basis: { glueUrl, wasmUrl, fallbackUrl } }}>`          |
+| `React.forwardRef` wrappers                                 | React 19 native `ref` prop directly on all components                                                       |
+
+### Copy-Paste Prompt for Coding Agents
+
+```text
+Migrate this codebase from @playcanvas/react 0.x to @playcanvas/react 1.0:
+1. Consolidate all imports from '@playcanvas/react/components', '@playcanvas/react/hooks', and '@playcanvas/react/utils' into '@playcanvas/react' (or '@playcanvas/react/core' for zero-react-dom bundles).
+2. Update asset hooks (useModel, useTexture, useSplat, useEnvAtlas, useAudio, useFont, useAsset): they now suspend via React 19 use() and return the PlayCanvas Asset directly (not { asset, loading, error }). Remove null-guard boilerplate and combine multiple asset calls in one component with useAssets([...]) to avoid Suspense waterfalls. Use { lazy: true } or useAssetStatus() when non-suspending behavior is required.
+3. Replace <Application usePhysics> with <Application physics> (or physics={{ gravity, glueUrl, wasmUrl }}). Update usePhysics().isPhysicsLoaded to const isPhysicsReady = usePhysics().
+4. Replace <Gltf> / <Modify.Node> / <Render type="asset"> (for container GLBs) with <Model asset={asset}> and <Node path="a/b"> (slash-separated, not dot-separated) or <Node name="..." index={0}> or <Nodes match="...">.
+5. Replace <EnvAtlas> / custom sky helpers with <Environment src={...} encoding="rgbe" lighting />, <Sky />, <Fog />, and <Scene />.
+6. Replace <SoundSlot> with <Sound.Slot>, use <Anim.Clip>/<Anim.Layer> inside <Anim>, and <Sprite.Clip> inside <Sprite>.
+7. Move Draco/Basis decoder setup to <Application decoders={{ draco: ..., basis: ... }}>.
+8. Replace useParent() with native React 19 refs on <Entity>/<Node> and replace react-dom createPortal calls inside the 3D tree with <DomPortal> or <Html>.
+9. Verify with TypeScript (tsc --noEmit) and your test suite.
+```
+
+## AI Rules
+
+Install the 1.0 rules file for Cursor, Windsurf, or Claude Code:
+
+```bash
+mkdir -p .cursor/rules && cp node_modules/@playcanvas/react/.playcanvas-react.mdc .cursor/rules/playcanvas-react.mdc
+```
 
 ## Contributing
 
-The monorepo is split into 2 packages:
+The monorepo packages:
 
-- [@playcanvas/react](/packages/lib) - The main React library
-- [@playcanvas/blocks](/packages/blocks) - High-level React components for common 3D use cases
+- [`packages/lib`](packages/lib) — `@playcanvas/react` 1.0 reconciler, components, hooks, presets, and testing harness
+- [`packages/examples`](packages/examples) — Ported PlayCanvas Web Components examples running against `packages/lib`
+- [`packages/blocks`](packages/blocks) — High-level React components for common 3D use cases
 
-To get set up, run `pnpm install` from the root of the monorepo. You can then build each package with `pnpm run build:lib` or `pnpm run build:blocks`, and run the tests with `pnpm test`.
+```bash
+pnpm install
+pnpm --filter @playcanvas/react test
+pnpm --filter @playcanvas/react build
+```
 
-All contributions are welcome :heart:
+All contributions are welcome.

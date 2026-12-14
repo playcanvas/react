@@ -7,26 +7,41 @@
 // - `position` moves a picked part to its exploded pose. Every part is authored on the model
 //   origin, so the offset in `explode` is the position override outright, and leaving the prop
 //   out returns the part to the assembled pose.
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Script } from '@playcanvas/react/components';
-import { DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, SHADOW_PCSS_32F, Vec2, Vec3 } from 'playcanvas';
+import {
+    Application,
+    Camera,
+    DomPortal,
+    Entity,
+    Environment,
+    Light,
+    Model,
+    Node,
+    Script,
+    flushSync,
+    useAssets,
+    useMaterial
+} from '@playcanvas/react';
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
+import { SHADOW_PCSS_32F, Vec2, Vec3 } from 'playcanvas';
 import type { Entity as PcEntity, GraphNode, StandardMaterial, Texture } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { Bloom, CameraFrame, Grading, Rendering, Ssao, Vignette } from 'playcanvas/scripts/esm/camera-frame.mjs';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
 
 import { asset } from '../assets.ts';
-import { useMaterial } from '../lib/Material.ts';
-import { Model } from '../lib/Model.tsx';
-import { Node } from '../lib/Node.tsx';
-import { Sky } from '../lib/Sky.tsx';
 
 import './product-viewer.css';
 
-// <pc-app> with no `backend` asks for WebGPU and falls back to WebGL 2. <Application> asks for
-// WebGL 2 alone unless told.
-const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
+const DECODERS = { meshopt: { decoder: MeshoptDecoder } };
+
+const SCENE_ASSETS = [
+    {
+        src: asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp'),
+        type: 'texture',
+        options: { encoding: 'rgbe' as const }
+    },
+    { src: asset('models/camera-drone.glb'), type: 'container' }
+] as const;
 
 const FOCUS = new Vec3(0, 0.045, 0);
 const PITCH_RANGE = new Vec2(-85, 85);
@@ -175,13 +190,14 @@ interface Manifest {
 
 export default function ProductViewer() {
     return (
-        <Application deviceTypes={DEVICE_TYPES}>
+        <Application decoders={DECODERS}>
             <Scene />
         </Application>
     );
 }
 
 function Scene() {
+    const [sky, drone] = useAssets(SCENE_ASSETS);
     // The hover highlight. A <Node>'s materialOverrides swaps this in, and leaving the prop out
     // puts the GLB's own material back, so no material state is tracked anywhere. A picked part
     // deliberately keeps its own material - being pulled out of the assembly and named in the
@@ -199,25 +215,25 @@ function Scene() {
     // part.
     const HOVER = useMemo(() => ({ 'index:0': hlHover }), [hlHover]);
 
-    /** The bound node of each part, as the original's `part.entity`. */
-    const entities = useRef(new Map<Part, PcEntity>()).current;
+    const modelRef = useRef<PcEntity | null>(null);
     const [manifest, setManifest] = useState<Manifest | null>(null);
 
-    // The original's `await whenReady('pc-model')` and `await part.ready()`: by the time the
-    // model is ready, every <Node> has bound.
-    const onReady = (model: PcEntity) => {
+    useEffect(() => {
+        const model = modelRef.current;
+        if (!model) return;
         // The material name and node path of each part, straight from the instantiated asset, so
-        // the panel never repeats what the GLB already knows. The original takes them from
-        // `pc-model.hierarchy()`, which <Model> has no equivalent of, so the nodes are walked
-        // here. The walk starts at the model's own entity, whose name is no part's.
+        // the panel never repeats what the GLB already knows.
         const materials = new Map<string, string>();
         const paths = new Map<string, string>();
+        const byName = new Map<string, PcEntity>();
         const collect = (node: GraphNode, path: string) => {
-            const slots = (node as PcEntity).render?.meshInstances ?? [];
+            const entity = node as PcEntity;
+            const slots = entity.render?.meshInstances ?? [];
             if (slots.length > 0) {
                 materials.set(node.name, slots[0].material?.name ?? 'none');
             }
             paths.set(node.name, path);
+            if (!byName.has(node.name)) byName.set(node.name, entity);
             node.children.forEach((child) => collect(child, `${path}/${child.name}`));
         };
         collect(model, model.name);
@@ -227,7 +243,8 @@ function Scene() {
         // CSS. Encoding them again washes every swatch out.
         const swatches = new Map<Part, string>();
         for (const part of PARTS) {
-            const material = entities.get(part)?.render?.meshInstances?.[0]?.material as StandardMaterial | undefined;
+            const material = byName.get(part.name)?.render?.meshInstances?.[0]?.material as
+                StandardMaterial | undefined;
             if (!material) continue;
             const emissive = material.emissive;
             // An emissive part (the nav lights) is its emissive color, not its near-black base
@@ -237,7 +254,7 @@ function Scene() {
             swatches.set(part, !lit && material.diffuseMap ? (sampleTexture(material.diffuseMap) ?? factor) : factor);
         }
         setManifest({ materials, paths, swatches });
-    };
+    }, [drone]);
 
     // ------------------------------------------------------------------------ state
 
@@ -371,12 +388,7 @@ function Scene() {
     return (
         <>
             {/* Sky (lighting only - the drone reads against a plain backdrop) */}
-            <Sky
-                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
-                encoding="rgbe"
-                enabled={false}
-                lighting
-            />
+            <Environment src={sky} encoding="rgbe" lighting showSkybox={false} />
             {/* Key light. The HDRI alone lights the metals nicely but leaves the dark plastics
                 flat, so one directional light adds a shaping highlight and lets the props drop
                 shadows onto the arms. A light emits along its entity's -Y. */}
@@ -418,15 +430,11 @@ function Scene() {
                 />
             </Entity>
             {/* Drone */}
-            <Model name="drone" src={asset('models/camera-drone.glb')} onReady={onReady}>
+            <Model name="drone" asset={drone} ref={modelRef}>
                 {PARTS.map((part) => (
                     <Node
                         key={part.name}
                         name={part.name}
-                        ref={(entity) => {
-                            if (entity) entities.set(part, entity);
-                            else entities.delete(part);
-                        }}
                         position={positions.get(part)}
                         // The hover tint is on the hovered part and nowhere else - never on the
                         // picked part, which shows its own material so the panel's material
@@ -448,16 +456,18 @@ function Scene() {
                 ))}
             </Model>
             {manifest && (
-                <Panel
-                    manifest={manifest}
-                    detail={detail}
-                    explodeAll={explodeAll}
-                    // Reset tracks what is actually reversible, not what the panel happens to be
-                    // showing - a hover preview has selected nothing
-                    resettable={!!picked || explodeAll}
-                    onExplode={() => setExplodeAll(!explodeAll)}
-                    onReset={reset}
-                />
+                <DomPortal target={document.body}>
+                    <Panel
+                        manifest={manifest}
+                        detail={detail}
+                        explodeAll={explodeAll}
+                        // Reset tracks what is actually reversible, not what the panel happens to be
+                        // showing - a hover preview has selected nothing
+                        resettable={!!picked || explodeAll}
+                        onExplode={() => setExplodeAll(!explodeAll)}
+                        onReset={reset}
+                    />
+                </DomPortal>
             )}
         </>
     );
@@ -502,7 +512,7 @@ function Panel({
               .join(' › ')
         : '';
 
-    return createPortal(
+    return (
         <div className="pv-panel">
             <div className="pv-head">
                 <span className="pv-title">Camera Drone</span>
@@ -547,7 +557,6 @@ function Panel({
                     Reset
                 </button>
             </div>
-        </div>,
-        document.body
+        </div>
     );
 }

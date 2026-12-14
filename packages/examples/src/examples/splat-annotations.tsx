@@ -1,7 +1,5 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, GSplat, Script } from '@playcanvas/react/components';
-import { useSplat } from '@playcanvas/react/hooks';
-import { Color, Vec2, Vec3 } from 'playcanvas';
+import { Application, Camera, Entity, GSplat, Script, useSplat } from '@playcanvas/react';
+import { Color, DEVICETYPE_WEBGL2, Vec2, Vec3 } from 'playcanvas';
 import { Annotation, AnnotationManager } from 'playcanvas/scripts/esm/annotations.mjs';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { CameraFrame } from 'playcanvas/scripts/esm/camera-frame.mjs';
@@ -9,7 +7,8 @@ import { CameraFrame } from 'playcanvas/scripts/esm/camera-frame.mjs';
 import { asset } from '../assets.ts';
 import { XrScripts } from '../lib/XrScripts.tsx';
 
-// <pc-app antialias="false" depth-buffer="false" stencil-buffer="false">
+const DEVICES = [DEVICETYPE_WEBGL2];
+// <pc-app antialias="false" backend="webgl2" depth-buffer="false" stencil-buffer="false">
 const DEVICE = { antialias: false, depth: false, stencil: false };
 
 const FOCUS = new Vec3(0, 0.575, 0);
@@ -26,7 +25,7 @@ const VIGNETTE = {
 
 export default function SplatAnnotations() {
     return (
-        <Application graphicsDeviceOptions={DEVICE} maxPixelRatio={1}>
+        <Application deviceTypes={DEVICES} graphicsDeviceOptions={DEVICE} maxPixelRatio={1}>
             <Entity name="camera-root">
                 <Entity name="camera" position={[-2, 1.2, -2.5]}>
                     <Camera fov={30} />
@@ -47,11 +46,9 @@ export default function SplatAnnotations() {
 }
 
 function Bicycle() {
-    const { asset: bicycle } = useSplat(asset('splats/bicycle.sog'));
-    if (!bicycle) return null;
+    const bicycle = useSplat(asset('splats/bicycle.sog'));
     return (
         <Entity name="bicycle" rotation={[0, 0, 180]}>
-            {/* <GSplat> turns unified rendering off unless told otherwise; <pc-gsplat> leaves the engine's default, on. */}
             <GSplat asset={bicycle} unified />
             <Script script={AnnotationManager} />
             {/* Annotation 1: Smooth-Rolling Tires */}

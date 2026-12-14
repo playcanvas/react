@@ -1,4 +1,4 @@
-import { useApp, useAppEvent } from '@playcanvas/react/hooks';
+import { useApp, useAppEvent, useInvalidate } from '@playcanvas/react/core';
 import type { Entity as PcEntity } from 'playcanvas';
 import { useEffect, useRef } from 'react';
 
@@ -18,6 +18,7 @@ const nearlyEquals = (a: Float32Array, b: Float32Array, epsilon = 1e-4): boolean
  */
 export const useRenderOnCameraChange = (entity: PcEntity | null) => {
     const app = useApp();
+    const invalidate = useInvalidate();
     const prevWorld = useRef<Float32Array>(new Float32Array(16));
     const prevProj = useRef<Float32Array>(new Float32Array(16));
     const isVisible = useRef(true);
@@ -27,7 +28,6 @@ export const useRenderOnCameraChange = (entity: PcEntity | null) => {
      * This takes precedence over the camera change detection. Eg if the camera is animating, but
      * the canvas is not visible, dont render.
      */
-
     useEffect(() => {
         const canvas = app.graphicsDevice.canvas;
         if (!canvas) return;
@@ -36,7 +36,10 @@ export const useRenderOnCameraChange = (entity: PcEntity | null) => {
             ([entry]) => {
                 isVisible.current = entry.isIntersecting;
                 if (!isVisible.current) {
+                    // eslint-disable-next-line react-compiler/react-compiler -- suppresses rendering while canvas is off-screen
                     app.renderNextFrame = false;
+                } else {
+                    invalidate();
                 }
             },
             { threshold: 0.1 }
@@ -44,34 +47,29 @@ export const useRenderOnCameraChange = (entity: PcEntity | null) => {
 
         observer.observe(canvas);
         return () => observer.disconnect();
-    }, [app]);
+    }, [app, invalidate]);
 
     /**
      * This hook ensures that rendering only happens when the camera has moved or its projection has changed.
      * However if the canvas is not visible on the page it will take precedence.
      * Don't render if the canvas is not visible regardless of any animations.
      */
-    /* eslint-disable react-hooks/immutability -- the engine update callback intentionally controls rendering */
     useAppEvent('update', () => {
         if (!entity || !isVisible.current) return;
         const world = entity.getWorldTransform().data;
         const proj = entity.camera?.projectionMatrix?.data;
 
         if (!proj) {
-            app.renderNextFrame = true;
+            invalidate();
             return;
         }
 
         const changed = !nearlyEquals(world, prevWorld.current) || !nearlyEquals(proj, prevProj.current);
 
-        if (!app.renderNextFrame) {
-            app.renderNextFrame = changed;
-        }
-
-        if (app.renderNextFrame) {
+        if (changed) {
+            invalidate();
             prevWorld.current.set(world);
             prevProj.current.set(proj);
         }
     });
-    /* eslint-enable react-hooks/immutability */
 };

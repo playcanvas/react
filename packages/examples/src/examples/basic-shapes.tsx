@@ -1,30 +1,30 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Render, Script } from '@playcanvas/react/components';
-import { SHADOW_VSM_16F, Vec2, Vec3 } from 'playcanvas';
+import { Application, Camera, Entity, Light, Render, Script, useMaterial } from '@playcanvas/react';
+import { DEVICETYPE_WEBGL2, SHADOW_VSM_16F, Vec2, Vec3 } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 
-import { useMaterial } from '../lib/Material.ts';
 import { XrScripts } from '../lib/XrScripts.tsx';
 
 const FOCUS = new Vec3(0, 0.5, 0);
 const PITCH_RANGE = new Vec2(-90, 0);
 const ZOOM_RANGE = new Vec2(0.1, 10);
 
+const DEVICES = [DEVICETYPE_WEBGL2];
+
 export default function BasicShapes() {
     return (
-        <Application>
+        <Application deviceTypes={DEVICES}>
             <Scene />
         </Application>
     );
 }
 
 function Scene() {
-    const crimson = useMaterial({ diffuse: 'crimson' });
-    const mediumseagreen = useMaterial({ diffuse: 'mediumseagreen' });
-    const steelblue = useMaterial({ diffuse: 'steelblue' });
-    const hotpink = useMaterial({ diffuse: 'hotpink' });
-    const goldenrod = useMaterial({ diffuse: 'goldenrod' });
-    const lightgray = useMaterial({ diffuse: 'lightgray' });
+    const crimson = useMaterial({ diffuse: 'crimson', metalness: 0 });
+    const mediumseagreen = useMaterial({ diffuse: 'mediumseagreen', metalness: 0 });
+    const steelblue = useMaterial({ diffuse: 'steelblue', metalness: 0 });
+    const hotpink = useMaterial({ diffuse: 'hotpink', metalness: 0 });
+    const goldenrod = useMaterial({ diffuse: 'goldenrod', metalness: 0 });
+    const lightgray = useMaterial({ diffuse: 'lightgray', metalness: 0 });
 
     return (
         <>

@@ -24,17 +24,17 @@ export default defineConfig({
                     globals: true,
                     setupFiles: ['./test/setup.ts'],
                     include: ['src/**/*.test.{ts,tsx}'],
-                    exclude: [...configDefaults.exclude, 'src/**/*.node.test.ts']
+                    exclude: [...configDefaults.exclude, 'src/**/*.node.test.{ts,tsx}']
                 }
             },
             {
-                // SSR regression tests — a plain Node environment with no DOM and no
-                // playcanvas mocks, mirroring what SSG frameworks do at build time.
+                // Pure-Node tests — no DOM and no playcanvas mocks, running real
+                // AppBase + NullGraphicsDevice (and SSR zero-side-effect tests).
                 extends: true,
                 test: {
                     name: 'node',
                     environment: 'node',
-                    include: ['src/**/*.node.test.ts']
+                    include: ['src/**/*.node.test.{ts,tsx}']
                 }
             }
         ]

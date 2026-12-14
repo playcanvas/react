@@ -10,34 +10,40 @@
 //   (followed by `update()`, as the element does) and `pc-sky.intensity` the scene's
 //   `skyboxIntensity`;
 // - `pc-sound-slot.asset = id` loads the asset of that id and gives it to the engine slot.
-import { Application, Entity } from '@playcanvas/react';
-import { Anim, Camera, Light, Render, Script, Sound, SoundSlot } from '@playcanvas/react/components';
-import { useApp, useAudio, useModel, useTexture } from '@playcanvas/react/hooks';
 import {
+    Anim,
+    Application,
+    Camera,
+    DomPortal,
+    Entity,
+    Environment,
+    Light,
+    Model,
+    Node,
+    Render,
+    Script,
+    Sound,
+    useApp,
+    useAssets,
+    useAudio,
+    useMaterial
+} from '@playcanvas/react';
+import { BLEND_ADDITIVE, BLEND_NORMAL, Color, LIGHTSHAPE_RECT, Vec2, Vec3, math } from 'playcanvas';
+import type {
     Asset,
-    BLEND_ADDITIVE,
-    BLEND_NORMAL,
-    Color,
-    DEVICETYPE_WEBGL2,
-    DEVICETYPE_WEBGPU,
-    LIGHTSHAPE_RECT,
-    Vec2,
-    Vec3,
-    math
+    ContainerResource,
+    Entity as PcEntity,
+    GraphNode,
+    LightComponent,
+    RenderComponent,
+    StandardMaterial
 } from 'playcanvas';
-import type { Entity as PcEntity, GraphNode, LightComponent, RenderComponent, StandardMaterial } from 'playcanvas';
 import { BlurredPlanarReflection } from 'playcanvas/scripts/esm/blurred-planar-reflection.mjs';
 import { Bloom, CameraFrame, Dof, Grading, Rendering, Vignette } from 'playcanvas/scripts/esm/camera-frame.mjs';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { createPortal } from 'react-dom';
 
 import { asset } from '../assets.ts';
-import { useMaterial } from '../lib/Material.ts';
-import { Model } from '../lib/Model.tsx';
-import { Node } from '../lib/Node.tsx';
-import { PACKED, Sky } from '../lib/Sky.tsx';
-import { Wasm } from '../lib/Wasm.tsx';
 import { AimLight, CameraRail, ClipScrubber, GroundLayer, Shot } from '../scripts/scroll-story.mjs';
 
 import './scroll-story.css';
@@ -55,19 +61,42 @@ body { overflow: visible; background-color: transparent; }
 `;
 
 /**
- * `.stage` in the stylesheet sizes the original's <pc-app>, and here the canvas carries the
- * class. <Application> gives its canvas a width and height of 100% unless told otherwise, which
- * would stand in front of the stylesheet's.
+ * `.stage` in the stylesheet sizes the original's <pc-app>, and here <Application>'s container
+ * carries the class. Explicit fixed positioning overrides <Application>'s default inline
+ * `position: relative; height: 100%`.
  */
-const STAGE_STYLE = {};
+const STAGE_STYLE: CSSProperties = {
+    position: 'fixed',
+    inset: 0,
+    width: '100%',
+    height: 'var(--screen)',
+    zIndex: 0
+};
 
-// <pc-app> with no `backend` asks for WebGPU and falls back to WebGL 2. <Application> asks for
-// WebGL 2 alone unless told.
-const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
+const DECODERS = {
+    draco: {
+        jsUrl: asset('modules/draco/draco.wasm.js'),
+        wasmUrl: asset('modules/draco/draco.wasm.wasm')
+    }
+};
 
 const LOCI = asset('models/loci-one.glb');
 const STUDIO = asset('skies/loci-studio-1k.rgbe.webp');
 const SKY_INTENSITY = 1.35;
+
+const SCENE_ASSETS = [
+    { src: asset('json/area-light-luts.json'), type: 'json' },
+    { src: LOCI, type: 'container' },
+    { src: STUDIO, type: 'texture', options: { encoding: 'rgbe' as const } },
+    { src: asset('sounds/loci-servo.mp3'), type: 'audio' },
+    { src: asset('sounds/loci-blades.mp3'), type: 'audio' },
+    { src: asset('sounds/loci-dial.mp3'), type: 'audio' },
+    { src: asset('sounds/loci-shutter.mp3'), type: 'audio' },
+    { src: asset('sounds/loci-whoosh.mp3'), type: 'audio' },
+    { src: asset('sounds/loci-tick.mp3'), type: 'audio' },
+    { src: asset('textures/loci-contact-shadow.webp'), type: 'texture' },
+    { src: asset('textures/loci-light-pool.webp'), type: 'texture' }
+] as const;
 
 // The original gives cameraFrame a few values in each of its groups and the rest keep their
 // defaults. <Script> assigns a prop whole, so each group here is the script's own with the
@@ -315,65 +344,10 @@ export default function ScrollStory() {
         // the time of the model's one animation clip. Every pixel goes through refraction, depth
         // of field and six area lights, so the pixel ratio is capped at 2 - a 3x phone would pay
         // more than twice as much for pixels it cannot show.
-        <Application className="stage" style={STAGE_STYLE} maxPixelRatio={2} deviceTypes={DEVICE_TYPES}>
-            {/* The model's geometry is Draco compressed */}
-            <Wasm modules={['DracoDecoderModule']}>
-                <Page />
-            </Wasm>
+        <Application className="stage" style={STAGE_STYLE} maxPixelRatio={2} decoders={DECODERS}>
+            <Page />
         </Application>
     );
-}
-
-/**
- * `<pc-app area-light-luts>` with its `<pc-asset>`: loads the lookup tables, hands them to the
- * engine and switches area lights on in the clustered lighting that spot lights use.
- *
- * Library gaps: `<Application>` has no prop for either, and `useAsset` refuses the `json` type,
- * so this loads the file and applies it through the app. Returns whether the tables are in.
- */
-function useAreaLightLuts(src: string): boolean {
-    const app = useApp();
-    const [applied, setApplied] = useState(false);
-    useEffect(() => {
-        let alive = true;
-        app.assets.loadFromUrl(src, 'json', (_err, luts) => {
-            if (!alive || !luts) return;
-            const file = luts.resource as { LTC_MAT_1: number[]; LTC_MAT_2: number[] };
-            app.setAreaLightLuts(file.LTC_MAT_1, file.LTC_MAT_2);
-            app.scene.lighting.areaLightsEnabled = true;
-            setApplied(true);
-        });
-        return () => {
-            alive = false;
-        };
-    }, [app, src]);
-    return applied;
-}
-
-/**
- * `<pc-asset lazy>`: an asset the app knows of and has not loaded. It loads when something first
- * uses it, which here is the page's script giving it to a sound slot.
- *
- * Library gap: `useAsset` and the hooks on top of it load as soon as they are called, with no way
- * to hold the load back. So the asset is made and registered through the engine.
- */
-function useLazyAsset(name: string, type: 'audio', src: string): Asset {
-    const app = useApp();
-    const lazy = useMemo(() => {
-        const made = new Asset(name, type, { url: src });
-        made.preload = false;
-        return made;
-    }, [name, type, src]);
-    useEffect(() => {
-        app.assets.add(lazy);
-        return () => {
-            // <Application> may already have destroyed the app on unmount.
-            if (!app.assets) return;
-            app.assets.remove(lazy);
-            lazy.unload();
-        };
-    }, [app, lazy]);
-    return lazy;
 }
 
 /**
@@ -382,35 +356,27 @@ function useLazyAsset(name: string, type: 'audio', src: string): Asset {
  * the script has set, the lights' intensities above all.
  */
 const Scene = memo(function Scene({ onReady }: { onReady: (stage: Stage) => void }) {
-    const luts = useAreaLightLuts(asset('json/area-light-luts.json'));
-    // Loci One: body, controls, lens, twelve glass elements and iris, authored in Blender with
-    // the glTF material extensions the engine renders - transmission, volume, IOR, dispersion and
-    // iridescence for the glass, anisotropy for the turned metal, clearcoat, sheen and specular -
-    // and a single 12 second clip, "story", that the scroll scrubs
-    const { asset: loci } = useModel(LOCI);
-    // Image-based lighting: black, with a few soft reflection cards for the metal to show -
-    // authored by utils/scroll-story/studio.py, 184 KB
-    const { asset: studio } = useTexture(STUDIO, PACKED.rgbe);
+    const app = useApp();
+    // Loci One, studio HDRI, area light LUTs, audio, and floor decals loaded in parallel.
+    const [luts, loci, studio, servo, blades, dial, shutter, whoosh, tick, contactShadowMap, lightPoolMap] =
+        useAssets(SCENE_ASSETS);
 
     // Sound, generated with ElevenLabs (credits in assets/sounds/loci.txt). The ambient bed is the
     // one large file, so it is lazy: it loads when sound is first turned on.
-    const ambience = useLazyAsset('snd-ambience', 'audio', asset('sounds/loci-ambience.mp3'));
-    const { asset: servo } = useAudio(asset('sounds/loci-servo.mp3'));
-    const { asset: blades } = useAudio(asset('sounds/loci-blades.mp3'));
-    const { asset: dial } = useAudio(asset('sounds/loci-dial.mp3'));
-    const { asset: shutter } = useAudio(asset('sounds/loci-shutter.mp3'));
-    const { asset: whoosh } = useAudio(asset('sounds/loci-whoosh.mp3'));
-    const { asset: tick } = useAudio(asset('sounds/loci-tick.mp3'));
+    const ambience = useAudio(asset('sounds/loci-ambience.mp3'), { lazy: true });
 
-    // The floor's decals, made by utils/scroll-story/floor.py from the camera's footprint
-    const { asset: contactShadowMap } = useTexture(asset('textures/loci-contact-shadow.webp'));
-    const { asset: lightPoolMap } = useTexture(asset('textures/loci-light-pool.webp'));
+    useLayoutEffect(() => {
+        const file = luts.resource as { LTC_MAT_1: number[]; LTC_MAT_2: number[] };
+        app.setAreaLightLuts(file.LTC_MAT_1, file.LTC_MAT_2);
+        app.scene.lighting.areaLightsEnabled = true;
+    }, [app, luts]);
 
     // The floor's surface, under the camera: replaced by the planar reflection
-    const floor = useMaterial({ diffuse: '#000000' });
+    const floor = useMaterial({ diffuse: '#000000', metalness: 0 });
     // On top of it, a soft pool of light the camera stands in, and its contact shadow
     const lightPool = useMaterial({
         diffuse: '#000000',
+        metalness: 0,
         emissive: '#fff4ea',
         emissiveMap: lightPoolMap,
         emissiveIntensity: 0.12,
@@ -420,6 +386,7 @@ const Scene = memo(function Scene({ onReady }: { onReady: (stage: Stage) => void
     });
     const contactShadow = useMaterial({
         diffuse: '#000000',
+        metalness: 0,
         opacityMap: contactShadowMap,
         opacityMapChannel: 'a',
         blendType: BLEND_NORMAL,
@@ -428,35 +395,28 @@ const Scene = memo(function Scene({ onReady }: { onReady: (stage: Stage) => void
     });
     // The practical lights' faces: pure emission, the bar bright enough to bloom, the soft box an
     // even strip
-    const lightBar = useMaterial({ emissive: '#f4f6ff', emissiveIntensity: 5, useLighting: false });
-    const softbox = useMaterial({ emissive: '#f4f6ff', emissiveIntensity: 1.4, useLighting: false });
+    const lightBar = useMaterial({ metalness: 0, emissive: '#f4f6ff', emissiveIntensity: 5, useLighting: false });
+    const softbox = useMaterial({ metalness: 0, emissive: '#f4f6ff', emissiveIntensity: 1.4, useLighting: false });
 
+    const modelRef = useRef<PcEntity | null>(null);
     const [entities] = useState(() => new Map<string, PcEntity>());
     const named = (name: string) => (entity: PcEntity | null) => {
         if (entity) entities.set(name, entity);
         else entities.delete(name);
     };
 
-    // The original's <pc-asset>s are loaded before its scene is built. Here the scene waits for
-    // them too, so that it is built in one go.
-    const loaded =
-        luts &&
-        loci &&
-        studio &&
-        servo &&
-        blades &&
-        dial &&
-        shutter &&
-        whoosh &&
-        tick &&
-        contactShadowMap &&
-        lightPoolMap;
-    if (!loaded) return null;
+    useEffect(() => {
+        if (modelRef.current) {
+            onReady({ entities, model: modelRef.current, softboxFace: softbox, lightBar, ambience });
+        }
+    }, [onReady, entities, softbox, lightBar, ambience]);
+
+    const animations = (loci.resource as ContainerResource).animations;
 
     return (
         <>
             {/* The studio for reflections only: the frame is a black void lit by area lights */}
-            <Sky src={STUDIO} encoding="rgbe" enabled={false} lighting intensity={SKY_INTENSITY} />
+            <Environment src={studio} encoding="rgbe" lighting showSkybox={false} skyboxIntensity={SKY_INTENSITY} />
 
             {/* Camera. cameraRail moves it; cameraFrame grades it, blooms the highlights, grabs
                 the scene behind the glass for refraction, and racks focus shot to shot. */}
@@ -482,11 +442,12 @@ const Scene = memo(function Scene({ onReady }: { onReady: (stage: Stage) => void
             {/* Loci One. Its animation never plays: clipScrubber holds it at the time the scroll
                 position gives. The strip light that sweeps the top plate rides the model's own
                 animated "sweep-rig" node, so it is scrubbed with everything else. */}
-            <Model
-                src={LOCI}
-                onReady={(model) => onReady({ entities, model, softboxFace: softbox, lightBar, ambience })}
-            >
-                <Anim asset={loci} activate={false} />
+            <Model asset={loci} ref={modelRef}>
+                <Anim activate={false}>
+                    {animations.map((track) => (
+                        <Anim.Clip key={track.name} name={track.name} track={track} />
+                    ))}
+                </Anim>
                 <Script script={ClipScrubber} />
                 <Node name="sweep-rig">
                     <Entity scale={[0.024, 1, 0.5]}>
@@ -587,13 +548,13 @@ const Scene = memo(function Scene({ onReady }: { onReady: (stage: Stage) => void
                 detents, the shutter and chapter changes. */}
             <Entity name="sound" ref={named('sound')}>
                 <Sound positional={false}>
-                    <SoundSlot name="ambience" loop volume={0.45} />
-                    <SoundSlot name="servo" asset={servo} loop volume={0} />
-                    <SoundSlot name="blades" asset={blades} loop volume={0} />
-                    <SoundSlot name="dial" asset={dial} overlap volume={0.42} />
-                    <SoundSlot name="shutter" asset={shutter} volume={0.7} />
-                    <SoundSlot name="whoosh" asset={whoosh} overlap volume={0.22} />
-                    <SoundSlot name="tick" asset={tick} overlap volume={0.16} />
+                    <Sound.Slot name="ambience" loop volume={0.45} />
+                    <Sound.Slot name="servo" asset={servo} loop volume={0} />
+                    <Sound.Slot name="blades" asset={blades} loop volume={0} />
+                    <Sound.Slot name="dial" asset={dial} overlap volume={0.42} />
+                    <Sound.Slot name="shutter" asset={shutter} volume={0.7} />
+                    <Sound.Slot name="whoosh" asset={whoosh} overlap volume={0.22} />
+                    <Sound.Slot name="tick" asset={tick} overlap volume={0.16} />
                 </Sound>
             </Entity>
 
@@ -673,11 +634,11 @@ function Page() {
     const [active, setActive] = useState<string | null>(null);
     const [soundOn, setSoundOn] = useState(false);
 
-    const veil = useRef<SVGSVGElement>(null);
-    const toggle = useRef<HTMLButtonElement>(null);
+    const [veil, setVeil] = useState<SVGSVGElement | null>(null);
+    const [toggle, setToggle] = useState<HTMLButtonElement | null>(null);
 
     useEffect(() => {
-        if (!stage) return;
+        if (!stage || !veil || !toggle) return;
         const { entities, model } = stage;
 
         const root = document.documentElement;
@@ -737,7 +698,7 @@ function Page() {
 
         // --- the page's iris ----------------------------------------------------------------------
 
-        const veilSvg = veil.current!;
+        const veilSvg = veil;
         const blades = BLADES.map(({ px, py }, k) => ({ path: veilSvg.children[k], px, py }));
 
         let veilShown = -1;
@@ -956,7 +917,7 @@ function Page() {
         // Off until asked for. The first time it is turned on, the ambient bed's lazy asset is
         // assigned, which loads it - listen() starts it once it has - and the two loops start,
         // silent: their levels follow the lens from then on.
-        const soundToggle = toggle.current!;
+        const soundToggle = toggle;
         const sound = entities.get('sound')!.sound!;
         const soundSystem = app.systems.sound!;
         const ambience = sound.slot('ambience')!;
@@ -1179,12 +1140,14 @@ function Page() {
             }
             soundSystem.volume = 1;
         };
-    }, [app, stage]);
+    }, [app, stage, veil, toggle]);
 
     return (
         <>
-            <Scene onReady={setStage} />
-            {createPortal(
+            <Suspense fallback={null}>
+                <Scene onReady={setStage} />
+            </Suspense>
+            <DomPortal target={document.body}>
                 <>
                     <style>{FRAME}</style>
 
@@ -1240,7 +1203,7 @@ function Page() {
                             </a>
                         </nav>
                         <div className="masthead-actions">
-                            <button className="sound-toggle" type="button" aria-pressed={soundOn} ref={toggle}>
+                            <button className="sound-toggle" type="button" aria-pressed={soundOn} ref={setToggle}>
                                 <span className="sound-bars" aria-hidden="true">
                                     <i></i>
                                     <i></i>
@@ -1298,7 +1261,7 @@ function Page() {
                         viewBox="-1 -1 2 2"
                         aria-hidden="true"
                         preserveAspectRatio="xMidYMid slice"
-                        ref={veil}
+                        ref={setVeil}
                     >
                         {BLADES.map(({ d }, k) => (
                             <path key={k} d={d}></path>
@@ -1315,9 +1278,8 @@ function Page() {
                             its HTML.
                         </p>
                     </footer>
-                </>,
-                document.body
-            )}
+                </>
+            </DomPortal>
         </>
     );
 }
