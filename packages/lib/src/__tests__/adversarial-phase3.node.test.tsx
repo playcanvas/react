@@ -276,60 +276,76 @@ afterEach(async () => {
 // ===========================================================================
 
 describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
-    it('concurrent useAsset callers on same URL: unmounting caller A before load finishes must NOT unload/evict while caller B stays mounted', async () => {
-        vi.useFakeTimers();
-        const t = trackRoot(createTestRoot());
-        const loader = installControlledAssetLoader(t.app);
-        const resolvedByB: Asset[] = [];
+    it.each([
+        { progress: false, strictMode: false },
+        { progress: true, strictMode: false },
+        { progress: false, strictMode: true },
+        { progress: true, strictMode: true }
+    ])(
+        'keeps a shared load alive past gcTime for a suspended caller (progress: $progress, StrictMode: $strictMode)',
+        async ({ progress, strictMode }) => {
+            vi.useFakeTimers();
+            const t = trackRoot(createTestRoot({ strictMode }));
+            const loader = installControlledAssetLoader(t.app);
+            const resolvedByB: Asset[] = [];
 
-        function Consumer({ label, onAsset }: { label: string; onAsset?: (a: Asset) => void }) {
-            const asset = useAsset('/shared.json', 'json', { gcTime: 25 });
-            onAsset?.(asset);
-            return <Entity name={`consumer-${label}`} />;
-        }
+            function Consumer({ label, onAsset }: { label: string; onAsset?: (a: Asset) => void }) {
+                const asset = useAsset('/shared.json', 'json', { gcTime: 25 });
+                onAsset?.(asset);
+                return <Entity name={`consumer-${label}`} />;
+            }
 
-        function Scene({ showA }: { showA: boolean }) {
-            return (
-                <>
-                    {showA && (
+            function Scene({ showA }: { showA: boolean }) {
+                return (
+                    <>
+                        {showA && (
+                            <Suspense fallback={null}>
+                                <Consumer label="A" />
+                            </Suspense>
+                        )}
                         <Suspense fallback={null}>
-                            <Consumer label="A" />
+                            <Consumer label="B" onAsset={(a) => resolvedByB.push(a)} />
                         </Suspense>
-                    )}
-                    <Suspense fallback={null}>
-                        <Consumer label="B" onAsset={(a) => resolvedByB.push(a)} />
-                    </Suspense>
-                </>
-            );
+                    </>
+                );
+            }
+
+            await t.render(<Scene showA={true} />);
+            expect(loader.loads).toHaveLength(1);
+            const sharedAsset = loader.loads[0];
+            const unloadSpy = vi.spyOn(sharedAsset, 'unload');
+
+            // Unmount caller A BEFORE load finishes
+            await t.rerender(<Scene showA={false} />);
+
+            // Advance past gcTime while load is still in flight
+            await act(async () => {
+                if (progress) sharedAsset.fire('progress', 1, 4);
+                vi.advanceTimersByTime(100);
+            });
+
+            expect(unloadSpy).not.toHaveBeenCalled();
+
+            // Now resolve the asset — caller B must resolve cleanly
+            await act(async () => {
+                loader.resolveUrl('/shared.json', { ok: true });
+                await flushMicrotasks();
+            });
+
+            expect(unloadSpy).not.toHaveBeenCalled();
+            expect(resolvedByB).toContain(sharedAsset);
+            expect(t.app.root.findByName('consumer-B')).not.toBeNull();
+            expect(loader.loads).toHaveLength(1);
+            const key = canonicalCacheKey('/shared.json', 'json');
+            expect(getAssetCache(t.app).has(key)).toBe(true);
+
+            await t.rerender(null);
+            vi.advanceTimersByTime(25);
+            expect(unloadSpy).toHaveBeenCalledTimes(1);
+            expect(getAssetCache(t.app).has(key)).toBe(false);
+            loader.restore();
         }
-
-        await t.render(<Scene showA={true} />);
-        expect(loader.loads).toHaveLength(1);
-        const sharedAsset = loader.loads[0];
-        const unloadSpy = vi.spyOn(sharedAsset, 'unload');
-
-        // Unmount caller A BEFORE load finishes
-        await t.rerender(<Scene showA={false} />);
-
-        // Advance past gcTime while load is still in flight
-        await act(async () => {
-            vi.advanceTimersByTime(100);
-        });
-
-        expect(unloadSpy).not.toHaveBeenCalled();
-
-        // Now resolve the asset — caller B must resolve cleanly
-        await act(async () => {
-            loader.resolveUrl('/shared.json', { ok: true });
-            await flushMicrotasks();
-        });
-
-        expect(unloadSpy).not.toHaveBeenCalled();
-        expect(resolvedByB).toContain(sharedAsset);
-        expect(t.app.root.findByName('consumer-B')).not.toBeNull();
-        expect(getAssetCache(t.app).has(canonicalCacheKey('/shared.json', 'json'))).toBe(true);
-        loader.restore();
-    });
+    );
 
     it('concurrent useAssetStatus (leased) + suspended useAsset on same URL: unmounting status caller before load finishes must NOT evict the in-flight asset out from under suspended caller B', async () => {
         vi.useFakeTimers();
@@ -385,6 +401,57 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         expect(resolvedByB).toContain(sharedAsset);
         expect(t.app.root.findByName('suspense-consumer')).not.toBeNull();
         loader.restore();
+    });
+
+    it('rechecks a lazy asset that began loading after its last release scheduled eviction', () => {
+        vi.useFakeTimers();
+        const t = trackRoot(createTestRoot());
+        const loader = installControlledAssetLoader(t.app);
+        const cache = getAssetCache(t.app);
+        const entry = cache.acquire('/lazy.json', 'json', { lazy: true, gcTime: 25 });
+        cache.retain(entry.key);
+        cache.release(entry.key);
+
+        t.app.assets.load(entry.asset);
+        entry.asset.fire('progress', 1, 4);
+        vi.advanceTimersByTime(25);
+        expect(cache.get(entry.key)).toBe(entry);
+
+        loader.resolveUrl('/lazy.json');
+        vi.advanceTimersByTime(25);
+        expect(cache.has(entry.key)).toBe(false);
+    });
+
+    it('allows a commit after settlement at gcTime=0 and evicts on the first tick after release', () => {
+        vi.useFakeTimers();
+        const t = trackRoot(createTestRoot());
+        const loader = installControlledAssetLoader(t.app);
+        const cache = getAssetCache(t.app);
+        const entry = cache.acquire('/zero.json', 'json', { gcTime: 0 });
+        loader.resolveUrl('/zero.json');
+        vi.advanceTimersByTime(1);
+        expect(cache.get(entry.key)).toBe(entry);
+
+        cache.retain(entry.key);
+        cache.release(entry.key);
+        vi.advanceTimersByTime(0);
+        expect(cache.has(entry.key)).toBe(false);
+    });
+
+    it('cancels pending eviction when a new caller requests infinite retention', () => {
+        vi.useFakeTimers();
+        const t = trackRoot(createTestRoot());
+        const loader = installControlledAssetLoader(t.app);
+        const cache = getAssetCache(t.app);
+        const entry = cache.acquire('/pinned.json', 'json', { gcTime: 25 });
+        loader.resolveUrl('/pinned.json');
+        cache.acquire('/pinned.json', 'json', { gcTime: Infinity });
+        vi.advanceTimersByTime(100);
+        expect(cache.get(entry.key)).toBe(entry);
+        cache.retain(entry.key);
+        cache.release(entry.key);
+        vi.advanceTimersByTime(100);
+        expect(cache.get(entry.key)).toBe(entry);
     });
 
     it('switching src rapidly A -> B -> A within gcTime re-acquires A without reloading and evicts B after gcTime', async () => {

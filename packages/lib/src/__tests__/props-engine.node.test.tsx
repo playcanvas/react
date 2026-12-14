@@ -1,9 +1,19 @@
-import { Color, Vec2, Vec3, Vec4 } from 'playcanvas';
-import type { ElementComponent, Entity, LightComponent } from 'playcanvas';
-import { createElement } from 'react';
+import { Color, Entity, Script as PcScript, Vec2, Vec3, Vec4 } from 'playcanvas';
+import type { ElementComponent, LightComponent } from 'playcanvas';
+import { Activity, createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { HOST_COMPONENT, HOST_ENTITY, parseColorInto, propValuesEqual } from '../core.ts';
+import {
+    Collision,
+    Entity as SceneEntity,
+    HOST_COMPONENT,
+    HOST_ENTITY,
+    Light,
+    Script,
+    createPortal,
+    parseColorInto,
+    propValuesEqual
+} from '../core.ts';
 import { createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {
@@ -11,6 +21,77 @@ function el(type: string, props: Record<string, unknown> | null, ...children: un
 }
 
 describe('Props Engine (pure Node)', () => {
+    it('restores enabled when an override added while hidden is removed after reveal', async () => {
+        class Probe extends PcScript {
+            static scriptName = 'probe';
+        }
+        const t = createTestRoot({ strictMode: true });
+        const draw = (mode: 'visible' | 'hidden', enabled?: boolean) =>
+            t.render(
+                <SceneEntity name="parent">
+                    <Activity mode={mode}>
+                        <SceneEntity name="child" enabled={enabled} />
+                        <Light enabled={enabled} />
+                        <Collision enabled={enabled} />
+                        <Script script={Probe} enabled={enabled} />
+                    </Activity>
+                </SceneEntity>
+            );
+        try {
+            await draw('visible');
+            const parent = t.app.root.findByName('parent') as Entity;
+            const targets = [parent.children[0], parent.light!, parent.collision!, parent.script!.get(Probe)!];
+            await draw('hidden');
+            await draw('hidden', false);
+            await draw('visible', false);
+            for (const target of targets) expect(target.enabled).toBe(false);
+            await draw('visible');
+            for (const target of targets) expect(target.enabled).toBe(true);
+        } finally {
+            await t.unmount();
+        }
+    });
+
+    it('restores owned and authored enabled defaults after hidden edits', async () => {
+        const t = createTestRoot({ strictMode: true });
+        const target = new Entity('authored', t.app);
+        t.app.root.addChild(target);
+        const light = target.addComponent('light', { enabled: false })!;
+        const scene = (mode: 'hidden' | 'visible', override: boolean) => (
+            <>
+                <Activity mode={mode}>
+                    {el(HOST_ENTITY, { name: 'owned', enabled: override ? false : undefined })}
+                </Activity>
+                {createPortal(
+                    <Activity mode={mode}>
+                        <Light enabled={override ? true : undefined} />
+                    </Activity>,
+                    target
+                )}
+            </>
+        );
+        try {
+            await t.render(scene('visible', true));
+            const owned = t.app.root.findByName('owned') as Entity;
+            expect(owned.enabled).toBe(false);
+            expect(light.enabled).toBe(true);
+            await t.rerender(scene('visible', false));
+            expect(owned.enabled).toBe(true);
+            expect(light.enabled).toBe(false);
+
+            await t.rerender(scene('hidden', false));
+            await t.rerender(scene('hidden', true));
+            expect(light.enabled).toBe(false);
+            await t.rerender(scene('hidden', false));
+            expect(owned.enabled).toBe(false);
+            await t.rerender(scene('visible', false));
+            expect(owned.enabled).toBe(true);
+            expect(light.enabled).toBe(false);
+        } finally {
+            await t.unmount();
+        }
+    });
+
     it('inline tuples never clobber script-mutated transforms on parent re-render', async () => {
         const t = createTestRoot({ strictMode: true });
 
@@ -43,7 +124,7 @@ describe('Props Engine (pure Node)', () => {
         await t.unmount();
     });
 
-    it('Light.color (refInPlace) and Light.cookieOffset (refPingPong) never alias across sibling lights and never skip updates', async () => {
+    it('Light.color and Light.cookieOffset never alias across sibling lights or skip updates', async () => {
         const t = createTestRoot({ strictMode: true });
         const lightA = { current: null as LightComponent | null };
         const lightB = { current: null as LightComponent | null };

@@ -178,61 +178,31 @@ export function canonicalCacheKey(src: AssetSource, type: string, options?: Asse
     const expanded = expandAssetOptions(type, options);
     const ancestors = new Set<object>();
 
-    const payload: Record<string, unknown> = {
+    return JSON.stringify({
         src: normalizeForKey(src, ancestors),
-        type
-    };
-
-    const file = normalizeOptionalRecord(expanded.file, ancestors);
-    if (file) {
-        payload.file = file;
-    }
-    const data = normalizeOptionalRecord(expanded.data, ancestors);
-    if (data) {
-        payload.data = data;
-    }
-    const assetOptions = normalizeOptionalRecord(expanded.options, ancestors);
-    if (assetOptions) {
-        payload.options = assetOptions;
-    }
-
-    return JSON.stringify(payload);
+        type,
+        file: normalizeOptionalRecord(expanded.file, ancestors),
+        data: normalizeOptionalRecord(expanded.data, ancestors),
+        options: normalizeOptionalRecord(expanded.options, ancestors)
+    });
 }
 
-function buildAssetInit(
-    src: AssetSource,
-    expanded: AssetOptions
-): {
-    name: string;
-    file: Record<string, unknown>;
-    data: Record<string, unknown>;
-    options: Record<string, unknown>;
-} {
-    if (typeof src === 'string') {
-        return {
-            name: src,
-            file: { url: src, ...(expanded.file ?? {}) },
-            data: { ...(expanded.data ?? {}) },
-            options: { ...(expanded.options ?? {}) }
-        };
-    }
+function createAsset(src: AssetSource, type: string, expanded: AssetOptions): Asset {
+    const { url, contents, mapUrl, ...extra } = typeof src === 'string' ? { url: src } : src;
+    const file = { url, ...(contents !== undefined && { contents }), ...expanded.file };
+    const options = { ...(mapUrl !== undefined && { mapUrl }), ...expanded.options };
 
-    const { url, contents, mapUrl, ...extra } = src;
-    const file: Record<string, unknown> = {
+    // PlayCanvas 2.24 types file.contents as ArrayBuffer and options as { crossOrigin },
+    // but SOG and PLY parsers also accept Response/JSON contents and options.mapUrl.
+    const asset = new Asset(
         url,
-        ...(contents !== undefined ? { contents } : {}),
-        ...(expanded.file ?? {})
-    };
-    const data: Record<string, unknown> = {
-        ...extra,
-        ...(expanded.data ?? {})
-    };
-    const options: Record<string, unknown> = {
-        ...(mapUrl !== undefined ? { mapUrl } : {}),
-        ...(expanded.options ?? {})
-    };
-
-    return { name: url, file, data, options };
+        type as AssetTypeArg,
+        file as AssetFileArg,
+        { ...extra, ...expanded.data },
+        options as AssetOptionsArg
+    );
+    asset.preload = false;
+    return asset;
 }
 
 function noop(): void {
@@ -240,20 +210,23 @@ function noop(): void {
 }
 
 interface CacheRecord {
-    readonly key: string;
-    readonly type: string;
-    readonly asset: Asset;
+    readonly entry: AssetEntry;
     readonly listeners: Set<() => void>;
     gcTime: number;
     refCount: number;
     gcTimer: ReturnType<typeof setTimeout> | null;
-    status: AssetStatus;
+    snapshot: AssetStatus;
     promise: Promise<Asset>;
     resolvePromise: ((asset: Asset) => void) | null;
     rejectPromise: ((error: unknown) => void) | null;
-    loadStarted: boolean;
     cleanupListeners: () => void;
-    readonly entry: AssetEntry;
+}
+
+function cancelEviction(record: CacheRecord): void {
+    if (record.gcTimer !== null) {
+        clearTimeout(record.gcTimer);
+        record.gcTimer = null;
+    }
 }
 
 /**
@@ -272,12 +245,8 @@ export class AssetCache {
 
     constructor(app: AppBase) {
         this._app = app;
-        app.once('destroy', this._handleAppDestroy);
+        app.once('destroy', this.dispose, this);
     }
-
-    private readonly _handleAppDestroy = (): void => {
-        this.dispose();
-    };
 
     /**
      * Acquires (or reuses) a cached asset entry for `(src, type, options)`.
@@ -287,100 +256,21 @@ export class AssetCache {
         try {
             const expanded = expandAssetOptions(type, options);
             const key = canonicalCacheKey(src, type, expanded);
-            const incomingGcTime = expanded.gcTime;
-            const isLazy = expanded.lazy === true;
-
-            const existing = this._entries.get(key);
-            if (existing) {
-                if (incomingGcTime !== undefined) {
-                    existing.gcTime = Math.max(existing.gcTime, incomingGcTime);
-                }
-                if (existing.status.status !== 'error' && existing.gcTimer !== null) {
-                    clearTimeout(existing.gcTimer);
-                    existing.gcTimer = null;
-                }
-                if (!isLazy && !existing.loadStarted && existing.status.status === 'idle') {
-                    this._startLoad(existing, expanded.decoders);
-                } else if (
-                    existing.refCount === 0 &&
-                    existing.status.status === 'loaded' &&
-                    Number.isFinite(existing.gcTime) &&
-                    !this._destroyed
-                ) {
-                    const grace = existing.gcTime > 0 ? existing.gcTime : 50;
-                    existing.gcTimer = setTimeout(() => {
-                        this._evict(key);
-                    }, grace);
-                }
-                return existing.entry;
+            let record = this._entries.get(key);
+            if (!record) {
+                record = this._register(key, src, type, expanded);
+            } else if (expanded.gcTime !== undefined) {
+                record.gcTime = Math.max(record.gcTime, expanded.gcTime);
             }
 
-            const init = buildAssetInit(src, expanded);
-            // WORKAROUND(playcanvas): PlayCanvas 2.24 `Asset` constructor d.ts types `file.contents`
-            // strictly as `ArrayBuffer` and `options` only as `{ crossOrigin }`, while runtime parsers
-            // (SogParser, PlyParser, TextureHandler) accept `Response`/JSON `contents` and `options.mapUrl`.
-            const asset = new Asset(
-                init.name,
-                type as AssetTypeArg,
-                init.file as AssetFileArg,
-                init.data,
-                init.options as AssetOptionsArg
-            );
-            asset.preload = false;
-
-            const listeners = new Set<() => void>();
-            const initialStatus: AssetStatus = {
-                status: 'idle',
-                progress: 0,
-                asset: null,
-                error: null
-            };
-
-            const record: CacheRecord = {
-                key,
-                type,
-                asset,
-                listeners,
-                gcTime: incomingGcTime ?? DEFAULT_GC_TIME,
-                refCount: 0,
-                gcTimer: null,
-                status: initialStatus,
-                promise: Promise.resolve(asset),
-                resolvePromise: null,
-                rejectPromise: null,
-                loadStarted: false,
-                cleanupListeners: noop,
-                entry: null as unknown as AssetEntry
-            };
-
-            const getStatus = (): AssetStatus => record.status;
-            const subscribe = (listener: () => void): (() => void) => {
-                record.listeners.add(listener);
-                return () => {
-                    record.listeners.delete(listener);
-                };
-            };
-
-            // Expose `promise` as a getter so transitioning a previously lazy entry to eager loading
-            // reflects the active loading promise on the same entry handle.
-            (record as { entry: AssetEntry }).entry = {
-                key,
-                asset,
-                get promise(): Promise<Asset> {
-                    return record.promise;
-                },
-                getStatus,
-                subscribe
-            };
-
-            this._attachAssetListeners(record);
-            this._entries.set(key, record);
-            this._app.assets.add(asset);
-
-            if (!isLazy) {
-                this._startLoad(record, expanded.decoders);
+            if (record.snapshot.status === 'idle') {
+                cancelEviction(record);
+                if (expanded.lazy !== true) {
+                    this._startLoad(record, expanded.decoders);
+                }
+            } else if (record.snapshot.status === 'loaded') {
+                this._scheduleEviction(record);
             }
-
             return record.entry;
         } finally {
             this._acquiringDepth--;
@@ -396,10 +286,7 @@ export class AssetCache {
             return;
         }
         record.refCount++;
-        if (record.gcTimer !== null) {
-            clearTimeout(record.gcTimer);
-            record.gcTimer = null;
-        }
+        cancelEviction(record);
     }
 
     /**
@@ -414,21 +301,7 @@ export class AssetCache {
         if (record.refCount > 0) {
             record.refCount--;
         }
-        if (record.refCount === 0 && Number.isFinite(record.gcTime) && !this._destroyed) {
-            // Never evict an in-flight load: a concurrent suspended `useAsset` consumer has
-            // not committed its `retain()` yet. `onLoad`/`onError` will schedule eviction if
-            // `refCount` is still `0` once the load settles.
-            if (record.status.status === 'loading') {
-                return;
-            }
-            if (record.gcTimer !== null) {
-                clearTimeout(record.gcTimer);
-            }
-            const delay = record.status.status === 'error' ? 0 : record.gcTime;
-            record.gcTimer = setTimeout(() => {
-                this._evict(key);
-            }, delay);
-        }
+        this._scheduleEviction(record, record.gcTime);
     }
 
     /**
@@ -471,12 +344,10 @@ export class AssetCache {
             return;
         }
         this._destroyed = true;
+        this._app.off('destroy', this.dispose, this);
         this._progressNotifyScheduled = false;
         for (const record of this._entries.values()) {
-            if (record.gcTimer !== null) {
-                clearTimeout(record.gcTimer);
-                record.gcTimer = null;
-            }
+            cancelEviction(record);
             record.cleanupListeners();
             record.listeners.clear();
         }
@@ -486,113 +357,87 @@ export class AssetCache {
         cacheByApp.delete(this._app);
     }
 
-    private _attachAssetListeners(record: CacheRecord): void {
-        const { asset } = record;
-
-        const onProgress = (received: number, total?: number): void => {
-            if (record.status.status !== 'loading' && record.status.status !== 'idle') {
-                return;
-            }
-            let ratio: number;
-            if (typeof received !== 'number' || !Number.isFinite(received)) {
-                return;
-            }
-            if (total === undefined) {
-                ratio = Math.max(0, Math.min(1, received));
-            } else if (typeof total === 'number' && Number.isFinite(total) && total > 0) {
-                ratio = Math.max(0, Math.min(1, received / total));
-            } else {
-                return;
-            }
-            if (record.status.status === 'loading' && Object.is(record.status.progress, ratio)) {
-                return;
-            }
-            record.status = {
-                status: 'loading',
-                progress: ratio,
-                asset: null,
-                error: null
-            };
-            this._activeBatch.add(record);
-            this._notifyEntry(record);
-            this._recomputeProgress();
-            // If no consumer retained the entry (e.g. a suspended component unmounted or
-            // concurrent render aborted before completion), schedule GC after a grace window
-            // so waking Suspense commits can still retain synchronously while abandoned loads
-            // reclaim VRAM cleanly.
-            if (record.refCount === 0 && Number.isFinite(record.gcTime) && !this._destroyed) {
-                if (record.gcTimer !== null) {
-                    clearTimeout(record.gcTimer);
+    private _register(key: string, src: AssetSource, type: string, expanded: AssetOptions): CacheRecord {
+        const asset = createAsset(src, type, expanded);
+        const listeners = new Set<() => void>();
+        const record: CacheRecord = {
+            listeners,
+            gcTime: expanded.gcTime ?? DEFAULT_GC_TIME,
+            refCount: 0,
+            gcTimer: null,
+            snapshot: { status: 'idle', progress: 0, asset: null, error: null },
+            promise: Promise.resolve(asset),
+            resolvePromise: null,
+            rejectPromise: null,
+            cleanupListeners: noop,
+            entry: {
+                key,
+                asset,
+                // A lazy entry keeps its identity when promoted to an eager load.
+                get promise() {
+                    return record.promise;
+                },
+                getStatus: () => record.snapshot,
+                subscribe(listener) {
+                    listeners.add(listener);
+                    return () => {
+                        listeners.delete(listener);
+                    };
                 }
-                const grace = record.gcTime > 0 ? record.gcTime : 50;
-                record.gcTimer = setTimeout(() => {
-                    this._evict(record.key);
-                }, grace);
             }
         };
 
-        const onLoad = (): void => {
-            record.loadStarted = true;
-            record.status = {
-                status: 'loaded',
-                progress: 1,
-                asset,
-                error: null
-            };
-            const resolve = record.resolvePromise;
+        this._attachAssetListeners(record);
+        this._entries.set(key, record);
+        this._app.assets.add(asset);
+        return record;
+    }
+
+    private _attachAssetListeners(record: CacheRecord): void {
+        const { asset } = record.entry;
+
+        const onProgress = (received: number, total = 1): void => {
+            if (record.snapshot.status !== 'loading' && record.snapshot.status !== 'idle') {
+                return;
+            }
+            if (!Number.isFinite(received) || !Number.isFinite(total) || total <= 0) {
+                return;
+            }
+            const progress = Math.max(0, Math.min(1, received / total));
+            if (record.snapshot.status === 'loading' && record.snapshot.progress === progress) {
+                return;
+            }
+            this._trackLoad(record, progress);
+            this._notifyEntry(record);
+        };
+
+        const onSettled = (): void => {
             record.resolvePromise = null;
             record.rejectPromise = null;
-            if (resolve) {
-                resolve(asset);
+            this._notifyEntry(record);
+            this._scheduleEviction(record);
+        };
+
+        const onLoad = (): void => {
+            record.snapshot = { status: 'loaded', progress: 1, asset, error: null };
+            if (record.resolvePromise) {
+                record.resolvePromise(asset);
             } else {
                 record.promise = Promise.resolve(asset);
             }
-            this._notifyEntry(record);
-            this._recomputeProgress();
-            // If no consumer retained the entry (e.g. a suspended component unmounted or
-            // concurrent render aborted before completion), schedule GC after a grace window
-            // so waking Suspense commits can still retain synchronously while abandoned loads
-            // reclaim VRAM cleanly.
-            if (record.refCount === 0 && Number.isFinite(record.gcTime) && !this._destroyed) {
-                if (record.gcTimer !== null) {
-                    clearTimeout(record.gcTimer);
-                }
-                const grace = record.gcTime > 0 ? record.gcTime : 50;
-                record.gcTimer = setTimeout(() => {
-                    this._evict(record.key);
-                }, grace);
-            }
+            onSettled();
         };
 
         const onError = (err: unknown): void => {
             const error = err ?? new Error(`Failed to load asset: ${asset.name}`);
-            record.loadStarted = true;
-            record.status = {
-                status: 'error',
-                progress: record.status.progress,
-                asset: null,
-                error
-            };
-            const reject = record.rejectPromise;
-            record.resolvePromise = null;
-            record.rejectPromise = null;
-            if (reject) {
-                reject(error);
+            record.snapshot = { status: 'error', progress: record.snapshot.progress, asset: null, error };
+            if (record.rejectPromise) {
+                record.rejectPromise(error);
             } else {
-                const rejected = Promise.reject(error);
-                rejected.catch(noop);
-                record.promise = rejected;
+                record.promise = Promise.reject(error);
+                record.promise.catch(noop);
             }
-            this._notifyEntry(record);
-            this._recomputeProgress();
-            if (record.refCount === 0 && Number.isFinite(record.gcTime) && !this._destroyed) {
-                if (record.gcTimer !== null) {
-                    clearTimeout(record.gcTimer);
-                }
-                record.gcTimer = setTimeout(() => {
-                    this._evict(record.key);
-                }, 0);
-            }
+            onSettled();
         };
 
         asset.on('progress', onProgress);
@@ -606,107 +451,103 @@ export class AssetCache {
         };
     }
 
+    private _trackLoad(record: CacheRecord, progress: number): void {
+        // A registry listener can start loading during assets.add(), before acquire() returns.
+        if (record.snapshot.status === 'idle') {
+            record.promise = new Promise<Asset>((resolve, reject) => {
+                record.resolvePromise = resolve;
+                record.rejectPromise = reject;
+            });
+            // useAssetStatus may be the only observer. Keep the same rejection for React use().
+            record.promise.catch(noop);
+            this._activeBatch.add(record);
+        }
+        record.snapshot = { status: 'loading', progress, asset: null, error: null };
+    }
+
     private _startLoad(record: CacheRecord, decoders: DecoderConfig | undefined): void {
-        record.loadStarted = true;
-        record.status = {
-            status: 'loading',
-            progress: 0,
-            asset: null,
-            error: null
-        };
-
-        let resolveFn: ((asset: Asset) => void) | null = null;
-        let rejectFn: ((error: unknown) => void) | null = null;
-        const promise = new Promise<Asset>((resolve, reject) => {
-            resolveFn = resolve;
-            rejectFn = reject;
-        });
-        // Prevent unhandledRejection when an asset fails while observed only via useAssetStatus().
-        // Consumers awaiting `entry.promise` or passing it to React `use()` still receive the rejection.
-        promise.catch(noop);
-
-        record.promise = promise;
-        record.resolvePromise = resolveFn;
-        record.rejectPromise = rejectFn;
-
-        this._activeBatch.add(record);
-        ensureDecodersForType(record.type, decoders);
-        this._app.assets.load(record.asset);
+        this._trackLoad(record, 0);
+        ensureDecodersForType(record.entry.asset.type, decoders);
+        this._app.assets.load(record.entry.asset);
 
         // If `app.assets.load` resolved/errored synchronously, handlers already updated progress.
-        if (record.status.status === 'loading') {
+        if (record.snapshot.status === 'loading') {
             this._recomputeProgress();
         }
     }
 
-    private _evict(key: string): void {
-        const record = this._entries.get(key);
-        if (!record || record.refCount > 0) {
+    private _canEvict(record: CacheRecord): boolean {
+        // Suspended consumers cannot retain an in-flight asset until they commit.
+        return (
+            !this._destroyed &&
+            record.refCount === 0 &&
+            record.snapshot.status !== 'loading' &&
+            Number.isFinite(record.gcTime)
+        );
+    }
+
+    // Give Suspense time to commit even at gcTime=0. An explicit release uses the actual gcTime.
+    private _scheduleEviction(record: CacheRecord, delay = record.gcTime > 0 ? record.gcTime : 50): void {
+        cancelEviction(record);
+        if (!this._canEvict(record)) {
             return;
         }
-        if (record.gcTimer !== null) {
-            clearTimeout(record.gcTimer);
+        const timeout = record.snapshot.status === 'error' ? 0 : delay;
+        record.gcTimer = setTimeout(() => {
             record.gcTimer = null;
-        }
-        this._entries.delete(key);
-        this._activeBatch.delete(record);
-        record.cleanupListeners();
+            if (!this._canEvict(record)) {
+                return;
+            }
+            const { key, asset } = record.entry;
+            this._entries.delete(key);
+            this._activeBatch.delete(record);
+            record.cleanupListeners();
 
-        if (!this._destroyed) {
-            // Unload before removing from AssetRegistry so PlayCanvas fires `unload:${id}`
-            // and clears ResourceLoader's internal cache while `asset.registry` is still bound.
-            record.asset.unload();
-            this._app.assets?.remove(record.asset);
+            // Unload while the registry is still bound so PlayCanvas clears its resource cache.
+            asset.unload();
+            this._app.assets?.remove(asset);
             this._recomputeProgress();
-        }
+        }, timeout);
     }
 
     private _notifyEntry(record: CacheRecord): void {
         for (const listener of Array.from(record.listeners)) {
             listener();
         }
+        this._recomputeProgress();
     }
 
     private _recomputeProgress(): void {
-        let nextProgress = 1;
-        if (this._activeBatch.size > 0) {
-            let sum = 0;
-            let hasPending = false;
-            for (const record of this._activeBatch) {
-                if (record.status.status === 'loading') {
-                    hasPending = true;
-                    sum += record.status.progress;
-                } else {
-                    sum += 1;
-                }
-            }
-            if (hasPending) {
-                nextProgress = Math.max(0, Math.min(1, sum / this._activeBatch.size));
+        let sum = 0;
+        let hasPending = false;
+        for (const { snapshot } of this._activeBatch) {
+            if (snapshot.status === 'loading') {
+                hasPending = true;
+                sum += snapshot.progress;
             } else {
-                nextProgress = 1;
-                this._activeBatch.clear();
+                sum += 1;
             }
         }
-
-        if (Object.is(this._progress, nextProgress)) {
+        if (!hasPending) {
+            this._activeBatch.clear();
+        }
+        const nextProgress = hasPending ? sum / this._activeBatch.size : 1;
+        if (this._progress === nextProgress) {
             return;
         }
         this._progress = nextProgress;
 
-        if (this._acquiringDepth > 0) {
-            // Defer store/subscriber notifications when triggered during React render (`acquire`)
-            // so sibling `useLoadingProgress()` subscribers never receive updates mid-render.
-            if (!this._progressNotifyScheduled) {
-                this._progressNotifyScheduled = true;
-                queueMicrotask(() => {
-                    this._progressNotifyScheduled = false;
-                    if (!this._destroyed) {
-                        this._flushProgressNotifications();
-                    }
-                });
-            }
-        } else {
+        // Defer notifications from acquire() so siblings aren't updated during render.
+        if (this._acquiringDepth === 0) {
             this._flushProgressNotifications();
+        } else if (!this._progressNotifyScheduled) {
+            this._progressNotifyScheduled = true;
+            queueMicrotask(() => {
+                this._progressNotifyScheduled = false;
+                if (!this._destroyed) {
+                    this._flushProgressNotifications();
+                }
+            });
         }
     }
 

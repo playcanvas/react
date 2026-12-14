@@ -13,6 +13,18 @@ export interface AssetRequest {
     readonly options?: AssetOptions;
 }
 
+function useAssetEntry(src: AssetSource, type: string, options?: AssetOptions): AssetEntry {
+    const cache = getAssetCache(useApp());
+    const entry = cache.acquire(src, type, options);
+
+    useLayoutEffect(() => {
+        cache.retain(entry.key);
+        return () => cache.release(entry.key);
+    }, [cache, entry.key]);
+
+    return entry;
+}
+
 /**
  * Loads any PlayCanvas asset type via the per-app `AssetCache`.
  * Suspends with React 19 `use()` and returns the `Asset` directly unless
@@ -20,22 +32,8 @@ export interface AssetRequest {
  * `preload = false` and returned synchronously without suspending.
  */
 export function useAsset(src: AssetSource, type: string, options?: AssetOptions): Asset {
-    const app = useApp();
-    const cache = getAssetCache(app);
-    const entry = cache.acquire(src, type, options);
-
-    useLayoutEffect(() => {
-        cache.retain(entry.key);
-        return () => {
-            cache.release(entry.key);
-        };
-    }, [cache, entry.key]);
-
-    if (options?.lazy) {
-        return entry.asset;
-    }
-
-    return use(entry.promise);
+    const entry = useAssetEntry(src, type, options);
+    return options?.lazy ? entry.asset : use(entry.promise);
 }
 
 /**
@@ -64,23 +62,14 @@ export function useTexture(src: string, options?: AssetOptions): Asset {
  * `type: TEXTURETYPE_RGBP` defaults unless overridden.
  */
 export function useEnvAtlas(src: string, options?: AssetOptions): Asset {
-    const mergedOptions: AssetOptions = options?.encoding
-        ? {
-              ...options,
-              data: {
-                  mipmaps: false,
-                  ...options.data
-              }
-          }
-        : {
-              ...options,
-              data: {
-                  type: TEXTURETYPE_RGBP,
-                  mipmaps: false,
-                  ...options?.data
-              }
-          };
-    return useAsset(src, 'texture', mergedOptions);
+    return useTexture(src, {
+        ...options,
+        data: {
+            ...(!options?.encoding && { type: TEXTURETYPE_RGBP }),
+            mipmaps: false,
+            ...options?.data
+        }
+    });
 }
 
 /**
@@ -137,32 +126,23 @@ export function useSprite(src: string, options?: AssetOptions): Asset {
  * All cache acquisitions start before any promise is unwrapped with `use()`.
  */
 export function useAssets(requests: readonly AssetRequest[]): Asset[] {
-    const app = useApp();
-    const cache = getAssetCache(app);
-
-    const entries: AssetEntry[] = [];
-    const keys: string[] = [];
-    for (let i = 0; i < requests.length; i++) {
-        const req = requests[i];
-        const entry = cache.acquire(req.src, req.type, req.options);
-        entries.push(entry);
-        keys.push(entry.key);
-    }
+    const cache = getAssetCache(useApp());
+    const entries = requests.map(({ src, type, options }) => cache.acquire(src, type, options));
 
     // canonicalCacheKey is JSON-serialized so `\0` never appears inside a key.
-    const leaseSignature = keys.join('\0');
+    const leaseSignature = entries.map((entry) => entry.key).join('\0');
 
     useLayoutEffect(() => {
         if (leaseSignature.length === 0) {
             return undefined;
         }
         const retainedKeys = leaseSignature.split('\0');
-        for (let i = 0; i < retainedKeys.length; i++) {
-            cache.retain(retainedKeys[i]);
+        for (const key of retainedKeys) {
+            cache.retain(key);
         }
         return () => {
-            for (let i = 0; i < retainedKeys.length; i++) {
-                cache.release(retainedKeys[i]);
+            for (const key of retainedKeys) {
+                cache.release(key);
             }
         };
     }, [cache, leaseSignature]);
@@ -180,17 +160,7 @@ export function useAssets(requests: readonly AssetRequest[]): Asset[] {
  * Subscribes to an asset's loading status and progress without suspending.
  */
 export function useAssetStatus(src: AssetSource, type: string, options?: AssetOptions): AssetStatus {
-    const app = useApp();
-    const cache = getAssetCache(app);
-    const entry = cache.acquire(src, type, options);
-
-    useLayoutEffect(() => {
-        cache.retain(entry.key);
-        return () => {
-            cache.release(entry.key);
-        };
-    }, [cache, entry.key]);
-
+    const entry = useAssetEntry(src, type, options);
     return useSyncExternalStore(entry.subscribe, entry.getStatus, entry.getStatus);
 }
 
@@ -198,8 +168,7 @@ export function useAssetStatus(src: AssetSource, type: string, options?: AssetOp
  * Subscribes to the per-app `AssetCache` aggregate loading progress (`0..1`).
  */
 export function useLoadingProgress(): number {
-    const app = useApp();
-    const cache = getAssetCache(app);
+    const cache = getAssetCache(useApp());
 
     const subscribe = useCallback((listener: () => void) => cache.subscribeProgress(listener), [cache]);
     const getSnapshot = useCallback(() => cache.getProgress(), [cache]);

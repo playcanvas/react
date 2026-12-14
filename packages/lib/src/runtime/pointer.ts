@@ -2,14 +2,8 @@ import { Entity, Picker, Vec3 } from 'playcanvas';
 import type { AppBase, CameraComponent, GSplatComponent, GraphNode, MeshInstance, RaycastResult } from 'playcanvas';
 import { ContinuousEventPriority, DiscreteEventPriority } from 'react-reconciler/constants.js';
 
-import { HOST_ENTITY, POINTER_EVENT_KEYS } from '../reconciler/host-types.ts';
-import type {
-    EntityNode,
-    EventSlot,
-    HostNode,
-    PointerEventKey,
-    PointerRegistryLike
-} from '../reconciler/host-types.ts';
+import { HOST_ENTITY, POINTER_EVENTS, POINTER_EVENT_KEYS } from '../reconciler/host-types.ts';
+import type { EntityNode, HostNode, PointerEventKey, PointerRegistryLike } from '../reconciler/host-types.ts';
 import { runWithPriority } from '../reconciler/reconciler.ts';
 import type { PlayCanvasPointerEventLike } from '../types/events.ts';
 
@@ -109,38 +103,19 @@ const DRAG_DBLCLICK_SUPPRESS_MS = 50;
 
 const PASSIVE_LISTENER_OPTIONS: AddEventListenerOptions = { passive: true };
 
-const HOVER_EVENT_KEYS: ReadonlySet<string> = new Set<PointerEventKey>([
-    'onPointerMove',
-    'onPointerEnter',
-    'onPointerLeave',
-    'onPointerOver',
-    'onPointerOut'
-]);
+type Demand = { hover: number; press: number; wheel: number };
 
-const PRESS_EVENT_KEYS: ReadonlySet<string> = new Set<PointerEventKey>([
-    'onClick',
-    'onDoubleClick',
-    'onPointerDown',
-    'onPointerUp',
-    'onPointerCancel'
-]);
-
-const WHEEL_EVENT_KEYS: ReadonlySet<string> = new Set<PointerEventKey>(['onWheel']);
-
-type DemandCategory = 'hover' | 'press' | 'wheel';
-
-function getDemandCategory(key: string): DemandCategory | null {
-    if (HOVER_EVENT_KEYS.has(key)) {
-        return 'hover';
-    }
-    if (PRESS_EVENT_KEYS.has(key)) {
-        return 'press';
-    }
-    if (WHEEL_EVENT_KEYS.has(key)) {
-        return 'wheel';
-    }
-    return null;
-}
+const needsPress = (demand: Demand) => demand.press > 0;
+const canvasListenerRules = {
+    pointermove: (demand, captured) => demand.hover > 0 || captured,
+    pointerleave: (demand) => demand.hover > 0,
+    pointerdown: needsPress,
+    pointerup: needsPress,
+    dblclick: needsPress,
+    pointercancel: (demand, captured) => demand.press > 0 || demand.hover > 0 || captured,
+    wheel: (demand) => demand.wheel > 0
+} satisfies Record<DomPointerEventType, (demand: Demand, captured: boolean) => boolean>;
+const canvasEventTypes = Object.keys(canvasListenerRules) as DomPointerEventType[];
 
 function getNow(): number {
     return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
@@ -154,10 +129,19 @@ function isPromiseLike<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
     );
 }
 
-function snapshotDomEvent(event?: DomPointerEventLike): DomPointerEventLike {
-    if (!event) {
-        return {};
+// Keep synchronous picks in the current event, without a microtask or promise wrapper.
+function finishPick(
+    result: ReturnType<PickingBackend['pick']>,
+    finish: (hit: PickHit | null) => void
+): Promise<void> | null {
+    if (isPromiseLike(result)) {
+        return Promise.resolve(result).then(finish);
     }
+    finish(result);
+    return null;
+}
+
+function snapshotDomEvent(event: DomPointerEventLike): DomPointerEventLike {
     return {
         type: event.type,
         clientX: event.clientX,
@@ -818,15 +802,8 @@ function chainsEqual(a: readonly EntityNode[], b: readonly EntityNode[]): boolea
     return true;
 }
 
-function filterLiveChain(chain: readonly EntityNode[]): EntityNode[] {
-    const live: EntityNode[] = [];
-    for (let i = 0; i < chain.length; i++) {
-        const node = chain[i];
-        if (isHostNodeInteractive(node)) {
-            live.push(node);
-        }
-    }
-    return live;
+function filterLiveChain(chain: EntityNode[]): EntityNode[] {
+    return chain.every(isHostNodeInteractive) ? chain : chain.filter(isHostNodeInteractive);
 }
 
 // ---------------------------------------------------------------------------
@@ -834,7 +811,6 @@ function filterLiveChain(chain: readonly EntityNode[]): EntityNode[] {
 // ---------------------------------------------------------------------------
 
 interface ActivePressState {
-    readonly pointerId: number;
     readonly button: number;
     readonly downX: number;
     readonly downY: number;
@@ -843,18 +819,11 @@ interface ActivePressState {
 }
 
 interface LastClickState {
-    readonly pointerId: number;
     readonly button: number;
     readonly x: number;
     readonly y: number;
     readonly chain: EntityNode[];
     readonly time: number;
-}
-
-interface LastPointerPosition {
-    readonly x: number;
-    readonly y: number;
-    readonly domEvent: DomPointerEventLike;
 }
 
 type QueuedTaskKind = DomPointerEventType | 'frame-hover';
@@ -893,35 +862,23 @@ export class PointerManager implements PointerRegistryLike {
     private readonly _clickDistance: number;
     private _pickOnFrame: boolean;
 
-    private _backend: PickingBackend | null;
-    private _ownsBackend = false;
+    private _gpuBackend: PickingBackend | null = null;
     private _disposed = false;
-    private _generation = 0;
 
-    // Zero-Context O(1) host registry
     private readonly _hostByEntity = new WeakMap<GraphNode, EntityNode>();
     private readonly _entityByHost = new WeakMap<EntityNode, GraphNode>();
 
-    // O(1) demand counters
-    private _hoverCount = 0;
-    private _pressCount = 0;
-    private _wheelCount = 0;
-
-    // Listener attachment flags
-    private _hoverMoveListenerAttached = false;
-    private _hoverLeaveListenerAttached = false;
-    private _pressListenersAttached = false;
-    private _cancelListenerAttached = false;
-    private _wheelListenerAttached = false;
+    private readonly _demand: Demand = { hover: 0, press: 0, wheel: 0 };
+    private readonly _canvasListeners = new Set<DomPointerEventType>();
     private _windowListenersAttached = false;
     private _postRenderListenerAttached = false;
 
     // Per-pointer W3C state
     private readonly _hoverChains = new Map<number, EntityNode[]>();
     private readonly _activePresses = new Map<number, ActivePressState>();
-    private readonly _pendingPresses = new Set<number>();
+    private readonly _inFlightPresses = new Set<number>();
     private readonly _captures = new Map<number, EntityNode>();
-    private readonly _lastPointerPositions = new Map<number, LastPointerPosition>();
+    private readonly _lastPointerEvents = new Map<number, DomPointerEventLike>();
     private readonly _hoverEpochs = new Map<number, number>();
     private _lastClick: LastClickState | null = null;
     private _lastDragRejectTime = -Infinity;
@@ -937,7 +894,6 @@ export class PointerManager implements PointerRegistryLike {
         this._app = app;
         this._canvas = canvas as CanvasLike | null;
         this._customBackend = options?.backend ?? null;
-        this._backend = this._customBackend;
         this._clickDistance = options?.clickDistance ?? DEFAULT_CLICK_DISTANCE;
         this._pickOnFrame = options?.pickOnFrame ?? false;
 
@@ -948,33 +904,27 @@ export class PointerManager implements PointerRegistryLike {
     }
 
     get hoverCount(): number {
-        return this._hoverCount;
+        return this._demand.hover;
     }
 
     get pressCount(): number {
-        return this._pressCount;
+        return this._demand.press;
     }
 
     get wheelCount(): number {
-        return this._wheelCount;
+        return this._demand.wheel;
     }
 
     get hasActiveDemand(): boolean {
-        return this._hoverCount + this._pressCount + this._wheelCount > 0;
+        return this._demand.hover + this._demand.press + this._demand.wheel > 0;
     }
 
     get hasBackend(): boolean {
-        return this._backend !== null;
+        return this._customBackend !== null || this._gpuBackend !== null;
     }
 
     get hasDomListeners(): boolean {
-        return (
-            this._hoverMoveListenerAttached ||
-            this._hoverLeaveListenerAttached ||
-            this._pressListenersAttached ||
-            this._cancelListenerAttached ||
-            this._wheelListenerAttached
-        );
+        return this._canvasListeners.size > 0;
     }
 
     get pickOnFrame(): boolean {
@@ -997,12 +947,9 @@ export class PointerManager implements PointerRegistryLike {
         if (nextCustom === this._customBackend) {
             return;
         }
-        if (this._backend && this._ownsBackend) {
-            this._backend.dispose?.();
-        }
+        this._gpuBackend?.dispose?.();
+        this._gpuBackend = null;
         this._customBackend = nextCustom;
-        this._backend = nextCustom;
-        this._ownsBackend = false;
         if (this.hasActiveDemand && !this._customBackend) {
             ensureGsplatPickIds(this._app);
         }
@@ -1013,37 +960,7 @@ export class PointerManager implements PointerRegistryLike {
     // -----------------------------------------------------------------------
 
     registerEntity = (node: EntityNode): void => {
-        if (this._disposed) {
-            return;
-        }
-        const entity = node.target;
-        if (!entity) {
-            return;
-        }
-
-        if (node.pointerHandlers !== null) {
-            this.updateHandlers(node, {}, node.props);
-            return;
-        }
-
-        const handlers = new Map<string, EventSlot>();
-        node.pointerHandlers = handlers;
-        this._hostByEntity.set(entity, node);
-        this._entityByHost.set(node, entity);
-
-        for (const key of POINTER_EVENT_KEYS) {
-            const fn = node.props[key];
-            if (typeof fn === 'function') {
-                handlers.set(key, { fn: fn as (event: unknown) => void });
-                this._adjustDemand(key, 1);
-            }
-        }
-
-        if (this.hasActiveDemand && !this._customBackend) {
-            ensureGsplatPickIds(this._app);
-        }
-
-        this._syncListeners();
+        this._syncHandlers(node, node.props);
     };
 
     updateHandlers = (
@@ -1051,25 +968,28 @@ export class PointerManager implements PointerRegistryLike {
         _prevProps: Record<string, unknown>,
         nextProps: Record<string, unknown>
     ): void => {
-        if (this._disposed) {
+        this._syncHandlers(node, nextProps);
+    };
+
+    private _syncHandlers(node: EntityNode, props: Record<string, unknown>): void {
+        if (this._disposed || !node.target) {
             return;
         }
-
-        if (node.pointerHandlers === null) {
-            this.registerEntity(node);
-            return;
+        if (!node.pointerHandlers) {
+            node.pointerHandlers = new Map();
+            this._hostByEntity.set(node.target, node);
+            this._entityByHost.set(node, node.target);
         }
 
         const handlers = node.pointerHandlers;
         let demandChanged = false;
 
         for (const key of POINTER_EVENT_KEYS) {
-            const nextVal = nextProps[key];
+            const nextVal = props[key];
             const nextFn = typeof nextVal === 'function' ? (nextVal as (event: unknown) => void) : undefined;
             const existing = handlers.get(key);
 
             if (existing && nextFn) {
-                // O(1) in-place slot swap — zero Map churn or listener churn.
                 existing.fn = nextFn;
             } else if (!existing && nextFn) {
                 handlers.set(key, { fn: nextFn });
@@ -1089,7 +1009,7 @@ export class PointerManager implements PointerRegistryLike {
             }
             this._syncListeners();
         }
-    };
+    }
 
     unregisterEntity = (node: EntityNode): void => {
         const entity = this._entityByHost.get(node) ?? node.target;
@@ -1112,7 +1032,6 @@ export class PointerManager implements PointerRegistryLike {
 
         if (!this._disposed) {
             this._syncListeners();
-            this._syncWindowListeners();
         }
     };
 
@@ -1121,24 +1040,10 @@ export class PointerManager implements PointerRegistryLike {
     // -----------------------------------------------------------------------
 
     handleDomEvent = (type: DomPointerEventType | string, domEvent?: DomPointerEventLike): Promise<void> => {
-        if (this._disposed) {
+        if (this._disposed || !Object.hasOwn(canvasListenerRules, type)) {
             return Promise.resolve();
         }
-
-        const normalizedType = type as DomPointerEventType;
-        if (
-            normalizedType !== 'pointermove' &&
-            normalizedType !== 'pointerdown' &&
-            normalizedType !== 'pointerup' &&
-            normalizedType !== 'pointercancel' &&
-            normalizedType !== 'pointerleave' &&
-            normalizedType !== 'dblclick' &&
-            normalizedType !== 'wheel'
-        ) {
-            return Promise.resolve();
-        }
-
-        return this._enqueueEvent(normalizedType, domEvent ?? {}, false);
+        return this._enqueueEvent(type as DomPointerEventType, domEvent ?? {}, false);
     };
 
     dispose = (): void => {
@@ -1146,11 +1051,7 @@ export class PointerManager implements PointerRegistryLike {
             return;
         }
         this._disposed = true;
-        this._generation++;
-
-        this._detachAllCanvasListeners();
-        this._detachWindowListeners();
-        this._detachPostRenderListener();
+        this._syncListeners();
 
         // Drain any queued promises cleanly without dispatching stale events.
         while (this._queue.length > 0) {
@@ -1160,198 +1061,97 @@ export class PointerManager implements PointerRegistryLike {
 
         this._hoverChains.clear();
         this._activePresses.clear();
-        this._pendingPresses.clear();
+        this._inFlightPresses.clear();
         this._captures.clear();
-        this._lastPointerPositions.clear();
+        this._lastPointerEvents.clear();
         this._hoverEpochs.clear();
         this._lastClick = null;
 
-        if (this._backend) {
-            this._backend.dispose?.();
-            this._backend = null;
-            this._ownsBackend = false;
-        }
+        this._gpuBackend?.dispose?.();
+        this._customBackend?.dispose?.();
+        this._gpuBackend = null;
+        this._customBackend = null;
     };
 
-    // -----------------------------------------------------------------------
-    // Demand & Listener Synchronization
-    // -----------------------------------------------------------------------
-
     private _adjustDemand(key: string, delta: 1 | -1): void {
-        const category = getDemandCategory(key);
-        if (category === 'hover') {
-            this._hoverCount = Math.max(0, this._hoverCount + delta);
-        } else if (category === 'press') {
-            this._pressCount = Math.max(0, this._pressCount + delta);
-        } else if (category === 'wheel') {
-            this._wheelCount = Math.max(0, this._wheelCount + delta);
+        const category = POINTER_EVENTS[key as PointerEventKey]?.demand;
+        if (category) {
+            this._demand[category] = Math.max(0, this._demand[category] + delta);
         }
-    }
-
-    private _canAttachCanvasListeners(): boolean {
-        return (
-            this._canvas !== null &&
-            typeof this._canvas.addEventListener === 'function' &&
-            typeof this._canvas.removeEventListener === 'function'
-        );
     }
 
     private _syncListeners(): void {
-        if (this._disposed) {
-            return;
-        }
-
+        this._syncWindowListeners();
         this._syncPostRenderListener();
 
-        if (!this._canAttachCanvasListeners()) {
+        const canvas = this._canvas;
+        if (!canvas || !canvas.addEventListener || !canvas.removeEventListener) {
             return;
         }
-
-        const canvas = this._canvas!;
-        const needMove = this._hoverCount > 0 || this._captures.size > 0;
-        const needLeave = this._hoverCount > 0;
-        const needPress = this._pressCount > 0;
-        const needCancel = this._pressCount > 0 || this._hoverCount > 0 || this._captures.size > 0;
-        const needWheel = this._wheelCount > 0;
-
-        if (needMove && !this._hoverMoveListenerAttached) {
-            canvas.addEventListener('pointermove', this._onCanvasPointerMove, PASSIVE_LISTENER_OPTIONS);
-            this._hoverMoveListenerAttached = true;
-        } else if (!needMove && this._hoverMoveListenerAttached) {
-            canvas.removeEventListener('pointermove', this._onCanvasPointerMove);
-            this._hoverMoveListenerAttached = false;
-        }
-
-        if (needLeave && !this._hoverLeaveListenerAttached) {
-            canvas.addEventListener('pointerleave', this._onCanvasPointerLeave, PASSIVE_LISTENER_OPTIONS);
-            this._hoverLeaveListenerAttached = true;
-        } else if (!needLeave && this._hoverLeaveListenerAttached) {
-            canvas.removeEventListener('pointerleave', this._onCanvasPointerLeave);
-            this._hoverLeaveListenerAttached = false;
-        }
-
-        if (needPress && !this._pressListenersAttached) {
-            canvas.addEventListener('pointerdown', this._onCanvasPointerDown, PASSIVE_LISTENER_OPTIONS);
-            canvas.addEventListener('pointerup', this._onCanvasPointerUp, PASSIVE_LISTENER_OPTIONS);
-            canvas.addEventListener('dblclick', this._onCanvasDblClick, PASSIVE_LISTENER_OPTIONS);
-            this._pressListenersAttached = true;
-        } else if (!needPress && this._pressListenersAttached) {
-            canvas.removeEventListener('pointerdown', this._onCanvasPointerDown);
-            canvas.removeEventListener('pointerup', this._onCanvasPointerUp);
-            canvas.removeEventListener('dblclick', this._onCanvasDblClick);
-            this._pressListenersAttached = false;
-        }
-
-        if (needCancel && !this._cancelListenerAttached) {
-            canvas.addEventListener('pointercancel', this._onCanvasPointerCancel, PASSIVE_LISTENER_OPTIONS);
-            this._cancelListenerAttached = true;
-        } else if (!needCancel && this._cancelListenerAttached) {
-            canvas.removeEventListener('pointercancel', this._onCanvasPointerCancel);
-            this._cancelListenerAttached = false;
-        }
-
-        if (needWheel && !this._wheelListenerAttached) {
-            canvas.addEventListener('wheel', this._onCanvasWheel, PASSIVE_LISTENER_OPTIONS);
-            this._wheelListenerAttached = true;
-        } else if (!needWheel && this._wheelListenerAttached) {
-            canvas.removeEventListener('wheel', this._onCanvasWheel);
-            this._wheelListenerAttached = false;
+        const captured = this._captures.size > 0;
+        for (const type of canvasEventTypes) {
+            const needed = !this._disposed && canvasListenerRules[type](this._demand, captured);
+            if (needed === this._canvasListeners.has(type)) {
+                continue;
+            }
+            if (needed) {
+                canvas.addEventListener(type, this._onCanvasEvent, PASSIVE_LISTENER_OPTIONS);
+                this._canvasListeners.add(type);
+            } else {
+                canvas.removeEventListener(type, this._onCanvasEvent);
+                this._canvasListeners.delete(type);
+            }
         }
     }
 
-    private _detachAllCanvasListeners(): void {
-        if (!this._canAttachCanvasListeners()) {
-            this._hoverMoveListenerAttached = false;
-            this._hoverLeaveListenerAttached = false;
-            this._pressListenersAttached = false;
-            this._cancelListenerAttached = false;
-            this._wheelListenerAttached = false;
-            return;
+    // A press can still be queued behind an unrelated pick, even for a pointer already being released.
+    private _hasPendingPress(pointerId?: number): boolean {
+        if (pointerId === undefined ? this._inFlightPresses.size > 0 : this._inFlightPresses.has(pointerId)) {
+            return true;
         }
-
-        const canvas = this._canvas!;
-        if (this._hoverMoveListenerAttached) {
-            canvas.removeEventListener('pointermove', this._onCanvasPointerMove);
-            this._hoverMoveListenerAttached = false;
-        }
-        if (this._hoverLeaveListenerAttached) {
-            canvas.removeEventListener('pointerleave', this._onCanvasPointerLeave);
-            this._hoverLeaveListenerAttached = false;
-        }
-        if (this._pressListenersAttached) {
-            canvas.removeEventListener('pointerdown', this._onCanvasPointerDown);
-            canvas.removeEventListener('pointerup', this._onCanvasPointerUp);
-            canvas.removeEventListener('dblclick', this._onCanvasDblClick);
-            this._pressListenersAttached = false;
-        }
-        if (this._cancelListenerAttached) {
-            canvas.removeEventListener('pointercancel', this._onCanvasPointerCancel);
-            this._cancelListenerAttached = false;
-        }
-        if (this._wheelListenerAttached) {
-            canvas.removeEventListener('wheel', this._onCanvasWheel);
-            this._wheelListenerAttached = false;
-        }
+        return this._queue.some(
+            (task) => task.kind === 'pointerdown' && (pointerId === undefined || task.pointerId === pointerId)
+        );
     }
 
     private _syncWindowListeners(): void {
-        if (this._disposed) {
-            return;
-        }
-        const needWindow = this._activePresses.size > 0 || this._pendingPresses.size > 0 || this._captures.size > 0;
+        const needed =
+            !this._disposed && (this._activePresses.size > 0 || this._captures.size > 0 || this._hasPendingPress());
         if (
-            needWindow &&
-            !this._windowListenersAttached &&
-            typeof window !== 'undefined' &&
-            typeof window.addEventListener === 'function'
+            needed === this._windowListenersAttached ||
+            typeof window === 'undefined' ||
+            !window.addEventListener ||
+            !window.removeEventListener
         ) {
-            window.addEventListener('pointerup', this._onWindowPointerUp, PASSIVE_LISTENER_OPTIONS);
-            window.addEventListener('pointercancel', this._onWindowPointerCancel, PASSIVE_LISTENER_OPTIONS);
-            this._windowListenersAttached = true;
-        } else if (!needWindow && this._windowListenersAttached) {
-            this._detachWindowListeners();
-        }
-    }
-
-    private _detachWindowListeners(): void {
-        if (!this._windowListenersAttached) {
             return;
         }
-        this._windowListenersAttached = false;
-        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-            window.removeEventListener('pointerup', this._onWindowPointerUp);
-            window.removeEventListener('pointercancel', this._onWindowPointerCancel);
+        if (needed) {
+            window.addEventListener('pointerup', this._onWindowRelease, PASSIVE_LISTENER_OPTIONS);
+            window.addEventListener('pointercancel', this._onWindowRelease, PASSIVE_LISTENER_OPTIONS);
+        } else {
+            window.removeEventListener('pointerup', this._onWindowRelease);
+            window.removeEventListener('pointercancel', this._onWindowRelease);
         }
+        this._windowListenersAttached = needed;
     }
 
     private _syncPostRenderListener(): void {
-        if (this._disposed) {
+        const needed = !this._disposed && this._pickOnFrame && this._demand.hover > 0;
+        if (needed === this._postRenderListenerAttached || !this._app.on || !this._app.off) {
             return;
         }
-        const needPostRender = this._pickOnFrame && this._hoverCount > 0;
-        if (needPostRender && !this._postRenderListenerAttached && typeof this._app.on === 'function') {
+        if (needed) {
             this._app.on('postrender', this._onPostRender);
-            this._postRenderListenerAttached = true;
-        } else if (!needPostRender && this._postRenderListenerAttached) {
-            this._detachPostRenderListener();
-        }
-    }
-
-    private _detachPostRenderListener(): void {
-        if (!this._postRenderListenerAttached) {
-            return;
-        }
-        this._postRenderListenerAttached = false;
-        if (typeof this._app.off === 'function') {
+        } else {
             this._app.off('postrender', this._onPostRender);
         }
+        this._postRenderListenerAttached = needed;
     }
 
     private _purgeUnmountedNodeState(node: EntityNode): void {
         for (const [pointerId, captured] of Array.from(this._captures)) {
             if (captured === node) {
-                this._captures.delete(pointerId);
-                this._tryReleaseNativeCapture(pointerId);
+                this._clearCapture(pointerId);
             }
         }
 
@@ -1377,32 +1177,8 @@ export class PointerManager implements PointerRegistryLike {
     // DOM Event Handlers
     // -----------------------------------------------------------------------
 
-    private readonly _onCanvasPointerMove = (event: Event): void => {
-        this._dispatchDomEvent('pointermove', event as unknown as DomPointerEventLike, true);
-    };
-
-    private readonly _onCanvasPointerDown = (event: Event): void => {
-        this._dispatchDomEvent('pointerdown', event as unknown as DomPointerEventLike, true);
-    };
-
-    private readonly _onCanvasPointerUp = (event: Event): void => {
-        this._dispatchDomEvent('pointerup', event as unknown as DomPointerEventLike, true);
-    };
-
-    private readonly _onCanvasPointerCancel = (event: Event): void => {
-        this._dispatchDomEvent('pointercancel', event as unknown as DomPointerEventLike, true);
-    };
-
-    private readonly _onCanvasPointerLeave = (event: Event): void => {
-        this._dispatchDomEvent('pointerleave', event as unknown as DomPointerEventLike, true);
-    };
-
-    private readonly _onCanvasDblClick = (event: Event): void => {
-        this._dispatchDomEvent('dblclick', event as unknown as DomPointerEventLike, true);
-    };
-
-    private readonly _onCanvasWheel = (event: Event): void => {
-        this._dispatchDomEvent('wheel', event as unknown as DomPointerEventLike, true);
+    private readonly _onCanvasEvent = (event: Event): void => {
+        this._dispatchDomEvent(event.type as DomPointerEventType, event, true);
     };
 
     private _dispatchDomEvent(kind: QueuedTaskKind, domEvent: DomPointerEventLike, fromCanvasDom: boolean): void {
@@ -1415,67 +1191,40 @@ export class PointerManager implements PointerRegistryLike {
         });
     }
 
-    private readonly _onWindowPointerUp = (event: Event): void => {
-        if (this._disposed) {
+    private readonly _onWindowRelease = (event: Event): void => {
+        if (this._disposed || event.target === this._canvas) {
             return;
         }
-        const domEvent = event as unknown as DomPointerEventLike;
-        if (domEvent.target === this._canvas) {
-            return;
-        }
-        const pointerId = domEvent.pointerId ?? DEFAULT_POINTER_ID;
+        const pointerId = (event as PointerEvent).pointerId ?? DEFAULT_POINTER_ID;
         if (
-            !this._activePresses.has(pointerId) &&
-            !this._pendingPresses.has(pointerId) &&
-            !this._captures.has(pointerId)
+            this._captures.has(pointerId) ||
+            this._hasPendingPress(pointerId) ||
+            (event.type === 'pointercancel' && this._activePresses.has(pointerId))
         ) {
-            return;
+            // Queue the release behind any pending pick, which may establish capture.
+            this._dispatchDomEvent(event.type as DomPointerEventType, event, true);
+        } else if (this._activePresses.delete(pointerId)) {
+            // An uncaptured release outside the canvas abandons the click.
+            this._syncWindowListeners();
         }
-        if (this._captures.has(pointerId) || this._pendingPresses.has(pointerId)) {
-            // Captured pointer or in-flight async pointerdown: serialize through FIFO queue.
-            this._dispatchDomEvent('pointerup', domEvent, true);
-            return;
-        }
-        // Clear abandoned press released outside the canvas.
-        this._activePresses.delete(pointerId);
-        this._syncWindowListeners();
-    };
-
-    private readonly _onWindowPointerCancel = (event: Event): void => {
-        if (this._disposed) {
-            return;
-        }
-        const domEvent = event as unknown as DomPointerEventLike;
-        if (domEvent.target === this._canvas) {
-            return;
-        }
-        const pointerId = domEvent.pointerId ?? DEFAULT_POINTER_ID;
-        if (
-            !this._activePresses.has(pointerId) &&
-            !this._pendingPresses.has(pointerId) &&
-            !this._captures.has(pointerId)
-        ) {
-            return;
-        }
-        this._dispatchDomEvent('pointercancel', domEvent, true);
     };
 
     private readonly _onPostRender = (): void => {
         if (
             this._disposed ||
             !this._pickOnFrame ||
-            this._hoverCount === 0 ||
+            this._demand.hover === 0 ||
             this._processing ||
-            this._lastPointerPositions.size === 0
+            this._lastPointerEvents.size === 0
         ) {
             return;
         }
 
-        for (const [pointerId, lastPos] of this._lastPointerPositions) {
+        for (const [pointerId, lastEvent] of this._lastPointerEvents) {
             if (this._captures.has(pointerId)) {
                 continue;
             }
-            this._dispatchDomEvent('frame-hover', lastPos.domEvent, false);
+            this._dispatchDomEvent('frame-hover', lastEvent, false);
         }
     };
 
@@ -1496,27 +1245,24 @@ export class PointerManager implements PointerRegistryLike {
 
         const pointerId = domEvent.pointerId ?? DEFAULT_POINTER_ID;
 
-        // Zero-cost fast exits before touching backend or queue.
-        if (kind === 'pointermove' && this._hoverCount === 0 && !this._captures.has(pointerId)) {
+        if (kind === 'pointermove' && this._demand.hover === 0 && !this._captures.has(pointerId)) {
             return Promise.resolve();
         }
-        if (kind === 'frame-hover' && (this._hoverCount === 0 || this._captures.has(pointerId))) {
+        if (kind === 'frame-hover' && (this._demand.hover === 0 || this._captures.has(pointerId))) {
             return Promise.resolve();
         }
-        if (kind === 'wheel' && this._wheelCount === 0) {
+        if (kind === 'wheel' && this._demand.wheel === 0) {
             return Promise.resolve();
         }
-        if (kind === 'dblclick' && this._pressCount === 0) {
-            return Promise.resolve();
-        }
-        if (kind === 'pointerdown' && this._pressCount === 0) {
+        if ((kind === 'dblclick' || kind === 'pointerdown') && this._demand.press === 0) {
             return Promise.resolve();
         }
         if (
             kind === 'pointerup' &&
-            this._pressCount === 0 &&
+            this._demand.press === 0 &&
             !this._activePresses.has(pointerId) &&
-            !this._captures.has(pointerId)
+            !this._captures.has(pointerId) &&
+            !this._hasPendingPress(pointerId)
         ) {
             return Promise.resolve();
         }
@@ -1577,6 +1323,9 @@ export class PointerManager implements PointerRegistryLike {
                 resolve,
                 reject
             });
+            if (kind === 'pointerdown') {
+                this._syncWindowListeners();
+            }
             this._drainQueue();
         });
     }
@@ -1674,19 +1423,11 @@ export class PointerManager implements PointerRegistryLike {
         return { x, y, width, height };
     }
 
-    private _ensureBackend(): PickingBackend {
-        if (!this._backend) {
-            this._backend = createGpuPicker();
-            this._ownsBackend = true;
-        }
-        return this._backend;
-    }
-
     private _pickAt(x: number, y: number, width: number, height: number): Promise<PickHit | null> | PickHit | null {
         if (isOccludedByElementInput(this._app)) {
             return null;
         }
-        const backend = this._ensureBackend();
+        const backend = this._customBackend ?? (this._gpuBackend ??= createGpuPicker());
         return backend.pick(x, y, width, height, this._app);
     }
 
@@ -1733,7 +1474,7 @@ export class PointerManager implements PointerRegistryLike {
                 this._handlePointerLeave(pointerId, domEvent);
                 return null;
             case 'dblclick':
-                return this._handleDblClick(pointerId, domEvent, fromCanvasDom);
+                return this._handleDblClick(domEvent, fromCanvasDom);
             case 'wheel':
                 return this._handleWheel(domEvent);
         }
@@ -1755,20 +1496,13 @@ export class PointerManager implements PointerRegistryLike {
             if (chain.length > 0) {
                 const press = this._activePresses.get(pointerId);
                 runWithPriority(ContinuousEventPriority, () => {
-                    this._dispatchBubble(
-                        chain,
-                        'pointermove',
-                        'onPointerMove',
-                        chain[0].target!,
-                        press?.downHit ?? null,
-                        domEvent
-                    );
+                    this._dispatchBubble(chain, 'onPointerMove', press?.downHit ?? null, domEvent);
                 });
             }
             return null;
         }
 
-        if (this._hoverCount === 0) {
+        if (this._demand.hover === 0) {
             return null;
         }
 
@@ -1779,18 +1513,13 @@ export class PointerManager implements PointerRegistryLike {
 
         const coords = this._getCanvasCoords(domEvent);
         if (dispatchMoveEvent) {
-            this._lastPointerPositions.set(pointerId, {
-                x: coords.x,
-                y: coords.y,
-                domEvent: snapshotDomEvent(domEvent)
-            });
+            this._lastPointerEvents.set(pointerId, snapshotDomEvent(domEvent));
         }
 
-        const generation = this._generation;
         const result = this._pickAt(coords.x, coords.y, coords.width, coords.height);
 
-        const finish = (hit: PickHit | null): void => {
-            if (this._disposed || generation !== this._generation) {
+        return finishPick(result, (hit) => {
+            if (this._disposed) {
                 return;
             }
             // Discard stale hover result if superseded by a newer move/leave/cancel.
@@ -1822,36 +1551,18 @@ export class PointerManager implements PointerRegistryLike {
                     this._dispatchHoverDiff(prevChain, nextChain, hit, domEvent);
                 }
                 if (dispatchMoveEvent && nextChain.length > 0) {
-                    const liveNext = filterLiveChain(nextChain);
-                    if (liveNext.length > 0) {
-                        this._dispatchBubble(
-                            liveNext,
-                            'pointermove',
-                            'onPointerMove',
-                            liveNext[0].target!,
-                            hit,
-                            domEvent
-                        );
-                    }
+                    this._dispatchBubble(filterLiveChain(nextChain), 'onPointerMove', hit, domEvent);
                 }
             });
-        };
-
-        if (isPromiseLike(result)) {
-            return Promise.resolve(result).then(finish);
-        }
-
-        finish(result);
-        return null;
+        });
     }
 
     private _handlePointerDown(pointerId: number, domEvent: DomPointerEventLike): Promise<void> | null {
         const coords = this._getCanvasCoords(domEvent);
         const button = domEvent.button ?? 0;
-        const generation = this._generation;
 
         const captured = this._captures.get(pointerId);
-        this._pendingPresses.add(pointerId);
+        this._inFlightPresses.add(pointerId);
         this._syncWindowListeners();
         let result: Promise<PickHit | null> | PickHit | null;
         try {
@@ -1860,14 +1571,14 @@ export class PointerManager implements PointerRegistryLike {
                     ? ({ entity: captured.target! } as PickHit)
                     : this._pickAt(coords.x, coords.y, coords.width, coords.height);
         } catch (err) {
-            this._pendingPresses.delete(pointerId);
+            this._inFlightPresses.delete(pointerId);
             this._syncWindowListeners();
             throw err;
         }
 
         const finish = (hit: PickHit | null): void => {
-            this._pendingPresses.delete(pointerId);
-            if (this._disposed || generation !== this._generation) {
+            this._inFlightPresses.delete(pointerId);
+            if (this._disposed) {
                 this._syncWindowListeners();
                 return;
             }
@@ -1878,7 +1589,6 @@ export class PointerManager implements PointerRegistryLike {
                     : this._resolveChainFromHit(hit);
 
             this._activePresses.set(pointerId, {
-                pointerId,
                 button,
                 downX: coords.x,
                 downY: coords.y,
@@ -1889,21 +1599,14 @@ export class PointerManager implements PointerRegistryLike {
 
             if (downChain.length > 0) {
                 runWithPriority(DiscreteEventPriority, () => {
-                    this._dispatchBubble(
-                        downChain,
-                        'pointerdown',
-                        'onPointerDown',
-                        downChain[0].target!,
-                        hit,
-                        domEvent
-                    );
+                    this._dispatchBubble(downChain, 'onPointerDown', hit, domEvent);
                 });
             }
         };
 
         if (isPromiseLike(result)) {
             return Promise.resolve(result).then(finish, (err: unknown) => {
-                this._pendingPresses.delete(pointerId);
+                this._inFlightPresses.delete(pointerId);
                 this._syncWindowListeners();
                 throw err;
             });
@@ -1916,14 +1619,13 @@ export class PointerManager implements PointerRegistryLike {
     private _handlePointerUp(pointerId: number, domEvent: DomPointerEventLike): Promise<void> | null {
         const coords = this._getCanvasCoords(domEvent);
         const button = domEvent.button ?? 0;
-        const generation = this._generation;
         const captured = this._captures.get(pointerId);
         const capturedAlive = captured !== undefined && isHostNodeInteractive(captured);
 
         const result = capturedAlive ? null : this._pickAt(coords.x, coords.y, coords.width, coords.height);
 
-        const finish = (pickedHit: PickHit | null): void => {
-            if (this._disposed || generation !== this._generation) {
+        return finishPick(result, (pickedHit) => {
+            if (this._disposed) {
                 return;
             }
 
@@ -1938,60 +1640,40 @@ export class PointerManager implements PointerRegistryLike {
             try {
                 runWithPriority(DiscreteEventPriority, () => {
                     if (upChain.length > 0) {
-                        this._dispatchBubble(upChain, 'pointerup', 'onPointerUp', upChain[0].target!, hit, domEvent);
+                        this._dispatchBubble(upChain, 'onPointerUp', hit, domEvent);
                     }
 
-                    if (press) {
-                        const dx = coords.x - press.downX;
-                        const dy = coords.y - press.downY;
-                        const withinDistance = Math.hypot(dx, dy) <= this._clickDistance;
-                        const samePointerAndButton = press.pointerId === pointerId && press.button === button;
-
-                        if (samePointerAndButton && withinDistance) {
-                            const liveDown = filterLiveChain(press.downChain);
-                            const liveUp = filterLiveChain(upChain);
-                            const nca = findNearestCommonAncestor(liveDown, liveUp);
-                            if (nca && isHostNodeInteractive(nca)) {
-                                const clickChain = buildReactHostChain(nca);
-                                if (clickChain.length > 0) {
-                                    this._dispatchBubble(clickChain, 'click', 'onClick', nca.target!, hit, domEvent);
-                                    this._lastClick = {
-                                        pointerId,
-                                        button,
-                                        x: coords.x,
-                                        y: coords.y,
-                                        chain: clickChain,
-                                        time: getNow()
-                                    };
-                                }
-                            } else {
-                                this._lastClick = null;
-                            }
-                        } else {
-                            this._lastClick = null;
-                            if (!withinDistance) {
-                                this._lastDragRejectTime = getNow();
-                                this._lastDragRejectButton = button;
-                            }
+                    if (!press) {
+                        return;
+                    }
+                    const withinDistance =
+                        Math.hypot(coords.x - press.downX, coords.y - press.downY) <= this._clickDistance;
+                    if (press.button !== button || !withinDistance) {
+                        this._lastClick = null;
+                        if (!withinDistance) {
+                            this._lastDragRejectTime = getNow();
+                            this._lastDragRejectButton = button;
                         }
+                        return;
                     }
+
+                    // Pointer-up handlers may have removed nodes from either chain.
+                    const nca = findNearestCommonAncestor(filterLiveChain(press.downChain), filterLiveChain(upChain));
+                    if (!nca) {
+                        this._lastClick = null;
+                        return;
+                    }
+                    const clickChain = buildReactHostChain(nca);
+                    this._dispatchBubble(clickChain, 'onClick', hit, domEvent);
+                    this._lastClick = { button, x: coords.x, y: coords.y, chain: clickChain, time: getNow() };
                 });
             } finally {
                 if (this._captures.has(pointerId)) {
-                    this._captures.delete(pointerId);
-                    this._tryReleaseNativeCapture(pointerId);
+                    this._clearCapture(pointerId);
                 }
                 this._syncListeners();
-                this._syncWindowListeners();
             }
-        };
-
-        if (isPromiseLike(result)) {
-            return Promise.resolve(result).then(finish);
-        }
-
-        finish(result);
-        return null;
+        });
     }
 
     private _handlePointerCancel(pointerId: number, domEvent: DomPointerEventLike): void {
@@ -1999,11 +1681,10 @@ export class PointerManager implements PointerRegistryLike {
         const press = this._activePresses.get(pointerId);
         const prevHover = filterLiveChain(this._hoverChains.get(pointerId) ?? []);
 
-        this._captures.delete(pointerId);
-        this._tryReleaseNativeCapture(pointerId);
+        this._clearCapture(pointerId);
         this._activePresses.delete(pointerId);
         this._hoverChains.delete(pointerId);
-        this._lastPointerPositions.delete(pointerId);
+        this._lastPointerEvents.delete(pointerId);
 
         let cancelChain: EntityNode[];
         if (captured && isHostNodeInteractive(captured)) {
@@ -2017,14 +1698,7 @@ export class PointerManager implements PointerRegistryLike {
         try {
             if (cancelChain.length > 0) {
                 runWithPriority(DiscreteEventPriority, () => {
-                    this._dispatchBubble(
-                        cancelChain,
-                        'pointercancel',
-                        'onPointerCancel',
-                        cancelChain[0].target!,
-                        press?.downHit ?? null,
-                        domEvent
-                    );
+                    this._dispatchBubble(cancelChain, 'onPointerCancel', press?.downHit ?? null, domEvent);
                 });
             }
 
@@ -2038,12 +1712,11 @@ export class PointerManager implements PointerRegistryLike {
             }
         } finally {
             this._syncListeners();
-            this._syncWindowListeners();
         }
     }
 
     private _handlePointerLeave(pointerId: number, domEvent: DomPointerEventLike): void {
-        this._lastPointerPositions.delete(pointerId);
+        this._lastPointerEvents.delete(pointerId);
 
         if (this._captures.has(pointerId)) {
             return;
@@ -2061,11 +1734,7 @@ export class PointerManager implements PointerRegistryLike {
         });
     }
 
-    private _handleDblClick(
-        _pointerId: number,
-        domEvent: DomPointerEventLike,
-        fromCanvasDom: boolean
-    ): Promise<void> | null {
+    private _handleDblClick(domEvent: DomPointerEventLike, fromCanvasDom: boolean): Promise<void> | null {
         const button = domEvent.button ?? 0;
 
         // Ignore browser-synthesized canvas dblclick immediately following a drag that exceeded clickDistance.
@@ -2078,11 +1747,10 @@ export class PointerManager implements PointerRegistryLike {
         }
 
         const coords = this._getCanvasCoords(domEvent);
-        const generation = this._generation;
         const result = this._pickAt(coords.x, coords.y, coords.width, coords.height);
 
-        const finish = (hit: PickHit | null): void => {
-            if (this._disposed || generation !== this._generation) {
+        return finishPick(result, (hit) => {
+            if (this._disposed) {
                 return;
             }
 
@@ -2110,50 +1778,28 @@ export class PointerManager implements PointerRegistryLike {
 
             if (dispatchChain.length > 0) {
                 runWithPriority(DiscreteEventPriority, () => {
-                    this._dispatchBubble(
-                        dispatchChain,
-                        'dblclick',
-                        'onDoubleClick',
-                        dispatchChain[0].target!,
-                        hit,
-                        domEvent
-                    );
+                    this._dispatchBubble(dispatchChain, 'onDoubleClick', hit, domEvent);
                 });
             }
-        };
-
-        if (isPromiseLike(result)) {
-            return Promise.resolve(result).then(finish);
-        }
-
-        finish(result);
-        return null;
+        });
     }
 
     private _handleWheel(domEvent: DomPointerEventLike): Promise<void> | null {
         const coords = this._getCanvasCoords(domEvent);
-        const generation = this._generation;
         const result = this._pickAt(coords.x, coords.y, coords.width, coords.height);
 
-        const finish = (hit: PickHit | null): void => {
-            if (this._disposed || generation !== this._generation) {
+        return finishPick(result, (hit) => {
+            if (this._disposed) {
                 return;
             }
 
             const chain = this._resolveChainFromHit(hit);
             if (chain.length > 0) {
                 runWithPriority(ContinuousEventPriority, () => {
-                    this._dispatchBubble(chain, 'wheel', 'onWheel', chain[0].target!, hit, domEvent);
+                    this._dispatchBubble(chain, 'onWheel', hit, domEvent);
                 });
             }
-        };
-
-        if (isPromiseLike(result)) {
-            return Promise.resolve(result).then(finish);
-        }
-
-        finish(result);
-        return null;
+        });
     }
 
     // -----------------------------------------------------------------------
@@ -2165,38 +1811,28 @@ export class PointerManager implements PointerRegistryLike {
             return;
         }
         this._captures.set(pointerId, hostNode);
-        this._trySetNativeCapture(pointerId);
+        try {
+            this._canvas?.setPointerCapture?.(pointerId);
+        } catch {
+            // Synthetic or inactive pointers can still use virtual capture.
+        }
         this._syncListeners();
-        this._syncWindowListeners();
     }
 
     private _releasePointerCapture(pointerId: number, hostNode: EntityNode): void {
         if (this._captures.get(pointerId) !== hostNode) {
             return;
         }
-        this._captures.delete(pointerId);
-        this._tryReleaseNativeCapture(pointerId);
+        this._clearCapture(pointerId);
         this._syncListeners();
-        this._syncWindowListeners();
     }
 
-    private _trySetNativeCapture(pointerId: number): void {
-        if (this._canvas && typeof this._canvas.setPointerCapture === 'function') {
-            try {
-                this._canvas.setPointerCapture(pointerId);
-            } catch {
-                // Synthetic or non-active pointerId — virtual capture still operates normally.
-            }
-        }
-    }
-
-    private _tryReleaseNativeCapture(pointerId: number): void {
-        if (this._canvas && typeof this._canvas.releasePointerCapture === 'function') {
-            try {
-                this._canvas.releasePointerCapture(pointerId);
-            } catch {
-                // Ignore if native canvas did not hold capture for this pointerId.
-            }
+    private _clearCapture(pointerId: number): void {
+        this._captures.delete(pointerId);
+        try {
+            this._canvas?.releasePointerCapture?.(pointerId);
+        } catch {
+            // The canvas may no longer hold native capture.
         }
     }
 
@@ -2211,103 +1847,75 @@ export class PointerManager implements PointerRegistryLike {
         domEvent: DomPointerEventLike
     ): void {
         const nca = findNearestCommonAncestor(prevChain, nextChain);
-        const prevNcaIdx = nca ? prevChain.indexOf(nca) : -1;
-        const nextNcaIdx = nca ? nextChain.indexOf(nca) : -1;
-
-        // 1. pointerout — bubbles from previous innermost target up to nca
-        if (prevChain.length > 0 && isHostNodeInteractive(prevChain[0])) {
-            const outChain = prevNcaIdx === -1 ? prevChain : prevChain.slice(0, prevNcaIdx + 1);
-            this._dispatchBubble(outChain, 'pointerout', 'onPointerOut', prevChain[0].target!, null, domEvent);
+        // Out and over bubble through the common ancestor. Leave and enter skip it.
+        if (prevChain.length && isHostNodeInteractive(prevChain[0])) {
+            this._dispatchBubble(prevChain, 'onPointerOut', null, domEvent, nca);
+        }
+        for (const node of prevChain) {
+            if (node === nca) {
+                break;
+            }
+            this._dispatchDirect(node, 'onPointerLeave', null, domEvent);
         }
 
-        // 2. pointerleave — non-bubbling, inner -> outer for all nodes strictly below nca
-        const leaveEnd = prevNcaIdx === -1 ? prevChain.length : prevNcaIdx;
-        for (let i = 0; i < leaveEnd; i++) {
-            this._dispatchDirect(prevChain[i], 'pointerleave', 'onPointerLeave', null, domEvent);
+        if (nextChain.length && isHostNodeInteractive(nextChain[0])) {
+            this._dispatchBubble(nextChain, 'onPointerOver', hit, domEvent, nca);
         }
-
-        // 3. pointerover — bubbles from next innermost target up to nca
-        if (nextChain.length > 0 && isHostNodeInteractive(nextChain[0])) {
-            const overChain = nextNcaIdx === -1 ? nextChain : nextChain.slice(0, nextNcaIdx + 1);
-            this._dispatchBubble(overChain, 'pointerover', 'onPointerOver', nextChain[0].target!, hit, domEvent);
-        }
-
-        // 4. pointerenter — non-bubbling, outer -> inner for all nodes strictly below nca
-        const enterEnd = nextNcaIdx === -1 ? nextChain.length : nextNcaIdx;
+        const enterEnd = nca ? nextChain.indexOf(nca) : nextChain.length;
         for (let i = enterEnd - 1; i >= 0; i--) {
-            this._dispatchDirect(nextChain[i], 'pointerenter', 'onPointerEnter', hit, domEvent);
+            this._dispatchDirect(nextChain[i], 'onPointerEnter', hit, domEvent);
         }
     }
 
-    private _dispatchBubble(
-        chain: readonly EntityNode[],
-        eventType: string,
+    private _createEvent(
+        node: EntityNode,
         handlerKey: PointerEventKey,
-        targetEntity: Entity,
         hit: PickHit | null,
         domEvent: DomPointerEventLike
-    ): void {
-        if (chain.length === 0) {
-            return;
-        }
-
-        const event = new PlayCanvasPointerEvent({
-            type: eventType,
-            target: targetEntity,
-            currentTarget: targetEntity,
-            currentHostNode: chain[0],
+    ): PlayCanvasPointerEvent {
+        return new PlayCanvasPointerEvent({
+            type: POINTER_EVENTS[handlerKey].type,
+            target: node.target!,
+            currentHostNode: node,
             hit,
             nativeEvent: domEvent,
             captureBridge: this._captureBridge
         });
+    }
 
-        for (let i = 0; i < chain.length; i++) {
-            const hostNode = chain[i];
-            if (!isHostNodeInteractive(hostNode)) {
-                continue;
+    private _dispatchBubble(
+        chain: readonly EntityNode[],
+        handlerKey: PointerEventKey,
+        hit: PickHit | null,
+        domEvent: DomPointerEventLike,
+        through: EntityNode | null = null
+    ): void {
+        let event: PlayCanvasPointerEvent | undefined;
+        for (const node of chain) {
+            const fn = isHostNodeInteractive(node) && node.pointerHandlers?.get(handlerKey)?.fn;
+            if (fn) {
+                event ??= this._createEvent(chain[0], handlerKey, hit, domEvent);
+                event._setCurrentTarget(node.target!, node);
+                fn(event);
+                if (event.isPropagationStopped) {
+                    break;
+                }
             }
-            const slot = hostNode.pointerHandlers?.get(handlerKey);
-            const fn = slot?.fn;
-            if (!fn) {
-                continue;
-            }
-
-            event._setCurrentTarget(hostNode.target!, hostNode);
-            fn(event);
-
-            if (event.isPropagationStopped || event.isImmediatePropagationStopped) {
+            if (node === through) {
                 break;
             }
         }
     }
 
     private _dispatchDirect(
-        hostNode: EntityNode,
-        eventType: string,
+        node: EntityNode,
         handlerKey: PointerEventKey,
         hit: PickHit | null,
         domEvent: DomPointerEventLike
     ): void {
-        if (!isHostNodeInteractive(hostNode)) {
-            return;
+        const fn = isHostNodeInteractive(node) && node.pointerHandlers?.get(handlerKey)?.fn;
+        if (fn) {
+            fn(this._createEvent(node, handlerKey, hit, domEvent));
         }
-        const slot = hostNode.pointerHandlers?.get(handlerKey);
-        const fn = slot?.fn;
-        if (!fn) {
-            return;
-        }
-
-        const targetEntity = hostNode.target!;
-        const event = new PlayCanvasPointerEvent({
-            type: eventType,
-            target: targetEntity,
-            currentTarget: targetEntity,
-            currentHostNode: hostNode,
-            hit,
-            nativeEvent: domEvent,
-            captureBridge: this._captureBridge
-        });
-
-        fn(event);
     }
 }

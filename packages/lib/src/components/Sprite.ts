@@ -7,7 +7,7 @@ import { IS_DEV, warnOnce } from '../props/env.ts';
 import { propValuesEqual } from '../props/equality.ts';
 import { coerceAssetId } from '../props/math.ts';
 import { HOST_SUBITEM } from '../reconciler/host-types.ts';
-import type { SubItemAdapter, SubItemNode } from '../reconciler/host-types.ts';
+import type { SubItemAdapter } from '../reconciler/host-types.ts';
 import { workaroundRemoveSpriteClip } from '../runtime/playcanvas-workarounds.ts';
 import type { AssetInput } from '../types/props.ts';
 
@@ -73,23 +73,13 @@ function updateSpriteClip(
     item: unknown,
     parent: unknown,
     prevProps: Record<string, unknown>,
-    nextProps: Record<string, unknown>,
-    node: SubItemNode
+    nextProps: Record<string, unknown>
 ): boolean {
     if (!(parent instanceof SpriteComponent)) {
         return false;
     }
 
     const clip = item as pc.SpriteAnimationClip;
-    const prevName = typeof prevProps.name === 'string' && prevProps.name.length > 0 ? prevProps.name : 'Untitled';
-    const nextName = typeof nextProps.name === 'string' && nextProps.name.length > 0 ? nextProps.name : 'Untitled';
-
-    if (prevName !== nextName) {
-        detachSpriteClip(clip, parent);
-        node.target = attachSpriteClip(parent, nextProps);
-        return true;
-    }
-
     let mutated = false;
 
     if (!propValuesEqual(prevProps.fps, nextProps.fps)) {

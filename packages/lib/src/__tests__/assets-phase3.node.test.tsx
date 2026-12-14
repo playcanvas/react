@@ -444,6 +444,29 @@ describe.each([
         await t.unmount();
     });
 
+    it('waits for a load started by the registry during asset registration', async () => {
+        const t = createTestRoot({ strictMode });
+        const cache = getAssetCache(t.app);
+        const loader = createControlledLoader(t.app);
+        t.app.assets.once('add', (asset: Asset) => {
+            t.app.assets.load(asset);
+            loader.progress(asset, 2, 10);
+        });
+
+        const entry = cache.acquire('/external.json', 'json');
+        const ready = vi.fn();
+        const pending = entry.promise.then(ready);
+        loader.progress(entry.asset, 5, 10);
+        await Promise.resolve();
+        expect(ready).not.toHaveBeenCalled();
+        expect(entry.getStatus().progress).toBe(0.5);
+        expect(loader.loads).toHaveLength(1);
+        loader.resolve(entry.asset);
+        await pending;
+        expect(ready).toHaveBeenCalledWith(entry.asset);
+        await t.unmount();
+    });
+
     it('supports { lazy: true } non-suspending registration and transitions cleanly to eager load', async () => {
         const t = createTestRoot({ strictMode });
         const loader = createControlledLoader(t.app);

@@ -192,6 +192,37 @@ describe.each([
             await t.unmount();
         });
 
+        it('uses the new overlap setting when updating the timing of existing sound instances', async () => {
+            const t = createTestRoot({ strictMode });
+            const ref = { current: null as SoundSlot | null };
+            const draw = (overlap: boolean, startTime: number, duration: number) =>
+                t.render(
+                    <Entity>
+                        <Sound>
+                            <Sound.Slot
+                                name="sfx"
+                                asset={154}
+                                ref={ref}
+                                overlap={overlap}
+                                startTime={startTime}
+                                duration={duration}
+                            />
+                        </Sound>
+                    </Entity>
+                );
+
+            await draw(true, 1, 2);
+            const instance = ref.current!.play()!;
+            const setDuration = vi.spyOn(instance, 'duration', 'set');
+            await draw(false, 3, 4);
+            expect(instance.startTime).toBe(3);
+            expect(setDuration).toHaveBeenCalledWith(4);
+            await draw(true, 5, 6);
+            expect(instance.startTime).toBe(3);
+            expect(setDuration).toHaveBeenCalledTimes(1);
+            await t.unmount();
+        });
+
         it('renaming <Sound.Slot name="a" /> -> <Sound.Slot name="b" /> cleans up "a", creates "b", and updates ref to the new slot', async () => {
             const t = createTestRoot({ strictMode });
             const soundRef = { current: null as SoundComponent | null };

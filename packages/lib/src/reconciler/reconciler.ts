@@ -1,3 +1,4 @@
+import type { Script } from 'playcanvas';
 import { createContext } from 'react';
 import Reconciler from 'react-reconciler';
 import {
@@ -8,10 +9,11 @@ import {
 } from 'react-reconciler/constants.js';
 
 import type { HostNode, HostType, RenderContainer } from './host-types.ts';
+import { HOST_ENTITY, HOST_SCRIPT } from './host-types.ts';
 import { mountSubtree } from './mount.ts';
-import { createHostNode } from './node.ts';
+import { countMountedScriptsBefore, createHostNode, findNearestEntityNode, insertEntityIntoParent } from './node.ts';
 import { unmountSubtree } from './unmount.ts';
-import { hideNode, moveChildToEnd, reorderChild, unhideNode, updateNode } from './update.ts';
+import { setHidden, updateNode } from './update.ts';
 
 const PKG_VERSION = '1.0.0-alpha.0';
 
@@ -32,57 +34,37 @@ export function runWithPriority<T>(priority: number, fn: () => T): T {
     }
 }
 
-function appendChildNode(parent: HostNode, child: HostNode): void {
-    if (child.mounted) {
-        moveChildToEnd(parent, child);
+// Only commit hooks reach here. appendInitialChild builds the detached tree during render.
+function placeChild(parent: HostNode, child: HostNode, before: HostNode | null = null): void {
+    if (child.parent) {
+        const siblings = child.parent.children;
+        const index = siblings.indexOf(child);
+        if (index !== -1) siblings.splice(index, 1);
+    }
+    const index = before ? parent.children.indexOf(before) : -1;
+    if (index === -1) parent.children.push(child);
+    else parent.children.splice(index, 0, child);
+    child.parent = parent;
+
+    const { container } = parent;
+    if (!parent.mounted || !container) return;
+    if (!child.mounted) {
+        mountSubtree(child, parent, container, before);
         return;
     }
 
-    if (child.parent && child.parent !== parent) {
-        const oldIdx = child.parent.children.indexOf(child);
-        if (oldIdx !== -1) {
-            child.parent.children.splice(oldIdx, 1);
+    if (child.kind === HOST_ENTITY && child.owned && child.target && parent.kind === HOST_ENTITY && parent.target) {
+        insertEntityIntoParent(child, parent.target, parent, before);
+        container.mutatedInCommit = true;
+    } else if (child.kind === HOST_SCRIPT && !child.orphaned && child.scriptClass && child.target) {
+        const owner = findNearestEntityNode(parent);
+        if (owner?.target?.script) {
+            owner.target.script.move(
+                child.scriptClass as unknown as typeof Script,
+                countMountedScriptsBefore(owner, child)
+            );
+            container.mutatedInCommit = true;
         }
-    }
-
-    if (parent.children.indexOf(child) === -1) {
-        parent.children.push(child);
-    }
-    child.parent = parent;
-
-    if (parent.mounted && parent.container) {
-        mountSubtree(child, parent, parent.container, null);
-    }
-}
-
-function insertChildBefore(parent: HostNode, child: HostNode, beforeChild: HostNode): void {
-    if (child.mounted) {
-        reorderChild(parent, child, beforeChild);
-        return;
-    }
-
-    if (child.parent && child.parent !== parent) {
-        const oldIdx = child.parent.children.indexOf(child);
-        if (oldIdx !== -1) {
-            child.parent.children.splice(oldIdx, 1);
-        }
-    } else {
-        const existingIdx = parent.children.indexOf(child);
-        if (existingIdx !== -1) {
-            parent.children.splice(existingIdx, 1);
-        }
-    }
-
-    const beforeIdx = parent.children.indexOf(beforeChild);
-    if (beforeIdx !== -1) {
-        parent.children.splice(beforeIdx, 0, child);
-    } else {
-        parent.children.push(child);
-    }
-    child.parent = parent;
-
-    if (parent.mounted && parent.container) {
-        mountSubtree(child, parent, parent.container, beforeChild);
     }
 }
 
@@ -294,19 +276,19 @@ const hostConfig: Reconciler.HostConfig<
 
     // Mutation methods (main root & portal containers share the exact same RenderContainer shape)
     appendChild(parentInstance, child) {
-        appendChildNode(parentInstance, child);
+        placeChild(parentInstance, child);
     },
 
     appendChildToContainer(container, child) {
-        appendChildNode(container.rootNode, child);
+        placeChild(container.rootNode, child);
     },
 
     insertBefore(parentInstance, child, beforeChild) {
-        insertChildBefore(parentInstance, child, beforeChild);
+        placeChild(parentInstance, child, beforeChild);
     },
 
     insertInContainerBefore(container, child, beforeChild) {
-        insertChildBefore(container.rootNode, child, beforeChild);
+        placeChild(container.rootNode, child, beforeChild);
     },
 
     removeChild(parentInstance, child) {
@@ -339,11 +321,11 @@ const hostConfig: Reconciler.HostConfig<
     commitTextUpdate: noop,
 
     hideInstance(instance) {
-        hideNode(instance);
+        setHidden(instance, true);
     },
 
     unhideInstance(instance, props) {
-        unhideNode(instance, props);
+        setHidden(instance, false, props);
     },
 
     hideTextInstance: noop,

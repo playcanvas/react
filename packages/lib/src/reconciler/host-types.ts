@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import type { AppStore } from '../runtime/store.ts';
 import type { DeviceTrackerLike, SchedulerLike } from '../runtime/types.ts';
+import type { PointerEventHandlers } from '../types/events.ts';
 
 /**
  * The 6 private internal host archetypes.
@@ -25,32 +26,23 @@ export type HostType =
 
 export type SingletonSlot = 'scene' | 'sky' | 'fog' | 'lighting';
 
-export type PointerEventKey =
-    | 'onClick'
-    | 'onDoubleClick'
-    | 'onPointerDown'
-    | 'onPointerUp'
-    | 'onPointerMove'
-    | 'onPointerEnter'
-    | 'onPointerLeave'
-    | 'onPointerOver'
-    | 'onPointerOut'
-    | 'onPointerCancel'
-    | 'onWheel';
+export type PointerEventKey = keyof PointerEventHandlers;
 
-export const POINTER_EVENT_KEYS: ReadonlySet<string> = new Set<PointerEventKey>([
-    'onClick',
-    'onDoubleClick',
-    'onPointerDown',
-    'onPointerUp',
-    'onPointerMove',
-    'onPointerEnter',
-    'onPointerLeave',
-    'onPointerOver',
-    'onPointerOut',
-    'onPointerCancel',
-    'onWheel'
-]);
+export const POINTER_EVENTS = {
+    onClick: { type: 'click', demand: 'press' },
+    onDoubleClick: { type: 'dblclick', demand: 'press' },
+    onPointerDown: { type: 'pointerdown', demand: 'press' },
+    onPointerUp: { type: 'pointerup', demand: 'press' },
+    onPointerMove: { type: 'pointermove', demand: 'hover' },
+    onPointerEnter: { type: 'pointerenter', demand: 'hover' },
+    onPointerLeave: { type: 'pointerleave', demand: 'hover' },
+    onPointerOver: { type: 'pointerover', demand: 'hover' },
+    onPointerOut: { type: 'pointerout', demand: 'hover' },
+    onPointerCancel: { type: 'pointercancel', demand: 'press' },
+    onWheel: { type: 'wheel', demand: 'wheel' }
+} satisfies Record<PointerEventKey, { type: string; demand: 'hover' | 'press' | 'wheel' }>;
+
+export const POINTER_EVENT_KEYS: ReadonlySet<string> = new Set(Object.keys(POINTER_EVENTS));
 
 export interface EventSlot {
     fn: ((event: unknown) => void) | undefined;

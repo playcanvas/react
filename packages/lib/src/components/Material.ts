@@ -7,6 +7,7 @@ import { useApp, useInvalidate } from '../hooks/index.ts';
 import { applyInitialProps, applyPropUpdate } from '../props/apply.ts';
 import { HOST_RESOURCE } from '../reconciler/host-types.ts';
 import type { ResourceNode } from '../reconciler/host-types.ts';
+import { createResourceNode } from '../reconciler/node.ts';
 import { getDeviceTracker } from '../runtime/device-tracker.ts';
 import type { IsAny, PlayCanvasWritableProps, Prettify, TextureInput } from '../types/props.ts';
 
@@ -365,29 +366,6 @@ interface HookMaterialState<T extends pc.Material> {
     disposed: boolean;
 }
 
-function createSyntheticResourceNode(descriptorKey: string, target: pc.Material): ResourceNode {
-    return {
-        kind: HOST_RESOURCE,
-        descriptorKey,
-        target,
-        parent: null,
-        children: [],
-        props: EMPTY_PROPS,
-        mounted: true,
-        container: null,
-        defaults: null,
-        hiddenByActivity: false,
-        userEnabled: true,
-        construct: null,
-        dispose: null,
-        afterUpdate: null,
-        attach: null,
-        detachCleanup: null,
-        untrackDevice: null,
-        dirty: false
-    };
-}
-
 function useMaterialResource<T extends PcStandardMaterial | PcShaderMaterial>(
     descriptorKey: 'standardmaterial' | 'shadermaterial',
     createMaterial: () => T,
@@ -408,9 +386,12 @@ function useMaterialResource<T extends PcStandardMaterial | PcShaderMaterial>(
             return;
         }
         if (state === null || state.material !== material) {
+            const node = createResourceNode({ __descriptorKey: descriptorKey });
+            node.target = material;
+            node.mounted = true;
             state = {
                 material,
-                node: createSyntheticResourceNode(descriptorKey, material),
+                node,
                 initialized: false,
                 prevProps: EMPTY_PROPS,
                 tracker: null,

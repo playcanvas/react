@@ -4,12 +4,16 @@ import { Activity, Suspense, createElement, use } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+    Component,
+    Entity as SceneEntity,
     HOST_COMPONENT,
     HOST_ENTITY,
     HOST_RESOURCE,
     HOST_SCRIPT,
     HOST_SINGLETON,
     HOST_SUBITEM,
+    Light,
+    Resource,
     createPortal
 } from '../core.ts';
 import type { SubItemAdapter } from '../core.ts';
@@ -23,6 +27,147 @@ describe.each([
     { label: 'normal', strictMode: false },
     { label: 'StrictMode', strictMode: true }
 ])('Reconciler Core ($label)', ({ strictMode }) => {
+    it('moves keyed portal children without replacing them or touching the target', async () => {
+        const t = createTestRoot({ strictMode });
+        const target = new Entity('target', t.app);
+        t.app.root.addChild(target);
+        const draw = (...names: string[]) =>
+            t.render(
+                createPortal(
+                    names.map((name) => <SceneEntity key={name} name={name} />),
+                    target
+                )
+            );
+        await draw('a', 'b', 'c');
+        const [a, b, c] = target.children;
+        await draw('b', 'a', 'c');
+        expect(target.children[0]).toBe(b);
+        expect(target.children[1]).toBe(a);
+        await draw('c', 'b', 'a');
+        expect(target.children[0]).toBe(c);
+        expect(target.children[2]).toBe(a);
+        await t.render(null);
+        expect(target.children).toHaveLength(0);
+        expect(target.parent).toBe(t.app.root);
+        await t.unmount();
+    });
+
+    it('switches generic component systems and cleans up the previous ref', async () => {
+        const t = createTestRoot({ strictMode });
+        const ref = { current: null as Entity | null };
+        const cleanup = vi.fn();
+        await t.render(
+            <SceneEntity ref={ref}>
+                <Component type="audiolistener" ref={() => cleanup} />
+            </SceneEntity>
+        );
+        const entity = ref.current!;
+        expect(entity.audiolistener).toBeTruthy();
+        cleanup.mockClear();
+        await t.render(
+            <SceneEntity ref={ref}>
+                <Component type="camera" />
+            </SceneEntity>
+        );
+        expect(ref.current).toBe(entity);
+        expect(entity.audiolistener).toBeFalsy();
+        expect(entity.camera).toBeTruthy();
+        expect(cleanup).toHaveBeenCalledTimes(1);
+        await t.unmount();
+    });
+
+    it('leaves an external replacement in place when a portal component unmounts', async () => {
+        const t = createTestRoot({ strictMode });
+        const lamp = new Entity('lamp', t.app);
+        t.app.root.addChild(lamp);
+        await t.render(createPortal(<Light />, lamp));
+        expect(lamp.light).toBeDefined();
+        lamp.removeComponent('light');
+        const replacement = lamp.addComponent('light')!;
+        await t.render(null);
+        expect(lamp.light).toBe(replacement);
+        await t.unmount();
+    });
+
+    it('respects remove on an adopted component across Activity hide and reveal', async () => {
+        const t = createTestRoot({ strictMode });
+        const lamp = new Entity('lamp', t.app);
+        t.app.root.addChild(lamp);
+        const light = lamp.addComponent('light', { enabled: true })!;
+        const draw = (mode: 'visible' | 'hidden', remove: boolean) =>
+            t.render(
+                createPortal(
+                    <Activity mode={mode}>
+                        <Light remove={remove} />
+                    </Activity>,
+                    lamp
+                )
+            );
+        await draw('visible', true);
+        expect(light.enabled).toBe(false);
+        await draw('hidden', true);
+        await draw('visible', true);
+        expect(lamp.light).toBe(light);
+        expect(light.enabled).toBe(false);
+        await draw('visible', false);
+        expect(light.enabled).toBe(true);
+        await draw('hidden', true);
+        await t.render(null);
+        expect(light.enabled).toBe(true);
+        await t.unmount();
+    });
+
+    it('never restores a disposed resource when overlapping slot assignments unmount out of order', async () => {
+        const t = createTestRoot({ strictMode });
+        const parent = { slot: 'authored' };
+        const dispose = vi.fn();
+        const draw = (...values: string[]) =>
+            t.render(
+                <Resource construct={() => parent}>
+                    {values.map((value) => (
+                        <Resource key={value} construct={() => value} attach="slot" dispose={dispose} />
+                    ))}
+                </Resource>
+            );
+        await draw('a', 'b', 'c');
+        await draw('a', 'c');
+        expect(parent.slot).toBe('c');
+        await draw('a');
+        expect(parent.slot).toBe('a');
+        await draw();
+        expect(parent.slot).toBe('authored');
+        expect(dispose.mock.calls).toEqual([['b'], ['c'], ['a']]);
+        await t.unmount();
+    });
+
+    it('batches child attachment changes and leaves script-owned replacements intact', async () => {
+        const t = createTestRoot({ strictMode });
+        const parent = { first: 'original', second: 'original' };
+        const refresh = vi.fn();
+        const cleanup = vi.fn();
+        const callback = () => cleanup;
+        const draw = (swap: boolean) =>
+            t.render(
+                <Resource construct={() => parent} afterUpdate={refresh}>
+                    <Resource construct={() => 0} input={swap} attach={swap ? 'second' : 'first'} />
+                    <Resource construct={() => 'extra'} attach={swap ? undefined : callback} />
+                </Resource>
+            );
+        await draw(false);
+        expect(parent.first).toBe(0);
+        parent.first = 'script';
+        refresh.mockClear();
+        await draw(true);
+        expect(parent).toEqual({ first: 'script', second: 0 });
+        expect(cleanup).toHaveBeenCalledTimes(1);
+        expect(refresh).toHaveBeenCalledTimes(1);
+        await t.render(null);
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(parent.second).toBe('original');
+        expect(cleanup).toHaveBeenCalledTimes(1);
+        await t.unmount();
+    });
+
     it('mounts all 6 host archetypes top-down, attaches frame-1 refs + React 19 cleanups, and cleans up on unmount', async () => {
         const t = createTestRoot({ strictMode });
         let cameraSeenInScriptInit: CameraComponent | undefined;

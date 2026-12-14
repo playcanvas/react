@@ -235,8 +235,6 @@ function updateAnimClip(
     node: SubItemNode
 ): boolean {
     if (
-        prevProps.name === nextProps.name &&
-        prevProps.layer === nextProps.layer &&
         propValuesEqual(prevProps.track, nextProps.track) &&
         propValuesEqual(prevProps.speed, nextProps.speed) &&
         propValuesEqual(prevProps.loop, nextProps.loop)
@@ -247,24 +245,9 @@ function updateAnimClip(
     const prevState = animClipStates.get(node);
     prevState?.cleanupPendingLoad?.();
 
-    const prevName = sanitizeAnimStateName(
-        typeof prevProps.name === 'string' && prevProps.name.length > 0 ? prevProps.name : 'Default'
-    );
-    const nextName = sanitizeAnimStateName(
-        typeof nextProps.name === 'string' && nextProps.name.length > 0 ? nextProps.name : 'Default'
-    );
-    const prevLayerName =
-        typeof prevProps.layer === 'string' && prevProps.layer.length > 0 ? prevProps.layer : undefined;
-    const nextLayerName =
-        typeof nextProps.layer === 'string' && nextProps.layer.length > 0 ? nextProps.layer : undefined;
-
-    if (prevState?.layer && (prevName !== nextName || prevLayerName !== nextLayerName)) {
-        workaroundRemoveAnimNodeState(prevState.layer, prevName);
-    }
-
-    const { track } = resolveAnimTrackInput(nextProps.track);
-    if (track === null && prevState?.layer) {
-        workaroundRemoveAnimNodeState(prevState.layer, nextName);
+    // The host key owns layer and name changes. A missing track clears the current state.
+    if (prevState?.layer && resolveAnimTrackInput(nextProps.track).track === null) {
+        workaroundRemoveAnimNodeState(prevState.layer, prevState.name);
     }
 
     node.target = attachAnimClip(parent, nextProps, node);
@@ -282,7 +265,7 @@ function AnimClip({ ref, ...props }: AnimClipProps) {
         HOST_SUBITEM as never,
         {
             ...props,
-            key: `${props.layer ?? ''}\0${props.name}`,
+            key: JSON.stringify([props.layer ?? '', props.name]),
             __descriptorKey: 'anim-clip',
             __adapter: ANIM_CLIP_ADAPTER,
             ref
@@ -384,15 +367,6 @@ function updateAnimLayer(
     }
 
     const layer = item as pc.AnimComponentLayer;
-    const prevName = typeof prevProps.name === 'string' && prevProps.name.length > 0 ? prevProps.name : 'Base';
-    const nextName = typeof nextProps.name === 'string' && nextProps.name.length > 0 ? nextProps.name : 'Base';
-
-    if (prevName !== nextName) {
-        detachAnimLayer(layer, parent, node);
-        node.target = attachAnimLayer(parent, nextProps, node);
-        return true;
-    }
-
     const state = animLayerStates.get(node);
     let mutated = false;
 

@@ -53,7 +53,7 @@
         "test:coverage": "vitest run --coverage",
         "test:node": "vitest run --project node",
         "test:watch": "vitest",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit -p tsconfig.typecheck.json"
     },
     "dependencies": {
         "its-fine": "^2.1.1",

@@ -1,21 +1,9 @@
 import { Vec3 } from 'playcanvas';
 import type { AppBase, ComponentSystem, Entity, GraphNode } from 'playcanvas';
 
-import {
-    applyInitialProps,
-    applyPropUpdate,
-    prepareInitialComponentData,
-    restoreAllDefaults,
-    seedAtomicDefaults
-} from '../props/apply.ts';
-import { HOST_ENTITY } from '../reconciler/host-types.ts';
-import type {
-    ComponentNode,
-    EntityNode,
-    HostNode,
-    PhysicsQueueLike,
-    RenderContainer
-} from '../reconciler/host-types.ts';
+import { addHostComponent, applyChangedProps, applyInitialProps, restoreAllDefaults } from '../props/apply.ts';
+import type { ComponentNode, PhysicsQueueLike, RenderContainer } from '../reconciler/host-types.ts';
+import { findNearestEntityNode, isEntityDestroyed, PHYSICS_SYSTEMS } from '../reconciler/node.ts';
 
 export interface PhysicsOptions {
     glueUrl?: string;
@@ -28,8 +16,6 @@ export interface PhysicsOptions {
 }
 
 export type PhysicsConfig = boolean | PhysicsOptions;
-
-type PhysicsSystemName = 'collision' | 'rigidbody' | 'joint';
 
 interface PendingRemoval {
     node: ComponentNode;
@@ -44,11 +30,6 @@ interface PendingRemoval {
 interface PendingUpdate {
     changed: Set<string>;
     removed: Set<string>;
-}
-
-interface InternalEntity {
-    _destroyed?: boolean;
-    _destroying?: boolean;
 }
 
 interface InternalRigidBody {
@@ -71,17 +52,10 @@ interface InternalRigidBodySystem {
     maxSubSteps: number;
 }
 
-const REMOVAL_ORDER: readonly PhysicsSystemName[] = ['joint', 'rigidbody', 'collision'];
-const ADD_ORDER: readonly PhysicsSystemName[] = ['collision', 'rigidbody', 'joint'];
-const UPDATE_ORDER: readonly PhysicsSystemName[] = ['collision', 'rigidbody', 'joint'];
+const REMOVAL_ORDER = [...PHYSICS_SYSTEMS].reverse();
 
-const CHANGED_SENTINEL = Symbol('physics-changed');
-const REMOVED_SENTINEL = Symbol('physics-removed');
-
-let ammoPromise: Promise<unknown> | null = null;
-let ammoInFlight = false;
-let ammoResolvedValue: unknown = undefined;
-let ammoSourceCandidate: unknown = undefined;
+let loadingAmmo: Promise<unknown> | undefined;
+let loadedAmmo: { source: unknown; value: unknown; promise: Promise<unknown> } | undefined;
 
 function getGlobalAmmo(): unknown {
     return (globalThis as Record<string, unknown>).Ammo;
@@ -128,27 +102,20 @@ function loadScriptTag(url: string): Promise<void> {
 }
 
 async function resolveAmmoCandidate(candidate: unknown, wasmUrl?: string): Promise<unknown> {
-    let value = await Promise.resolve(candidate);
+    let value = await candidate;
     if (typeof value === 'function') {
         const factory = value as (cfg?: Record<string, unknown>) => unknown;
         value = await new Promise<unknown>((resolve, reject) => {
-            try {
-                const invocation = wasmUrl
-                    ? factory({
-                          locateFile: () => wasmUrl,
-                          onAbort: (reason?: unknown) => {
-                              reject(
-                                  new Error(
-                                      `@playcanvas/react: Ammo WASM module aborted${reason ? `: ${String(reason)}` : ''}.`
-                                  )
-                              );
-                          }
-                      })
-                    : factory();
-                Promise.resolve(invocation).then(resolve, reject);
-            } catch (err) {
-                reject(err);
-            }
+            const invocation = wasmUrl
+                ? factory({
+                      locateFile: () => wasmUrl,
+                      onAbort: (reason?: unknown) => {
+                          const detail = reason ? ': ' + String(reason) : '';
+                          reject(new Error('@playcanvas/react: Ammo WASM module aborted' + detail + '.'));
+                      }
+                  })
+                : factory();
+            Promise.resolve(invocation).then(resolve, reject);
         });
     }
     const finalInstance = value ?? getGlobalAmmo();
@@ -214,91 +181,47 @@ async function loadSyncAmmo(): Promise<unknown> {
  * Never calls `delete globalThis.Ammo`.
  */
 export function loadAmmo(config?: PhysicsConfig): Promise<unknown> {
-    const options: PhysicsOptions | undefined = typeof config === 'object' && config !== null ? config : undefined;
+    if (loadingAmmo) return loadingAmmo;
 
-    if (ammoInFlight && ammoPromise !== null) {
-        return ammoPromise;
+    const options = typeof config === 'object' && config !== null ? config : undefined;
+    const explicit = options?.ammo !== undefined;
+    const source = explicit ? options.ammo : getGlobalAmmo();
+    if (
+        source != null &&
+        loadedAmmo?.value !== undefined &&
+        (source === loadedAmmo.value || (explicit && source === loadedAmmo.source))
+    ) {
+        return loadedAmmo.promise;
     }
 
-    // Explicit `config.ammo` takes priority if it differs from the cached instance or factory.
-    if (options?.ammo !== undefined) {
-        if (
-            ammoPromise !== null &&
-            ammoResolvedValue !== undefined &&
-            (options.ammo === ammoResolvedValue || options.ammo === ammoSourceCandidate)
-        ) {
-            return ammoPromise;
-        }
-        ammoInFlight = true;
-        ammoSourceCandidate = options.ammo;
-        const promise = resolveAmmoCandidate(options.ammo, options.wasmUrl).then(
-            (resolved) => {
-                ammoInFlight = false;
-                ammoResolvedValue = resolved;
-                return resolved;
-            },
-            (err: unknown) => {
-                ammoInFlight = false;
-                ammoPromise = null;
-                ammoResolvedValue = undefined;
-                ammoSourceCandidate = undefined;
-                throw err;
-            }
-        );
-        ammoPromise = promise;
+    // A ready global is usable immediately and needn't block a subsequent explicit override.
+    if (!explicit && source != null && typeof source !== 'function') {
+        const promise = Promise.resolve(source);
+        loadedAmmo = { source, value: source, promise };
         return promise;
     }
 
-    // Reuse an already-initialized `globalThis.Ammo` immediately.
-    const existing = getGlobalAmmo();
-    if (existing !== undefined && existing !== null) {
-        if (typeof existing !== 'function') {
-            if (ammoPromise !== null && ammoResolvedValue === existing) {
-                return ammoPromise;
-            }
-            ammoResolvedValue = existing;
-            ammoPromise = Promise.resolve(existing);
-            return ammoPromise;
-        }
-        ammoInFlight = true;
-        const promise = resolveAmmoCandidate(existing, options?.wasmUrl).then(
-            (resolved) => {
-                ammoInFlight = false;
-                ammoResolvedValue = resolved;
-                return resolved;
-            },
-            (err: unknown) => {
-                ammoInFlight = false;
-                ammoPromise = null;
-                ammoResolvedValue = undefined;
-                throw err;
-            }
-        );
-        ammoPromise = promise;
-        return promise;
+    let loader: Promise<unknown>;
+    if (explicit || source != null) {
+        loader = resolveAmmoCandidate(source, options?.wasmUrl);
+    } else if (options && (options.glueUrl || options.wasmUrl || options.fallbackUrl)) {
+        loader = loadAmmoFromUrls(options);
+    } else {
+        loader = loadSyncAmmo();
     }
 
-    // Load from configured URLs or fallback to `sync-ammo`.
-    ammoInFlight = true;
-    const loader =
-        options && (options.glueUrl || options.wasmUrl || options.fallbackUrl)
-            ? loadAmmoFromUrls(options)
-            : loadSyncAmmo();
-
-    const promise = loader.then(
-        (resolved) => {
-            ammoInFlight = false;
-            ammoResolvedValue = resolved;
-            return resolved;
+    const promise: Promise<unknown> = loader.then(
+        (value) => {
+            loadingAmmo = undefined;
+            loadedAmmo = { source, value, promise };
+            return value;
         },
-        (err: unknown) => {
-            ammoInFlight = false;
-            ammoPromise = null;
-            ammoResolvedValue = undefined;
-            throw err;
+        (error: unknown) => {
+            loadingAmmo = undefined;
+            throw error;
         }
     );
-    ammoPromise = promise;
+    loadingAmmo = promise;
     return promise;
 }
 
@@ -341,32 +264,9 @@ export function configurePhysicsSystem(app: AppBase, config?: PhysicsConfig): vo
     }
 }
 
-function findNearestEntityNode(node: HostNode | null): EntityNode | null {
-    let cur: HostNode | null = node;
-    while (cur !== null) {
-        if (cur.kind === HOST_ENTITY) {
-            return cur;
-        }
-        cur = cur.parent;
-    }
-    return null;
-}
-
 function resolveNodeEntity(node: ComponentNode): Entity | null {
-    const entityNode = node.parent?.kind === HOST_ENTITY ? node.parent : findNearestEntityNode(node.parent);
-    if (entityNode?.target) {
-        return entityNode.target;
-    }
     const target = node.target as { entity?: Entity } | null;
-    return target?.entity ?? null;
-}
-
-function isEntityDestroyed(entity: Entity, container: RenderContainer | null): boolean {
-    if (container?.destroyedEntities.has(entity)) {
-        return true;
-    }
-    const internal = entity as unknown as InternalEntity;
-    return internal._destroyed === true || internal._destroying === true;
+    return findNearestEntityNode(node.parent)?.target ?? target?.entity ?? null;
 }
 
 function getEntityDepth(entity: GraphNode | null): number {
@@ -377,13 +277,6 @@ function getEntityDepth(entity: GraphNode | null): number {
         cur = cur.parent;
     }
     return depth;
-}
-
-function ensureDefaultEnabled(node: ComponentNode, value = true): void {
-    const defaults = (node.defaults ??= new Map<string, unknown>());
-    if (!defaults.has('enabled')) {
-        defaults.set('enabled', value);
-    }
 }
 
 function getComponentOnEntity(entity: Entity, system: string): unknown {
@@ -445,13 +338,11 @@ export class PhysicsTransaction implements PhysicsQueueLike {
             entry = { changed: new Set<string>(), removed: new Set<string>() };
             this.pendingUpdates.set(node, entry);
         }
-        for (let i = 0; i < changedKeys.length; i++) {
-            const key = changedKeys[i];
+        for (const key of changedKeys) {
             entry.changed.add(key);
             entry.removed.delete(key);
         }
-        for (let i = 0; i < removedKeys.length; i++) {
-            const key = removedKeys[i];
+        for (const key of removedKeys) {
             entry.removed.add(key);
             entry.changed.delete(key);
         }
@@ -500,16 +391,15 @@ export class PhysicsTransaction implements PhysicsQueueLike {
         // Ensure AmmoPhysicsWorld is initialized if Ammo is already available on globalThis.
         configurePhysicsSystem(this.app);
 
-        const removals = this.pendingRemovals.splice(0, this.pendingRemovals.length);
-        const deferredDestroys = this.deferredEntityDestroys.splice(0, this.deferredEntityDestroys.length);
+        const removals = this.pendingRemovals.splice(0);
+        const deferredDestroys = this.deferredEntityDestroys.splice(0);
         const adds = Array.from(this.pendingAdds);
         this.pendingAdds.clear();
         const updates = Array.from(this.pendingUpdates.entries());
         this.pendingUpdates.clear();
 
         this.flushRemovals(removals);
-        for (let i = 0; i < deferredDestroys.length; i++) {
-            const { entity, container } = deferredDestroys[i];
+        for (const { entity, container } of deferredDestroys) {
             if (!isEntityDestroyed(entity, container)) {
                 container.destroyedEntities.add(entity);
                 entity.destroy();
@@ -520,241 +410,93 @@ export class PhysicsTransaction implements PhysicsQueueLike {
     }
 
     private flushRemovals(removals: PendingRemoval[]): void {
-        if (removals.length === 0) {
-            return;
-        }
+        if (!removals.length) return;
+        // Child shapes must detach before a parent compound collider is removed.
+        removals.sort((a, b) => b.depth - a.depth);
+        for (const system of REMOVAL_ORDER) {
+            for (const { node, system: name, entity, component, container, adopted } of removals) {
+                if (name !== system || !entity || isEntityDestroyed(entity, container)) continue;
+                if (!component || getComponentOnEntity(entity, system) !== component) continue;
 
-        for (let s = 0; s < REMOVAL_ORDER.length; s++) {
-            const systemName = REMOVAL_ORDER[s];
-            const bucket: PendingRemoval[] = [];
-            for (let i = 0; i < removals.length; i++) {
-                if (removals[i].system === systemName) {
-                    bucket.push(removals[i]);
+                if (adopted) {
+                    restoreAllDefaults(node, component);
+                } else {
+                    if (system === 'collision') disableRigidBodyBeforeCollisionRemoval(entity, this.app);
+                    entity.removeComponent(system);
                 }
-            }
-            if (bucket.length === 0) {
-                continue;
-            }
-
-            // Deepest-first so child collider shapes detach before parent compound colliders.
-            bucket.sort((a, b) => b.depth - a.depth);
-
-            for (let i = 0; i < bucket.length; i++) {
-                const entry = bucket[i];
-                const entity = entry.entity;
-                if (!entity || isEntityDestroyed(entity, entry.container)) {
-                    continue;
-                }
-
-                if (entry.adopted) {
-                    if (entry.component !== null && entry.component !== undefined) {
-                        const prevTarget = entry.node.target;
-                        entry.node.target = entry.component;
-                        restoreAllDefaults(entry.node);
-                        entry.node.target = prevTarget;
-                    }
-                    continue;
-                }
-
-                const existing = getComponentOnEntity(entity, entry.system);
-                if (!existing) {
-                    continue;
-                }
-                if (entry.component !== null && entry.component !== undefined && existing !== entry.component) {
-                    continue;
-                }
-
-                if (entry.system === 'collision') {
-                    disableRigidBodyBeforeCollisionRemoval(entity, this.app);
-                }
-
-                entity.removeComponent(entry.system);
             }
         }
     }
 
     private flushAdditions(adds: ComponentNode[]): void {
-        if (adds.length === 0) {
-            return;
-        }
-
+        if (!adds.length) return;
         const systems = this.app.systems as unknown as Record<string, ComponentSystem | undefined>;
-
-        for (let s = 0; s < ADD_ORDER.length; s++) {
-            const systemName = ADD_ORDER[s];
+        for (const name of PHYSICS_SYSTEMS) {
+            const system = systems[name];
+            if (!system) continue;
             const bucket: { node: ComponentNode; entity: Entity; depth: number }[] = [];
-
-            for (let i = 0; i < adds.length; i++) {
-                const node = adds[i];
-                if (node.system !== systemName || !node.mounted || node.orphaned) {
-                    continue;
-                }
+            for (const node of adds) {
+                if (node.system !== name || !node.mounted || node.orphaned) continue;
                 const entity = resolveNodeEntity(node);
-                if (!entity || isEntityDestroyed(entity, node.container)) {
-                    continue;
-                }
-                bucket.push({ node, entity, depth: getEntityDepth(entity) });
+                if (!entity || isEntityDestroyed(entity, node.container)) continue;
+                bucket.push({ node, entity, depth: name === 'collision' ? getEntityDepth(entity) : 0 });
             }
 
-            if (bucket.length === 0) {
-                continue;
-            }
-
-            if (systemName === 'collision') {
-                // Deepest-first so child shapes exist when parent compound collision initializes.
-                bucket.sort((a, b) => b.depth - a.depth);
-            }
-
-            for (let i = 0; i < bucket.length; i++) {
-                const { node, entity } = bucket[i];
-                const systemObj = systems[node.system];
-                if (!systemObj) {
-                    continue;
-                }
-
+            // Child shapes must exist when the parent compound collider initializes.
+            if (name === 'collision') bucket.sort((a, b) => b.depth - a.depth);
+            for (const { node, entity } of bucket) {
                 if (node.adopted) {
                     if (node.target && typeof node.target === 'object') {
-                        applyInitialProps(node, node.target, node.props, new Set(['remove']));
-                        if (node.hiddenByActivity) {
-                            (node.target as { enabled?: boolean }).enabled = false;
-                        }
+                        applyInitialProps(node, node.target, node.props);
+                        if (node.hiddenByActivity) (node.target as { enabled: boolean }).enabled = false;
                     }
-                    continue;
-                }
-
-                if (node.system === 'collision') {
-                    this.addCollisionComponent(node, entity, systemObj);
                 } else {
-                    this.addStagedPhysicsComponent(node, entity);
+                    addHostComponent(node, entity, system);
                 }
             }
-        }
-    }
-
-    private addCollisionComponent(node: ComponentNode, entity: Entity, systemObj: ComponentSystem): void {
-        const prepared = prepareInitialComponentData('collision', node.props, entity);
-        const initData: Record<string, unknown> = { ...prepared.initData };
-        if (node.hiddenByActivity) {
-            initData.enabled = false;
-        }
-
-        const component = entity.addComponent('collision', initData);
-        node.target = component ?? null;
-        if (!component) {
-            return;
-        }
-
-        seedAtomicDefaults(node, systemObj, prepared.consumedKeys);
-        if (node.props.enabled === false || node.hiddenByActivity) {
-            ensureDefaultEnabled(node);
-        }
-        applyInitialProps(node, component, node.props, prepared.consumedKeys);
-        if (node.hiddenByActivity) {
-            component.enabled = false;
-        }
-    }
-
-    private addStagedPhysicsComponent(node: ComponentNode, entity: Entity): void {
-        const prepared = prepareInitialComponentData(node.system, node.props, entity);
-        const initData: Record<string, unknown> = { ...prepared.initData, enabled: false };
-
-        const component = entity.addComponent(node.system, initData);
-        node.target = component ?? null;
-        if (!component) {
-            return;
-        }
-
-        if (node.props.enabled !== undefined) {
-            ensureDefaultEnabled(node);
-        }
-
-        applyInitialProps(node, component, node.props, prepared.consumedKeys);
-
-        if (node.hiddenByActivity) {
-            component.enabled = false;
-        } else if (node.props.enabled === undefined) {
-            component.enabled = true;
         }
     }
 
     private flushUpdates(updates: [ComponentNode, PendingUpdate][]): void {
-        if (updates.length === 0) {
-            return;
-        }
-
-        for (let s = 0; s < UPDATE_ORDER.length; s++) {
-            const systemName = UPDATE_ORDER[s];
-            for (let i = 0; i < updates.length; i++) {
-                const [node, diff] = updates[i];
-                if (node.system !== systemName || !node.mounted || node.orphaned || node.target === null) {
-                    continue;
-                }
+        for (const system of PHYSICS_SYSTEMS) {
+            for (const [node, diff] of updates) {
+                if (node.system !== system || !node.mounted || node.orphaned) continue;
+                if (node.removedAdopted || node.target === null) continue;
                 const entity = resolveNodeEntity(node);
-                if (!entity || isEntityDestroyed(entity, node.container)) {
-                    continue;
-                }
-
+                if (!entity || isEntityDestroyed(entity, node.container)) continue;
+                if (getComponentOnEntity(entity, system) !== node.target) continue;
                 this.applyQueuedUpdate(node, entity, diff);
             }
         }
     }
 
     private applyQueuedUpdate(node: ComponentNode, entity: Entity, diff: PendingUpdate): void {
-        const syntheticPrev: Record<string, unknown> = {};
-        const syntheticNext: Record<string, unknown> = {};
-        let hasShapeChange = false;
-        let hasAnyKey = false;
-
-        for (const key of diff.removed) {
-            if (node.hiddenByActivity && key === 'enabled') {
-                continue;
-            }
-            syntheticPrev[key] = REMOVED_SENTINEL;
-            syntheticNext[key] = undefined;
-            hasAnyKey = true;
-            if (key !== 'enabled') {
-                hasShapeChange = true;
-            }
+        // Activity may have hidden the node between enqueue and resetAfterCommit.
+        if (node.hiddenByActivity) {
+            diff.changed.delete('enabled');
+            diff.removed.delete('enabled');
         }
-
+        const changed: string[] = [];
+        const removed = [...diff.removed];
         for (const key of diff.changed) {
-            if (node.hiddenByActivity && key === 'enabled') {
-                continue;
-            }
-            const nextVal = node.props[key];
-            if (nextVal === undefined) {
-                syntheticPrev[key] = REMOVED_SENTINEL;
-                syntheticNext[key] = undefined;
-            } else {
-                syntheticPrev[key] = CHANGED_SENTINEL;
-                syntheticNext[key] = nextVal;
-            }
-            hasAnyKey = true;
-            if (key !== 'enabled') {
-                hasShapeChange = true;
-            }
+            if (node.props[key] === undefined) removed.push(key);
+            else changed.push(key);
         }
+        const count = changed.length + removed.length;
+        if (!count) return;
 
-        if (!hasAnyKey) {
-            return;
-        }
+        const hasShapeChange = count > 1 || (changed[0] ?? removed[0]) !== 'enabled';
+        const liveRigidBody =
+            node.system === 'collision' && hasShapeChange
+                ? (entity.rigidbody as unknown as InternalRigidBody | undefined)
+                : undefined;
 
-        const isCollisionShapeUpdate = node.system === 'collision' && hasShapeChange;
-        const liveRigidBody = isCollisionShapeUpdate
-            ? (entity.rigidbody as unknown as InternalRigidBody | undefined)
-            : undefined;
-        const shouldResyncRigidBody = Boolean(liveRigidBody);
+        // PlayCanvas frees the old shape before disabling the body in recreateBody().
+        // Disable it first so a live Ammo rigidbody never points at freed memory.
+        liveRigidBody?.disableSimulation?.();
+        applyChangedProps(node, node.props, changed, removed);
 
-        if (liveRigidBody && typeof liveRigidBody.disableSimulation === 'function') {
-            // WORKAROUND(playcanvas): CollisionComponentSystem.recreateShapes destroys
-            // component._shape before calling recreateBody()->disableSimulation(). Disable
-            // simulation first so the active Ammo rigidbody never holds a freed shape.
-            liveRigidBody.disableSimulation();
-        }
-
-        applyPropUpdate(node, syntheticPrev, syntheticNext);
-
-        if (shouldResyncRigidBody && liveRigidBody && !isEntityDestroyed(entity, node.container)) {
+        if (liveRigidBody && !isEntityDestroyed(entity, node.container)) {
             const shape = entity.collision?.shape;
             if (shape && entity.enabled && liveRigidBody.enabled && !liveRigidBody._simulationEnabled) {
                 liveRigidBody.createBody?.();

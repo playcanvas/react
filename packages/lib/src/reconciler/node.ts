@@ -10,7 +10,6 @@ import {
     POINTER_EVENT_KEYS
 } from './host-types.ts';
 import type {
-    ComponentNode,
     EntityNode,
     HostNode,
     HostType,
@@ -18,21 +17,19 @@ import type {
     ResourceNode,
     ScriptClassConstructor,
     ScriptNode,
-    SingletonNode,
-    SingletonSlot,
-    SubItemAdapter,
-    SubItemNode
+    SubItemAdapter
 } from './host-types.ts';
+import { readAttachment } from './resource.ts';
 
+// Iteration order is the dependency order for physics creation.
 export const PHYSICS_SYSTEMS: ReadonlySet<string> = new Set(['collision', 'rigidbody', 'joint']);
 export const SKIP_ENABLED_KEYS: ReadonlySet<string> = new Set(['enabled']);
 
-const disposedResources = new WeakSet<object>();
 const anonScriptIds = new WeakMap<ScriptClassConstructor, string>();
 let nextAnonScriptId = 1;
 
-export function isEntityDestroyed(entity: Entity, container: RenderContainer): boolean {
-    if (container.destroyedEntities.has(entity)) {
+export function isEntityDestroyed(entity: Entity, container: RenderContainer | null): boolean {
+    if (container?.destroyedEntities.has(entity)) {
         return true;
     }
     const internal = entity as unknown as { _destroyed?: boolean; _destroying?: boolean };
@@ -129,23 +126,6 @@ export function ensureDefaultEnabled(node: HostNode, value = true): void {
     }
 }
 
-export function safeDisposeResource(resource: unknown, disposeFn: ((target: unknown) => void) | null): void {
-    if (resource === null || resource === undefined) {
-        return;
-    }
-    if (typeof resource === 'object') {
-        if (disposedResources.has(resource)) {
-            return;
-        }
-        disposedResources.add(resource);
-    }
-    if (disposeFn) {
-        disposeFn(resource);
-    } else if (typeof resource === 'object' && typeof (resource as { destroy?: unknown }).destroy === 'function') {
-        (resource as { destroy: () => void }).destroy();
-    }
-}
-
 export function countMountedScriptsBefore(entityNode: EntityNode, targetChild: ScriptNode): number {
     let count = 0;
     const children = entityNode.children;
@@ -178,194 +158,109 @@ export function insertEntityIntoParent(
         return;
     }
 
-    let anchor: EntityNode | null = null;
-    if (beforeChild) {
-        const startIdx = parentNode.children.indexOf(beforeChild);
-        if (startIdx !== -1) {
-            for (let i = startIdx; i < parentNode.children.length; i++) {
-                const candidate = parentNode.children[i];
-                if (
-                    candidate !== entityNode &&
-                    candidate.kind === HOST_ENTITY &&
-                    candidate.mounted &&
-                    candidate.target !== null &&
-                    candidate.target.parent === parentEntity
-                ) {
-                    anchor = candidate;
-                    break;
-                }
+    // Compute engine indices after removal. A React sibling may not own a graph node.
+    entity.parent?.removeChild(entity);
+    const siblings = parentNode.children;
+    const start = beforeChild ? siblings.indexOf(beforeChild) : -1;
+    if (start !== -1) {
+        for (let i = start; i < siblings.length; i++) {
+            const next = siblings[i];
+            if (next.kind === HOST_ENTITY && next.mounted && next.target?.parent === parentEntity) {
+                parentEntity.insertChild(entity, parentEntity.children.indexOf(next.target));
+                return;
             }
         }
     }
-
-    if (entity.parent === parentEntity) {
-        parentEntity.removeChild(entity);
-    } else if (entity.parent !== null) {
-        entity.parent.removeChild(entity);
-    }
-
-    if (anchor && anchor.target) {
-        const idx = parentEntity.children.indexOf(anchor.target);
-        if (idx !== -1) {
-            parentEntity.insertChild(entity, idx);
-            return;
-        }
-    }
-
     parentEntity.addChild(entity);
 }
 
-/**
- * Pure render-phase HostNode factory — ZERO PlayCanvas or DOM side effects.
- */
-export function createHostNode(type: HostType, props: Record<string, unknown>): HostNode {
-    const userEnabled = props.enabled !== false;
-    const explicitDescriptor = typeof props.__descriptorKey === 'string' ? props.__descriptorKey : undefined;
+// Build fresh host records during render. Only the commit phase attaches engine objects.
+function defaults(props: Record<string, unknown>, descriptorKey: string) {
+    return {
+        descriptorKey: typeof props.__descriptorKey === 'string' ? props.__descriptorKey : descriptorKey,
+        target: null,
+        parent: null,
+        children: [],
+        props,
+        mounted: false,
+        container: null,
+        defaults: null,
+        hiddenByActivity: false,
+        userEnabled: props.enabled !== false
+    };
+}
 
+export function createEntityNode(props: Record<string, unknown>, root: Entity | null = null): EntityNode {
+    return {
+        ...defaults(props, 'entity'),
+        kind: HOST_ENTITY,
+        target: root,
+        mounted: root !== null,
+        owned: root === null && props.__owned !== false,
+        componentOwners: new Map(),
+        scriptOwners: new Map(),
+        ownsScriptComponent: false,
+        scriptRefCount: 0,
+        pointerHandlers: null,
+        resolveEntity: props.__resolveEntity as EntityNode['resolveEntity'],
+        onCustomMount: props.__onCustomMount as EntityNode['onCustomMount'],
+        onCustomUpdate: props.__onCustomUpdate as EntityNode['onCustomUpdate'],
+        onUnmount: props.__onUnmount as EntityNode['onUnmount']
+    };
+}
+
+export function createResourceNode(props: Record<string, unknown>): ResourceNode {
+    return {
+        ...defaults(props, 'resource'),
+        kind: HOST_RESOURCE,
+        construct: typeof props.__construct === 'function' ? (props.__construct as ResourceNode['construct']) : null,
+        dispose: typeof props.__dispose === 'function' ? (props.__dispose as ResourceNode['dispose']) : null,
+        afterUpdate:
+            typeof props.__afterUpdate === 'function' ? (props.__afterUpdate as ResourceNode['afterUpdate']) : null,
+        attach: readAttachment(props),
+        detachCleanup: null,
+        untrackDevice: null,
+        dirty: false
+    };
+}
+
+export function createHostNode(type: HostType, props: Record<string, unknown>): HostNode {
     switch (type) {
-        case HOST_ENTITY: {
-            const node: EntityNode = {
-                kind: HOST_ENTITY,
-                descriptorKey: explicitDescriptor ?? 'entity',
-                target: null,
-                parent: null,
-                children: [],
-                props,
-                mounted: false,
-                container: null,
-                defaults: null,
-                hiddenByActivity: false,
-                userEnabled,
-                owned: props.__owned !== false,
-                componentOwners: new Map(),
-                scriptOwners: new Map(),
-                ownsScriptComponent: false,
-                scriptRefCount: 0,
-                pointerHandlers: null,
-                resolveEntity: props.__resolveEntity as EntityNode['resolveEntity'],
-                onCustomMount: props.__onCustomMount as EntityNode['onCustomMount'],
-                onCustomUpdate: props.__onCustomUpdate as EntityNode['onCustomUpdate'],
-                onUnmount: props.__onUnmount as EntityNode['onUnmount']
-            };
-            return node;
-        }
+        case HOST_ENTITY:
+            return createEntityNode(props);
+        case HOST_RESOURCE:
+            return createResourceNode(props);
         case HOST_COMPONENT: {
             const system = typeof props.__system === 'string' ? props.__system : '';
-            const node: ComponentNode = {
-                kind: HOST_COMPONENT,
-                descriptorKey: explicitDescriptor ?? system,
-                target: null,
-                parent: null,
-                children: [],
-                props,
-                mounted: false,
-                container: null,
-                defaults: null,
-                hiddenByActivity: false,
-                userEnabled,
+            return {
+                ...defaults(props, system),
+                kind: type,
                 system,
                 adopted: false,
                 orphaned: false,
                 removedAdopted: false
             };
-            return node;
         }
         case HOST_SCRIPT: {
             const scriptClass =
                 typeof props.__script === 'function' ? (props.__script as ScriptClassConstructor) : null;
-            const node: ScriptNode = {
-                kind: HOST_SCRIPT,
-                descriptorKey: explicitDescriptor ?? 'script',
-                target: null,
-                parent: null,
-                children: [],
-                props,
-                mounted: false,
-                container: null,
-                defaults: null,
-                hiddenByActivity: false,
-                userEnabled,
+            return {
+                ...defaults(props, 'script'),
+                kind: type,
                 scriptClass,
                 scriptKey: getScriptKey(scriptClass),
                 orphaned: false
             };
-            return node;
         }
         case HOST_SUBITEM: {
             const adapter =
-                props.__adapter && typeof props.__adapter === 'object'
-                    ? (props.__adapter as SubItemAdapter<unknown, unknown>)
-                    : null;
-            const node: SubItemNode = {
-                kind: HOST_SUBITEM,
-                descriptorKey: explicitDescriptor ?? 'subitem',
-                target: null,
-                parent: null,
-                children: [],
-                props,
-                mounted: false,
-                container: null,
-                defaults: null,
-                hiddenByActivity: false,
-                userEnabled,
-                adapter
-            };
-            return node;
+                props.__adapter && typeof props.__adapter === 'object' ? (props.__adapter as SubItemAdapter) : null;
+            return { ...defaults(props, 'subitem'), kind: type, adapter };
         }
         case HOST_SINGLETON: {
-            const slot: SingletonSlot =
-                props.__slot === 'sky' ||
-                props.__slot === 'fog' ||
-                props.__slot === 'lighting' ||
-                props.__slot === 'scene'
-                    ? props.__slot
-                    : 'scene';
-            const node: SingletonNode = {
-                kind: HOST_SINGLETON,
-                descriptorKey: explicitDescriptor ?? slot,
-                target: null,
-                parent: null,
-                children: [],
-                props,
-                mounted: false,
-                container: null,
-                defaults: null,
-                hiddenByActivity: false,
-                userEnabled,
-                slot,
-                orphaned: false
-            };
-            return node;
-        }
-        case HOST_RESOURCE: {
-            const node: ResourceNode = {
-                kind: HOST_RESOURCE,
-                descriptorKey: explicitDescriptor ?? 'resource',
-                target: null,
-                parent: null,
-                children: [],
-                props,
-                mounted: false,
-                container: null,
-                defaults: null,
-                hiddenByActivity: false,
-                userEnabled,
-                construct:
-                    typeof props.__construct === 'function' ? (props.__construct as ResourceNode['construct']) : null,
-                dispose: typeof props.__dispose === 'function' ? (props.__dispose as ResourceNode['dispose']) : null,
-                afterUpdate:
-                    typeof props.__afterUpdate === 'function'
-                        ? (props.__afterUpdate as ResourceNode['afterUpdate'])
-                        : null,
-                attach:
-                    typeof props.__attach === 'string' || typeof props.__attach === 'function'
-                        ? (props.__attach as ResourceNode['attach'])
-                        : null,
-                detachCleanup: null,
-                untrackDevice: null,
-                dirty: false
-            };
-            return node;
+            const key = props.__slot;
+            const slot = key === 'sky' || key === 'fog' || key === 'lighting' ? key : 'scene';
+            return { ...defaults(props, slot), kind: type, slot, orphaned: false };
         }
     }
 }

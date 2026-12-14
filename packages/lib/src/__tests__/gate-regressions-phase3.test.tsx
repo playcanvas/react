@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { NullGraphicsDevice } from 'playcanvas';
-import type { GraphicsDevice, AppBase as PcAppBase } from 'playcanvas';
-import { createElement, use, useEffect } from 'react';
+import type { GraphicsDevice, AppBase as PcAppBase, Entity as PcEntity } from 'playcanvas';
+import { createElement, createRef, use, useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Camera, Collision, RigidBody } from '../components/components.ts';
@@ -10,6 +10,7 @@ import { Application } from '../dom/Application.tsx';
 import { Html } from '../dom/Html.tsx';
 import { loadAmmo } from '../runtime/physics.ts';
 import { createMockPickerBackend } from '../runtime/pointer.ts';
+import type { PickHit } from '../runtime/pointer.ts';
 
 function createNullDeviceFactory() {
     return vi.fn((canvas: HTMLCanvasElement): Promise<GraphicsDevice> => {
@@ -20,6 +21,196 @@ function createNullDeviceFactory() {
 }
 
 describe('Phase 3 Audit Gate Regressions (jsdom)', () => {
+    it.each(['pointerup', 'pointercancel'])(
+        'queues off-canvas %s while a pointerdown pick is pending',
+        async (release) => {
+            const ref = createRef<PcEntity>();
+            const log: string[] = [];
+            let resolvePick!: (hit: PickHit) => void;
+            const pick = new Promise<PickHit>((resolve) => {
+                resolvePick = resolve;
+            });
+            const backend = createMockPickerBackend(() => pick);
+            const view = render(
+                <Application
+                    createDevice={createNullDeviceFactory()}
+                    input={false}
+                    frameloop="manual"
+                    pickingBackend={backend}
+                >
+                    <Entity
+                        ref={ref}
+                        onPointerDown={(event) => {
+                            event.setPointerCapture?.();
+                            log.push(event.type);
+                        }}
+                        onPointerUp={(event) => log.push(event.type)}
+                        onPointerCancel={(event) => log.push(event.type)}
+                        onClick={(event) => log.push(event.type)}
+                    />
+                </Application>
+            );
+            await act(() => Promise.resolve());
+            const canvas = view.container.querySelector('canvas')!;
+            const add = vi.spyOn(canvas, 'addEventListener');
+            const remove = vi.spyOn(canvas, 'removeEventListener');
+            canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7 }));
+            window.dispatchEvent(new PointerEvent(release, { pointerId: 7, clientX: 900 }));
+            expect(backend.pickCount).toBe(1);
+            expect(log).toEqual([]);
+
+            await act(async () => resolvePick({ entity: ref.current! }));
+            expect(log).toEqual(['pointerdown', release]);
+            expect(backend.pickCount).toBe(1);
+            // Capture alone needs a move listener, only until the queued release runs.
+            expect(add.mock.calls.map(([type]) => type)).toEqual(['pointermove']);
+            expect(remove.mock.calls.map(([type]) => type)).toEqual(['pointermove']);
+            backend.setNextHit({ entity: ref.current! });
+            canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 }));
+            expect(log).toEqual(['pointerdown', release, 'pointerup']);
+            view.unmount();
+        }
+    );
+
+    it('keeps window releases in order when two presses on the same pointer queue behind hover picks', async () => {
+        const ref = createRef<PcEntity>();
+        const log: string[] = [];
+        const hovers: (() => void)[] = [];
+        const backend = createMockPickerBackend((x) =>
+            x === 1 ? new Promise<null>((resolve) => hovers.push(() => resolve(null))) : { entity: ref.current! }
+        );
+        const view = render(
+            <Application
+                createDevice={createNullDeviceFactory()}
+                input={false}
+                frameloop="manual"
+                pickingBackend={backend}
+            >
+                <Entity
+                    ref={ref}
+                    onPointerMove={vi.fn()}
+                    onPointerDown={(event) => {
+                        event.setPointerCapture?.();
+                        log.push(event.type);
+                    }}
+                    onPointerUp={(event) => log.push(event.type)}
+                    onPointerCancel={(event) => log.push(event.type)}
+                />
+            </Application>
+        );
+        await act(() => Promise.resolve());
+        const canvas = view.container.querySelector('canvas')!;
+        const queuePress = () => {
+            canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, clientX: 1 }));
+            canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7 }));
+        };
+        queuePress();
+        window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7, clientX: 900 }));
+        queuePress();
+        expect(log).toEqual([]);
+
+        await act(async () => hovers[0]());
+        expect(log).toEqual(['pointerdown', 'pointerup']);
+        window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 7 }));
+        await act(async () => hovers[1]());
+        expect(log).toEqual(['pointerdown', 'pointerup', 'pointerdown', 'pointercancel']);
+        view.unmount();
+    });
+
+    it('updates handler slots without touching listeners and drops wheel and hover demand independently', async () => {
+        const ref = createRef<PcEntity>();
+        const backend = createMockPickerBackend();
+        const createDevice = createNullDeviceFactory();
+        const first = vi.fn();
+        const second = vi.fn();
+        const move = vi.fn();
+        const draw = (wheel?: () => void, hover?: () => void) => (
+            <Application createDevice={createDevice} input={false} frameloop="manual" pickingBackend={backend}>
+                <Entity ref={ref} onWheel={wheel} onPointerMove={hover} />
+            </Application>
+        );
+        const view = render(draw(first, move));
+        await act(() => Promise.resolve());
+        const canvas = view.container.querySelector('canvas')!;
+        const add = vi.spyOn(canvas, 'addEventListener');
+        const remove = vi.spyOn(canvas, 'removeEventListener');
+        backend.setNextHit({ entity: ref.current! });
+        view.rerender(draw(second, move));
+        await act(() => Promise.resolve());
+        expect(add).not.toHaveBeenCalled();
+        expect(remove).not.toHaveBeenCalled();
+        canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 4 }));
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ deltaY: 4 }));
+
+        view.rerender(draw(undefined, move));
+        await act(() => Promise.resolve());
+        expect(remove.mock.calls.map(([type]) => type)).toEqual(['wheel']);
+        canvas.dispatchEvent(new WheelEvent('wheel'));
+        canvas.dispatchEvent(new PointerEvent('pointermove'));
+        expect(move).toHaveBeenCalledOnce();
+        expect(backend.pickCount).toBe(2);
+
+        view.rerender(draw());
+        await act(() => Promise.resolve());
+        expect(remove.mock.calls.map(([type]) => type).sort()).toEqual([
+            'pointercancel',
+            'pointerleave',
+            'pointermove',
+            'wheel'
+        ]);
+        view.unmount();
+    });
+
+    it('repicks a stationary pointer only while pickOnFrame and hover handlers are active', async () => {
+        const ref = createRef<PcEntity>();
+        const backend = createMockPickerBackend();
+        const createDevice = createNullDeviceFactory();
+        const onReady = vi.fn<(app: PcAppBase) => void>();
+        const log: string[] = [];
+        const draw = (pickOnFrame: boolean, active = true) => (
+            <Application
+                createDevice={createDevice}
+                input={false}
+                frameloop="manual"
+                pickingBackend={backend}
+                onReady={onReady}
+                pickOnFrame={pickOnFrame}
+            >
+                {active && (
+                    <Entity
+                        ref={ref}
+                        onPointerEnter={(event) => log.push(event.type)}
+                        onPointerLeave={(event) => log.push(event.type)}
+                        onPointerMove={(event) => log.push(event.type)}
+                    />
+                )}
+            </Application>
+        );
+        const view = render(draw(false));
+        await act(() => Promise.resolve());
+        const app = onReady.mock.calls[0][0];
+        const canvas = view.container.querySelector('canvas')!;
+        backend.setNextHit({ entity: ref.current! });
+        canvas.dispatchEvent(new PointerEvent('pointermove', { pointerId: 9 }));
+        backend.setNextHit(null);
+        app.fire('postrender');
+        expect(backend.pickCount).toBe(1);
+        expect(log).toEqual(['pointerenter', 'pointermove']);
+
+        view.rerender(draw(true));
+        await act(() => Promise.resolve());
+        app.fire('postrender');
+        expect(log).toEqual(['pointerenter', 'pointermove', 'pointerleave']);
+        expect(backend.pickCount).toBe(2);
+
+        view.rerender(draw(true, false));
+        await act(() => Promise.resolve());
+        app.fire('postrender');
+        expect(backend.pickCount).toBe(2);
+        view.unmount();
+    });
+
     it('P0 #1: swapping pickingBackend on <Application> updates PointerManager live without unmounting the 3D scene or freezing rAF', async () => {
         const createDevice = createNullDeviceFactory();
         const backendA = createMockPickerBackend();
@@ -134,8 +325,6 @@ describe('Phase 3 Audit Gate Regressions (jsdom)', () => {
         });
 
         let readyApp: PcAppBase | null = null;
-        const suspendSpy = vi.fn();
-        const resumeSpy = vi.fn();
 
         function SuspendedChild() {
             use(suspendPromise);
@@ -152,11 +341,7 @@ describe('Phase 3 Audit Gate Regressions (jsdom)', () => {
                     fallback: createElement('div', null, 'Loading...'),
                     onReady: (app) => {
                         readyApp = app;
-                        const soundSys = app.systems.sound as { manager?: { suspend: () => void; resume: () => void } };
-                        if (soundSys?.manager) {
-                            vi.spyOn(soundSys.manager, 'suspend').mockImplementation(suspendSpy);
-                            vi.spyOn(soundSys.manager, 'resume').mockImplementation(resumeSpy);
-                        }
+                        expect(app.systems.sound?.manager.suspended).toBe(true);
                     }
                 },
                 createElement(SuspendedChild)
@@ -169,7 +354,7 @@ describe('Phase 3 Audit Gate Regressions (jsdom)', () => {
         });
 
         expect(readyApp!.timeScale).toBe(0);
-        expect(suspendSpy).toHaveBeenCalled();
+        expect(readyApp!.systems.sound?.manager.suspended).toBe(true);
 
         await act(async () => {
             resolveSuspend();
@@ -178,7 +363,7 @@ describe('Phase 3 Audit Gate Regressions (jsdom)', () => {
         });
 
         expect(readyApp!.timeScale).toBe(1);
-        expect(resumeSpy).toHaveBeenCalled();
+        expect(readyApp!.systems.sound?.manager.suspended).toBe(false);
 
         view.unmount();
     });

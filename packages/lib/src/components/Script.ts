@@ -47,28 +47,10 @@ export function Script<T extends pc.Script = pc.Script>({
     // cleanly unmounts A, runs React 19 ref cleanups, mounts B, and attaches ref to B.
     const hostKey = getScriptClassKey(script);
 
-    if (attributes !== undefined) {
-        const merged: Record<string, unknown> = {};
-        for (const attrKey in attributes) {
-            if (attrKey !== 'key' && Object.prototype.hasOwnProperty.call(attributes, attrKey)) {
-                merged[attrKey] = attributes[attrKey];
-            }
-        }
-        return createElement(
-            HOST_SCRIPT as never,
-            {
-                ...merged,
-                ...restProps,
-                key: hostKey,
-                __script: script,
-                ref
-            } as never
-        );
-    }
-
     return createElement(
         HOST_SCRIPT as never,
         {
+            ...attributes,
             ...restProps,
             key: hostKey,
             __script: script,

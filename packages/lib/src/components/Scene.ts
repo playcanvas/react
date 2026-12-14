@@ -8,7 +8,7 @@ import { IS_DEV, warnOnce } from '../props/env.ts';
 import { propValuesEqual } from '../props/equality.ts';
 import { cloneSnapshotValue, coerceQuatInto } from '../props/math.ts';
 import { HOST_SINGLETON, HOST_SUBITEM } from '../reconciler/host-types.ts';
-import type { RenderContainer, SubItemAdapter, SubItemNode } from '../reconciler/host-types.ts';
+import type { SubItemAdapter, SubItemNode } from '../reconciler/host-types.ts';
 import { getDeviceTracker } from '../runtime/device-tracker.ts';
 import type {
     ColorInput,
@@ -210,11 +210,11 @@ interface EnvironmentState {
     generatedEnvAtlas: pc.Texture | null;
     untrackEnvAtlas: (() => void) | null;
     scratchQuat: Quat;
-    orphaned: boolean;
+    owner: SubItemNode;
 }
 
-const environmentStates = new WeakMap<SubItemNode, EnvironmentState>();
-const environmentOwners = new WeakMap<RenderContainer, SubItemNode>();
+// Portals have their own containers but share the underlying scene.
+const environmentStates = new WeakMap<pc.Scene, EnvironmentState>();
 
 function snapshotSceneProp(state: EnvironmentState, scene: pc.Scene, key: EnvironmentSceneKey): void {
     if (state.sceneDefaults.has(key)) {
@@ -297,10 +297,6 @@ function syncEnvironment(
     prevProps: Record<string, unknown> | null,
     nextProps: Record<string, unknown>
 ): boolean {
-    if (state.orphaned) {
-        return false;
-    }
-
     const scene = app.scene;
     const isInitial = prevProps === null;
     let mutated = false;
@@ -470,37 +466,18 @@ function syncEnvironment(
 
 const ENVIRONMENT_ADAPTER: SubItemAdapter<unknown, pc.Scene | null> = {
     attach(_parent, props, node) {
-        const container = node.container;
-        const app = container?.app;
-        if (!app || !container) {
-            return null;
-        }
-        const existingOwner = environmentOwners.get(container);
-        if (existingOwner && existingOwner !== node) {
+        const app = node.container?.app;
+        if (!app) return null;
+        if (environmentStates.has(app.scene)) {
             if (IS_DEV) {
                 warnOnce(
                     'duplicate-singleton:environment',
-                    '@playcanvas/react: Duplicate <Environment> mounted on the same PlayCanvas root. ' +
-                        'Only one <Environment> per root is allowed; the duplicate will be ignored.'
+                    '@playcanvas/react: Duplicate <Environment> mounted on the same PlayCanvas scene. ' +
+                        'Only one <Environment> per scene is allowed; the duplicate will be ignored.'
                 );
             }
-            const orphanedState: EnvironmentState = {
-                sceneDefaults: new Map(),
-                hasSkyEnabledDefault: false,
-                skyEnabledDefault: true,
-                sourceTex: null,
-                encoding: undefined,
-                generatedSkybox: null,
-                untrackSkybox: null,
-                generatedEnvAtlas: null,
-                untrackEnvAtlas: null,
-                scratchQuat: new Quat(),
-                orphaned: true
-            };
-            environmentStates.set(node, orphanedState);
             return app.scene;
         }
-        environmentOwners.set(container, node);
         const state: EnvironmentState = {
             sceneDefaults: new Map(),
             hasSkyEnabledDefault: false,
@@ -512,32 +489,23 @@ const ENVIRONMENT_ADAPTER: SubItemAdapter<unknown, pc.Scene | null> = {
             generatedEnvAtlas: null,
             untrackEnvAtlas: null,
             scratchQuat: new Quat(),
-            orphaned: false
+            owner: node
         };
-        environmentStates.set(node, state);
+        environmentStates.set(app.scene, state);
         syncEnvironment(state, app, null, props);
         return app.scene;
     },
-    update(_scene, _parent, prevProps, nextProps, node) {
+    update(scene, _parent, prevProps, nextProps, node) {
         const app = node.container?.app;
-        const state = environmentStates.get(node);
-        if (!app || !state || state.orphaned) {
-            return false;
-        }
-        return syncEnvironment(state, app, prevProps, nextProps);
+        if (!app || !scene) return false;
+        const state = environmentStates.get(scene);
+        return state?.owner === node && syncEnvironment(state, app, prevProps, nextProps);
     },
     detach(scene, _parent, node) {
-        const state = environmentStates.get(node);
-        if (!state || !scene) {
-            return;
-        }
-        environmentStates.delete(node);
-        if (state.orphaned) {
-            return;
-        }
-        if (node.container && environmentOwners.get(node.container) === node) {
-            environmentOwners.delete(node.container);
-        }
+        if (!scene) return;
+        const state = environmentStates.get(scene);
+        if (state?.owner !== node) return;
+        environmentStates.delete(scene);
 
         // Restore original scene properties before tearing down generated textures
         restoreSceneProp(state, scene, 'envAtlas');

@@ -1,96 +1,32 @@
-import { Asset, Quat, Vec3 } from 'playcanvas';
-import type { Entity, SpriteComponent } from 'playcanvas';
+import { Asset } from 'playcanvas';
+import type { Entity, Quat, SpriteComponent, Vec3 } from 'playcanvas';
 
 import type { HostNode } from '../reconciler/host-types.ts';
 import { workaroundRemoveSpriteClip } from '../runtime/playcanvas-workarounds.ts';
 
-import { coerceAssetId, writeCoercedProp } from './math.ts';
-import type { PropDescriptor, TargetDescriptor } from './types.ts';
+import { coerceAssetId, coerceValueFresh, isNumericArrayLike } from './math.ts';
+import type { TargetDescriptor } from './types.ts';
 
-function readEntityEnabled(target: Record<string, unknown>): boolean {
-    const raw = target._enabled;
-    return typeof raw === 'boolean' ? raw : true;
-}
-
-function setEnabledProp(target: Record<string, unknown>, value: unknown, node: HostNode): void {
-    const next = value !== false;
-    node.userEnabled = next;
-    if (!node.hiddenByActivity) {
-        target.enabled = next;
-    }
-}
-
-const ENABLED_PROP: PropDescriptor = {
-    priority: 100,
-    set: setEnabledProp,
-    reset: setEnabledProp
-};
-
-const ENTITY_ENABLED_PROP: PropDescriptor = {
-    priority: 100,
-    getDefault: readEntityEnabled,
-    set: setEnabledProp,
-    reset: setEnabledProp
-};
-
-function setEntityPosition(target: Record<string, unknown>, value: unknown): void {
-    const entity = target as unknown as Entity;
-    if (value instanceof Vec3) {
-        entity.setLocalPosition(value.x, value.y, value.z);
-    } else if (Array.isArray(value) && value.length >= 3) {
-        entity.setLocalPosition(value[0] as number, value[1] as number, value[2] as number);
-    } else if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
-        const arr = value as unknown as ArrayLike<number>;
-        if (arr.length >= 3) entity.setLocalPosition(arr[0], arr[1], arr[2]);
-    } else if (value !== null && typeof value === 'object') {
-        const v = value as { x: number; y: number; z: number };
-        entity.setLocalPosition(v.x, v.y, v.z);
-    }
-}
-
-function setEntityScale(target: Record<string, unknown>, value: unknown): void {
-    const entity = target as unknown as Entity;
-    if (typeof value === 'number') {
-        entity.setLocalScale(value, value, value);
-    } else if (value instanceof Vec3) {
-        entity.setLocalScale(value.x, value.y, value.z);
-    } else if (Array.isArray(value) && value.length >= 3) {
-        entity.setLocalScale(value[0] as number, value[1] as number, value[2] as number);
-    } else if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
-        const arr = value as unknown as ArrayLike<number>;
-        if (arr.length >= 3) entity.setLocalScale(arr[0], arr[1], arr[2]);
-    } else if (value !== null && typeof value === 'object') {
-        const v = value as { x: number; y: number; z: number };
-        entity.setLocalScale(v.x, v.y, v.z);
-    }
-}
-
-function setEntityRotation(target: Record<string, unknown>, value: unknown): void {
-    const entity = target as unknown as Entity;
-    if (value instanceof Vec3) {
-        entity.setLocalEulerAngles(value.x, value.y, value.z);
-    } else if (Array.isArray(value) && value.length >= 3) {
-        entity.setLocalEulerAngles(value[0] as number, value[1] as number, value[2] as number);
-    } else if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
-        const arr = value as unknown as ArrayLike<number>;
-        if (arr.length >= 3) entity.setLocalEulerAngles(arr[0], arr[1], arr[2]);
-    } else if (value !== null && typeof value === 'object') {
-        const v = value as { x: number; y: number; z: number };
-        entity.setLocalEulerAngles(v.x, v.y, v.z);
-    }
+function setEntityVector(method: 'setLocalPosition' | 'setLocalScale' | 'setLocalEulerAngles') {
+    return (target: Record<string, unknown>, value: unknown): void => {
+        const entity = target as unknown as Entity;
+        if (method === 'setLocalScale' && typeof value === 'number') {
+            entity.setLocalScale(value, value, value);
+        } else if (isNumericArrayLike(value)) {
+            if (value.length >= 3) entity[method](value[0], value[1], value[2]);
+        } else if (value && typeof value === 'object') {
+            const v = value as Vec3;
+            entity[method](v.x, v.y, v.z);
+        }
+    };
 }
 
 function setEntityQuaternion(target: Record<string, unknown>, value: unknown): void {
     const entity = target as unknown as Entity;
-    if (value instanceof Quat) {
-        entity.setLocalRotation(value.x, value.y, value.z, value.w);
-    } else if (Array.isArray(value) && value.length >= 4) {
-        entity.setLocalRotation(value[0] as number, value[1] as number, value[2] as number, value[3] as number);
-    } else if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
-        const arr = value as unknown as ArrayLike<number>;
-        if (arr.length >= 4) entity.setLocalRotation(arr[0], arr[1], arr[2], arr[3]);
-    } else if (value !== null && typeof value === 'object') {
-        const q = value as { x: number; y: number; z: number; w: number };
+    if (isNumericArrayLike(value)) {
+        if (value.length >= 4) entity.setLocalRotation(value[0], value[1], value[2], value[3]);
+    } else if (value && typeof value === 'object') {
+        const q = value as Quat;
         entity.setLocalRotation(q.x, q.y, q.z, q.w);
     }
 }
@@ -179,13 +115,13 @@ function resetLightCookieScale(target: Record<string, unknown>, defaultValue: un
     if (defaultValue == null) {
         // Guard against PlayCanvas throwing when setting cookieScale = null while cookieAngle !== 0.
         if (typeof target.cookieAngle === 'number' && target.cookieAngle !== 0) {
-            writeCoercedProp(target, 'cookieScale', [1, 1], 'vec2');
+            target.cookieScale = coerceValueFresh([1, 1], 'vec2');
             return;
         }
         target.cookieScale = null;
         return;
     }
-    writeCoercedProp(target, 'cookieScale', defaultValue, 'vec2');
+    target.cookieScale = coerceValueFresh(defaultValue, 'vec2');
 }
 
 function setRenderMaterialAssets(target: Record<string, unknown>, value: unknown): void {
@@ -237,7 +173,7 @@ function shallowShaderDescEqual(a: unknown, b: unknown): boolean {
     if (keysA.length !== keysB.length) return false;
     for (let i = 0; i < keysA.length; i++) {
         const k = keysA[i];
-        if (!Object.prototype.hasOwnProperty.call(recB, k)) return false;
+        if (!Object.hasOwn(recB, k)) return false;
         const va = recA[k];
         const vb = recB[k];
         if (va !== vb) {
@@ -278,48 +214,40 @@ const ELEMENT_BASE_KEYS: ReadonlySet<string> = new Set<string>([
  * Standard math/color props on `StandardMaterial`, `Camera`, `Button`, `LayoutGroup`,
  * `Scene`, `Sky`, `Fog`, etc. are handled automatically by `applyUnknownProp`.
  */
-export const DESCRIPTORS: Record<string, TargetDescriptor> = {
+const DESCRIPTORS: Record<string, TargetDescriptor> = {
     entity: {
-        mode: 'direct',
         props: {
             name: { priority: 0 },
             position: {
                 priority: 5,
-                set: setEntityPosition,
-                reset: setEntityPosition,
-                getDefault: (t) => (t as unknown as Entity).getLocalPosition().clone()
+                set: setEntityVector('setLocalPosition'),
+                getDefault: (t) => (t as unknown as Entity).getLocalPosition()
             },
             scale: {
                 priority: 5,
-                set: setEntityScale,
-                reset: setEntityScale,
-                getDefault: (t) => (t as unknown as Entity).getLocalScale().clone()
+                set: setEntityVector('setLocalScale'),
+                getDefault: (t) => (t as unknown as Entity).getLocalScale()
             },
             rotation: {
                 priority: 5,
-                set: setEntityRotation,
-                reset: setEntityRotation,
-                getDefault: (t) => (t as unknown as Entity).getLocalEulerAngles().clone()
+                set: setEntityVector('setLocalEulerAngles'),
+                getDefault: (t) => (t as unknown as Entity).getLocalEulerAngles()
             },
             quaternion: {
                 priority: 5,
                 set: setEntityQuaternion,
-                reset: setEntityQuaternion,
-                getDefault: (t) => (t as unknown as Entity).getLocalRotation().clone()
+                getDefault: (t) => (t as unknown as Entity).getLocalRotation()
             },
             tags: {
                 priority: 10,
                 set: setEntityTags,
-                reset: setEntityTags,
                 getDefault: getEntityTagsDefault
-            },
-            enabled: ENTITY_ENABLED_PROP
+            }
         }
     },
 
     element: {
-        mode: 'staged',
-        creationKeys: ['type'],
+        creationDefaults: { type: 'group' },
         subtypeKey: 'type',
         baseKeys: ELEMENT_BASE_KEYS,
         props: {
@@ -346,13 +274,12 @@ export const DESCRIPTORS: Record<string, TargetDescriptor> = {
             fontAsset: { priority: 10, coercion: 'assetId' },
             textureAsset: { priority: 10, coercion: 'assetId' },
             spriteAsset: { priority: 10, coercion: 'assetId' },
-            materialAsset: { priority: 10, coercion: 'assetId' },
-            enabled: ENABLED_PROP
+            materialAsset: { priority: 10, coercion: 'assetId' }
         }
     },
 
     collision: {
-        mode: 'atomic',
+        atomic: true,
         batchUpdate: batchCollisionUpdate,
         props: {
             type: { priority: 0, set: setCollisionType },
@@ -360,93 +287,77 @@ export const DESCRIPTORS: Record<string, TargetDescriptor> = {
             linearOffset: { priority: 5, coercion: 'vec3' },
             angularOffset: { priority: 5, coercion: 'quat' },
             asset: { priority: 5, coercion: 'assetId' },
-            renderAsset: { priority: 5, coercion: 'assetId' },
-            enabled: ENABLED_PROP
+            renderAsset: { priority: 5, coercion: 'assetId' }
         }
     },
 
     gsplat: {
-        mode: 'staged',
         props: {
-            unified: { priority: 0, set: setGSplatUnified, reset: setGSplatUnified },
+            unified: { priority: 0, set: setGSplatUnified },
             material: { priority: 5 },
             highQualitySH: { priority: 5 },
             castShadows: { priority: 5 },
             layers: { priority: 5 },
             asset: { priority: 10, coercion: 'assetId' },
-            resource: { priority: 10 },
-            enabled: ENABLED_PROP
+            resource: { priority: 10 }
         }
     },
 
     screen: {
-        mode: 'staged',
         props: {
             screenSpace: { priority: 0 },
             scaleMode: { priority: 1 },
             scaleBlend: { priority: 2 },
             referenceResolution: { priority: 2 },
-            resolution: { priority: 2 },
-            enabled: ENABLED_PROP
+            resolution: { priority: 2 }
         }
     },
 
     render: {
-        mode: 'staged',
         props: {
             material: { priority: 0 },
-            materialAssets: { priority: 0, set: setRenderMaterialAssets, reset: setRenderMaterialAssets },
+            materialAssets: { priority: 0, set: setRenderMaterialAssets },
             type: { priority: 5 },
             asset: { priority: 5, coercion: 'assetId' },
-            meshInstances: { priority: 5 },
-            enabled: ENABLED_PROP
+            meshInstances: { priority: 5 }
         }
     },
 
     rigidbody: {
-        mode: 'staged',
         props: {
-            type: { priority: 0 },
-            enabled: ENABLED_PROP
+            type: { priority: 0 }
         }
     },
 
     light: {
-        mode: 'staged',
-        creationKeys: ['type'],
+        creationDefaults: { type: 'directional' },
         props: {
             type: { priority: 0 },
             // cookieScale & cookieOffset default to null, so they need explicit vec2 coercion
             cookieScale: { priority: 5, coercion: 'vec2', reset: resetLightCookieScale },
             cookieOffset: { priority: 5, coercion: 'vec2' },
             cookieAsset: { priority: 5, coercion: 'assetId' },
-            cookieAngle: { priority: 6 },
-            enabled: ENABLED_PROP
+            cookieAngle: { priority: 6 }
         }
     },
 
     joint: {
-        mode: 'staged',
         props: {
             // Apply entityA/entityB AFTER all motion/limit/spring props (default priority 50)
             entityA: { priority: 60 },
-            entityB: { priority: 60 },
-            enabled: ENABLED_PROP
+            entityB: { priority: 60 }
         }
     },
 
     sprite: {
-        mode: 'staged',
         props: {
             type: { priority: 0 },
             spriteAsset: { priority: 5, coercion: 'assetId' },
-            clips: { priority: 6, set: setSpriteClips, reset: setSpriteClips, getDefault: getSpriteClipsDefault },
-            enabled: ENABLED_PROP
+            clips: { priority: 6, set: setSpriteClips, getDefault: getSpriteClipsDefault }
         }
     },
 
     anim: {
-        mode: 'staged',
         props: {
             rootBone: { priority: 0 },
             // Pass Asset | number | null directly so PlayCanvas auto-adds unregistered Asset instances
@@ -466,13 +377,12 @@ export const DESCRIPTORS: Record<string, TargetDescriptor> = {
                         target.stateGraph = value;
                     }
                 }
-            },
-            enabled: ENABLED_PROP
+            }
         }
     },
 
     particlesystem: {
-        mode: 'atomic',
+        atomic: true,
         props: {
             emitterExtents: { priority: 5, coercion: 'vec3' },
             emitterExtentsInner: { priority: 5, coercion: 'vec3' },
@@ -481,49 +391,40 @@ export const DESCRIPTORS: Record<string, TargetDescriptor> = {
             meshAsset: { priority: 5, coercion: 'assetId' },
             colorMapAsset: { priority: 5, coercion: 'assetId' },
             normalMapAsset: { priority: 5, coercion: 'assetId' },
-            renderAsset: { priority: 5, coercion: 'assetId' },
-            enabled: ENABLED_PROP
+            renderAsset: { priority: 5, coercion: 'assetId' }
         }
     },
 
     button: {
-        mode: 'staged',
         props: {
             hoverSpriteAsset: { priority: 5, coercion: 'assetId' },
             pressedSpriteAsset: { priority: 5, coercion: 'assetId' },
-            inactiveSpriteAsset: { priority: 5, coercion: 'assetId' },
-            enabled: ENABLED_PROP
+            inactiveSpriteAsset: { priority: 5, coercion: 'assetId' }
         }
     },
 
     scrollview: {
-        mode: 'staged',
         props: {
             viewportEntity: { priority: 60 },
             contentEntity: { priority: 60 },
             horizontalScrollbarEntity: { priority: 60 },
-            verticalScrollbarEntity: { priority: 60 },
-            enabled: ENABLED_PROP
+            verticalScrollbarEntity: { priority: 60 }
         }
     },
 
     sky: {
-        mode: 'direct',
         props: {
-            type: { priority: 0 },
-            enabled: ENABLED_PROP
+            type: { priority: 0 }
         }
     },
 
     fog: {
-        mode: 'direct',
         props: {
             type: { priority: 0 }
         }
     },
 
     shadermaterial: {
-        mode: 'direct',
         props: {
             shaderDesc: { priority: 5, equals: shallowShaderDescEqual }
         }
@@ -531,5 +432,5 @@ export const DESCRIPTORS: Record<string, TargetDescriptor> = {
 };
 
 export function getDescriptor(key: string): TargetDescriptor | undefined {
-    return Object.prototype.hasOwnProperty.call(DESCRIPTORS, key) ? DESCRIPTORS[key] : undefined;
+    return Object.hasOwn(DESCRIPTORS, key) ? DESCRIPTORS[key] : undefined;
 }

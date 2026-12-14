@@ -32,22 +32,8 @@ export function ApplicationWithoutCanvas({
     canvas,
     overlayContainer,
     presets = fullPreset,
-    frameloop = 'always',
-    physics,
-    decoders,
-    deviceTypes,
-    graphicsDeviceOptions,
-    createDevice,
-    input,
-    pickOnFrame = false,
-    pickingBackend,
-    maxPixelRatio,
-    holdClockUntilReady = false,
-    contexts = true,
     fallback,
-    onReady,
-    onError,
-    children
+    ...options
 }: ApplicationWithoutCanvasProps): ReactNode {
     const isClient = useSyncExternalStore(subscribeClient, getClientSnapshot, getServerSnapshot);
     const [overlayStore] = useState(createOverlayStore);
@@ -63,30 +49,15 @@ export function ApplicationWithoutCanvas({
         <>
             <OverlayHost store={overlayStore} container={overlayTarget} />
             {pending && fallback != null ? fallback : null}
-            <BridgeHost contexts={contexts}>
+            <BridgeHost contexts={options.contexts}>
                 <CanvasRuntime
+                    {...options}
                     canvas={canvas}
                     presets={presets}
-                    frameloop={frameloop}
-                    physics={physics}
-                    decoders={decoders}
-                    deviceTypes={deviceTypes}
-                    graphicsDeviceOptions={graphicsDeviceOptions}
-                    createDevice={createDevice}
-                    input={input}
-                    pickOnFrame={pickOnFrame}
-                    pickingBackend={pickingBackend}
-                    maxPixelRatio={maxPixelRatio}
-                    holdClockUntilReady={holdClockUntilReady}
-                    contexts={contexts}
                     overlayStore={overlayStore}
                     pending={pending}
                     onPending={setPending}
-                    onReady={onReady}
-                    onError={onError}
-                >
-                    {children}
-                </CanvasRuntime>
+                />
             </BridgeHost>
         </>
     );
