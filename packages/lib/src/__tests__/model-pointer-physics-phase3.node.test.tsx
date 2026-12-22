@@ -10,12 +10,13 @@ import {
     Vec3
 } from 'playcanvas';
 import type { Material as PcMaterial } from 'playcanvas';
-import { StrictMode, createElement } from 'react';
+import { Fragment, StrictMode, createElement } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { PickHit, PickingBackend } from '../index.ts';
+import type { PickFunction, PickHit, PlayCanvasPointerEvent } from '../index.ts';
 import {
+    Camera,
     Collision,
     Entity,
     Joint,
@@ -30,11 +31,11 @@ import {
     createPortal,
     createRoot,
     ensureAmmoLoaded,
-    loadAmmo,
-    PlayCanvasPointerEvent,
-    createMockPickerBackend
+    loadAmmo
 } from '../index.ts';
 import { act, createTestRoot } from '../testing.ts';
+
+import { createMockPicker } from './helpers/mock-picker.ts';
 
 // ---------------------------------------------------------------------------
 // Synthetic GLB ContainerResource Helper (100% real PlayCanvas instances)
@@ -257,7 +258,7 @@ function createHeadlessCanvas(width = 800, height = 600): HeadlessCanvas {
     return canvas;
 }
 
-function createPointerHarness(options?: { strictMode?: boolean; backend?: PickingBackend; clickDistance?: number }) {
+function createPointerHarness(options?: { strictMode?: boolean; backend?: { pick: PickFunction } }) {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
     const canvas = createHeadlessCanvas(800, 600);
@@ -265,8 +266,7 @@ function createPointerHarness(options?: { strictMode?: boolean; backend?: Pickin
     const app = new Application(canvas as unknown as HTMLCanvasElement, { graphicsDevice });
 
     const manager = new PointerManager(app, canvas, {
-        backend: options?.backend,
-        clickDistance: options?.clickDistance
+        pick: options?.backend?.pick
     });
 
     const root = createRoot(app, {
@@ -632,28 +632,21 @@ describe('Phase 3 PointerManager', () => {
 
         await h.render(createElement(Entity, { name: 'idle-box' }));
 
-        expect(h.manager.hasActiveDemand).toBe(false);
-        expect(h.manager.hasBackend).toBe(false);
-        expect(h.manager.hasDomListeners).toBe(false);
         expect(h.canvas.totalListeners()).toBe(0);
         expect(addListenerSpy).not.toHaveBeenCalled();
 
         // Adding and removing a handler cleans listeners back to 0
         await h.render(createElement(Entity, { name: 'idle-box', onClick: () => undefined }));
-        expect(h.manager.hasActiveDemand).toBe(true);
-        expect(h.manager.hasDomListeners).toBe(true);
         expect(h.canvas.totalListeners()).toBeGreaterThan(0);
 
         await h.render(createElement(Entity, { name: 'idle-box' }));
-        expect(h.manager.hasActiveDemand).toBe(false);
-        expect(h.manager.hasDomListeners).toBe(false);
         expect(h.canvas.totalListeners()).toBe(0);
 
         await h.unmount();
     });
 
     it('performs zero picking on pointermove when hoverCount === 0 and picks only on pointerdown/pointerup', async () => {
-        const backend = createMockPickerBackend();
+        const backend = createMockPicker();
         const h = createPointerHarness({ backend });
 
         const clicks: string[] = [];
@@ -668,10 +661,6 @@ describe('Phase 3 PointerManager', () => {
                 }
             })
         );
-
-        expect(h.manager.hoverCount).toBe(0);
-        expect(h.manager.pressCount).toBe(1);
-        expect(h.canvas.listenerCounts().pointermove).toBeUndefined();
 
         backend.setNextHit({ entity: targetRef.current! });
 
@@ -690,7 +679,7 @@ describe('Phase 3 PointerManager', () => {
     });
 
     it('dispatches exact W3C hover diff (out, leave, over, enter) along the React host chain, including sibling <Node>s nested in a GLB', async () => {
-        const backend = createMockPickerBackend();
+        const backend = createMockPicker();
         const h = createPointerHarness({ backend });
 
         // Part A: Nested React tree (Root -> BranchA -> LeafA, Root -> BranchB -> LeafB)
@@ -806,13 +795,13 @@ describe('Phase 3 PointerManager', () => {
         await h.unmount();
     });
 
-    it('supports stopPropagation() and stopImmediatePropagation() on PlayCanvasPointerEvent', async () => {
-        const backend = createMockPickerBackend();
+    it('supports stopPropagation()', async () => {
+        const backend = createMockPicker();
         const h = createPointerHarness({ backend });
 
         const childRef = { current: null as PcEntity | null };
         const events: string[] = [];
-        let mode: 'none' | 'stop' | 'immediate' = 'none';
+        let mode: 'none' | 'stop' = 'none';
         let lastEvent: PlayCanvasPointerEvent | null = null;
 
         await h.render(
@@ -832,8 +821,6 @@ describe('Phase 3 PointerManager', () => {
                         events.push('child');
                         if (mode === 'stop') {
                             e.stopPropagation();
-                        } else if (mode === 'immediate') {
-                            e.stopImmediatePropagation();
                         }
                     }
                 })
@@ -852,7 +839,6 @@ describe('Phase 3 PointerManager', () => {
             shiftKey: true
         });
         expect(events).toEqual(['child', 'parent']);
-        expect(lastEvent).toBeInstanceOf(PlayCanvasPointerEvent);
         expect(lastEvent!.clientX).toBe(12);
         expect(lastEvent!.clientY).toBe(34);
         expect(lastEvent!.shiftKey).toBe(true);
@@ -864,21 +850,12 @@ describe('Phase 3 PointerManager', () => {
         await h.manager.handleDomEvent('pointerdown', { clientX: 12, clientY: 34, pointerId: 1, button: 0 });
         expect(events).toEqual(['child']);
         expect(lastEvent!.isPropagationStopped).toBe(true);
-        expect(lastEvent!.isImmediatePropagationStopped).toBe(false);
-
-        // stopImmediatePropagation()
-        events.length = 0;
-        mode = 'immediate';
-        await h.manager.handleDomEvent('pointerdown', { clientX: 12, clientY: 34, pointerId: 1, button: 0 });
-        expect(events).toEqual(['child']);
-        expect(lastEvent!.isPropagationStopped).toBe(true);
-        expect(lastEvent!.isImmediatePropagationStopped).toBe(true);
 
         await h.unmount();
     });
 
     it('routes captured pointermove directly to capturing host without picking and resumes after releasePointerCapture', async () => {
-        const backend = createMockPickerBackend();
+        const backend = createMockPicker();
         const h = createPointerHarness({ backend });
 
         const aRef = { current: null as PcEntity | null };
@@ -940,8 +917,8 @@ describe('Phase 3 PointerManager', () => {
     });
 
     it('enforces drag-tolerant click (distance, pointerId, button) and bubbles from NCA on split down/up children', async () => {
-        const backend = createMockPickerBackend();
-        const h = createPointerHarness({ backend, clickDistance: 6 });
+        const backend = createMockPicker();
+        const h = createPointerHarness({ backend });
 
         const parentRef = { current: null as PcEntity | null };
         const childARef = { current: null as PcEntity | null };
@@ -1001,28 +978,34 @@ describe('Phase 3 PointerManager', () => {
         await h.unmount();
     });
 
-    it('suppresses 3D picking when ElementInput has a hovered 2D element', async () => {
-        const backend = createMockPickerBackend();
+    it('does not pick in 3D where there is a 2D element', async () => {
+        const backend = createMockPicker();
         const h = createPointerHarness({ backend });
 
         const boxRef = { current: null as PcEntity | null };
         const hits: string[] = [];
 
         await h.render(
-            createElement(Entity, {
-                name: 'Box3D',
-                ref: boxRef,
-                onPointerEnter: () => hits.push('enter'),
-                onClick: () => hits.push('click')
-            })
+            createElement(
+                Fragment,
+                null,
+                createElement(Entity, null, createElement(Camera)),
+                createElement(Entity, {
+                    name: 'Box3D',
+                    ref: boxRef,
+                    onPointerEnter: () => hits.push('enter'),
+                    onClick: () => hits.push('click')
+                })
+            )
         );
 
         backend.setNextHit({ entity: boxRef.current! });
 
         // Simulate PlayCanvas ElementInput hovering a 2D UI button
-        const elementInputStub = {
+        const elementInputStub: Record<string, unknown> & { element: { entity: PcEntity } | null } = {
             enabled: true,
-            _hoveredElement: { id: 'ui-button' } as { id: string } | null,
+            element: { entity: new PcEntity('ui-button') } as { entity: PcEntity } | null,
+            _getTargetElementByCoords: () => elementInputStub.element,
             detach: () => undefined
         };
         (h.app as unknown as { elementInput: unknown }).elementInput = elementInputStub;
@@ -1033,8 +1016,8 @@ describe('Phase 3 PointerManager', () => {
         expect(backend.pickCount).toBe(0);
         expect(hits).toEqual([]);
 
-        // Clearing _hoveredElement restores 3D picking
-        elementInputStub._hoveredElement = null;
+        // With no element there, 3D picking is back 3D picking
+        elementInputStub.element = null;
         await h.manager.handleDomEvent('pointermove', { clientX: 40, clientY: 40, pointerId: 1 });
         expect(backend.pickCount).toBe(1);
         expect(hits).toEqual(['enter']);
@@ -1042,7 +1025,7 @@ describe('Phase 3 PointerManager', () => {
         await h.unmount();
     });
 
-    it('discards stale slow async hover picks superseded by newer pointermoves and coalesces queued hovers', async () => {
+    it('delivers a slow hover pick while the pointer moves on, and only the last move waits', async () => {
         interface DeferredPick {
             readonly x: number;
             readonly promise: Promise<PickHit | null>;
@@ -1050,7 +1033,7 @@ describe('Phase 3 PointerManager', () => {
         }
 
         const pendingPicks: DeferredPick[] = [];
-        const backend = createMockPickerBackend((x) => {
+        const backend = createMockPicker((x) => {
             let resolveFn!: (hit: PickHit | null) => void;
             const promise = new Promise<PickHit | null>((resolve) => {
                 resolveFn = resolve;
@@ -1082,12 +1065,12 @@ describe('Phase 3 PointerManager', () => {
         expect(pendingPicks).toHaveLength(1);
         expect(pendingPicks[0].x).toBe(10);
 
-        // Stale pick #1 resolves with EntityA — MUST be discarded because hoverEpoch advanced!
+        // Hover would never fire while the pointer moves if this were discarded for being old
         pendingPicks[0].resolve({ entity: aRef.current! });
         await p1;
         await p2;
 
-        expect(entered).toEqual([]);
+        expect(entered).toEqual(['EntityA']);
         // Queue drained directly to #3 (x=30), skipping coalesced #2 (x=20)
         expect(pendingPicks).toHaveLength(2);
         expect(pendingPicks[1].x).toBe(30);
@@ -1095,7 +1078,7 @@ describe('Phase 3 PointerManager', () => {
         pendingPicks[1].resolve({ entity: cRef.current! });
         await p3;
 
-        expect(entered).toEqual(['EntityC']);
+        expect(entered).toEqual(['EntityA', 'EntityC']);
         expect(backend.pickCount).toBe(2);
 
         await h.unmount();

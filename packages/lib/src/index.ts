@@ -145,15 +145,8 @@ export { FrameLoopManager, getFrameLoopManager } from './runtime/frame-loop.ts';
 export { FrameScheduler, createFrameScheduler } from './runtime/scheduler.ts';
 export { StoreContext, createAppStore } from './runtime/store.ts';
 export type { AppStore, AppStoreState, StoreListener } from './runtime/store.ts';
-export {
-    PlayCanvasPointerEvent,
-    PointerManager,
-    createCompositePicker,
-    createGpuPicker,
-    createMockPickerBackend,
-    createPhysicsRaycastPicker
-} from './runtime/pointer.ts';
-export type { PickHit, PickingBackend, PointerManagerOptions } from './runtime/pointer.ts';
+export { PointerManager } from './runtime/pointer.ts';
+export type { PickFunction, PickHit, PointerManagerOptions } from './runtime/pointer.ts';
 export { PhysicsTransaction, configurePhysicsSystem, ensureAmmoLoaded, loadAmmo } from './runtime/physics.ts';
 export type { PhysicsConfig, PhysicsOptions } from './runtime/physics.ts';
 export { acquireCanvasApp, computeCanvasConfigKey } from './runtime/canvas-lifecycle.ts';
@@ -172,7 +165,7 @@ export type {
 
 // Public Types
 export type { ComponentOverrideMap, ComponentProps, EntityProps } from './types/components.ts';
-export type { PlayCanvasPointerEventLike, PointerEventHandler, PointerEventHandlers } from './types/events.ts';
+export type { PlayCanvasPointerEvent, PointerEventHandler, PointerEventHandlers } from './types/events.ts';
 export type {
     AssetInput,
     ColorInput,

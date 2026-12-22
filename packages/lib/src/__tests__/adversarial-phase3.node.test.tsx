@@ -36,12 +36,12 @@ import {
     getAssetCache,
     useAsset,
     useAssetStatus,
-    useAssets,
-    createGpuPicker,
-    createMockPickerBackend
+    useAssets
 } from '../index.ts';
 import { act, createTestRoot } from '../testing.ts';
 import type { TestRoot } from '../testing.ts';
+
+import { createMockPicker } from './helpers/mock-picker.ts';
 
 // ---------------------------------------------------------------------------
 // Helpers (100% real PlayCanvas instances, zero vi.mock('playcanvas'))
@@ -832,9 +832,8 @@ describe('Phase 3 Adversarial (Node): Model, Node, Material slots & Portal', () 
 
 describe('Phase 3 Adversarial (Node): PointerManager', () => {
     it('multi-camera hit resolution: respects priority, camera.rect, clearColorBuffer stop vs fallthrough, and skips renderTarget cameras', async () => {
-        const gpuBackend = createGpuPicker();
         const t = trackRoot(createTestRoot({ pointer: null }));
-        const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { backend: gpuBackend });
+        const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget);
         t.container.pointer = pointer;
 
         const preparedCameras: string[] = [];
@@ -967,9 +966,8 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
     });
 
     it('unified GSplatComponent hit (hit.entity instead of MeshInstance.node) resolves entity and enables app.scene.gsplat.enableIds', async () => {
-        const gpuBackend = createGpuPicker();
         const t = trackRoot(createTestRoot({ pointer: null }));
-        const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { backend: gpuBackend });
+        const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget);
         t.container.pointer = pointer;
 
         let splatEntity: PcEntity | null = null;
@@ -1004,12 +1002,11 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
 
         expect(splatEntity?.gsplat).toBeDefined();
         expect('node' in (splatEntity!.gsplat as object)).toBe(false);
-        expect((t.app.scene.gsplat as { enableIds?: boolean }).enableIds).toBeFalsy();
+        expect((t.app.scene.gsplat as { enableIds?: boolean }).enableIds).toBe(true);
 
         await pointer.handleDomEvent('pointerdown', { clientX: 400, clientY: 300, button: 0, pointerId: 1 });
         await pointer.handleDomEvent('pointerup', { clientX: 400, clientY: 300, button: 0, pointerId: 1 });
 
-        expect((t.app.scene.gsplat as { enableIds?: boolean }).enableIds).toBe(true);
         expect(receivedEntity).toBe(splatEntity);
         expect(receivedHit).toBe(splatEntity!.gsplat);
 
@@ -1017,9 +1014,9 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
     });
 
     it('multi-touch: multiple pointerIds simultaneously hovering and capturing different entities do not corrupt each other', async () => {
-        const backend = createMockPickerBackend();
+        const backend = createMockPicker();
         const t = trackRoot(createTestRoot({ pointer: null }));
-        const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { backend });
+        const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { pick: backend.pick });
         t.container.pointer = pointer;
 
         let entA: PcEntity | null = null;
@@ -1104,9 +1101,9 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
     });
 
     it('unmounting currently hovered and pointer-captured <Entity> mid-drag does not throw or leave stale state', async () => {
-        const backend = createMockPickerBackend();
+        const backend = createMockPicker();
         const t = trackRoot(createTestRoot({ pointer: null }));
-        const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { backend });
+        const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { pick: backend.pick });
         t.container.pointer = pointer;
 
         let entA: PcEntity | null = null;
@@ -1178,9 +1175,9 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
     it('window-level pointerup and pointercancel outside the canvas clear abandoned press state so later pointerup never fires spurious click', async () => {
         const win = createWindowStub();
         try {
-            const backend = createMockPickerBackend();
+            const backend = createMockPicker();
             const t = trackRoot(createTestRoot({ pointer: null }));
-            const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { backend });
+            const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { pick: backend.pick });
             t.container.pointer = pointer;
 
             let entA: PcEntity | null = null;
@@ -1212,7 +1209,6 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
             });
             await flushMicrotasks();
             expect(log).toEqual(['down']);
-            expect(win.windowStub.listenerCount('pointerup')).toBe(1);
 
             win.windowStub.dispatchEvent({
                 type: 'pointerup',
@@ -1223,7 +1219,6 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
                 pointerId: 3
             });
             await flushMicrotasks();
-            expect(win.windowStub.listenerCount('pointerup')).toBe(0);
 
             // A subsequent stray pointerup on canvas at original coords MUST NOT fire a spurious click
             log.length = 0;

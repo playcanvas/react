@@ -1,39 +1,42 @@
 import type * as pc from 'playcanvas';
 
-/**
- * Pointer event delivered to 3D entity handlers (`onClick`, `onPointerEnter`, etc.).
- * Implemented by Phase 3 `PointerManager` and `createMockPicker`.
- */
-export interface PlayCanvasPointerEventLike {
+/** What `onClick`, `onPointerEnter` and the other pointer handlers of an entity receive. */
+export interface PlayCanvasPointerEvent {
     readonly type: string;
+    /** The entity under the pointer. The same as `target`. */
     readonly entity: pc.Entity;
     readonly target: pc.Entity;
+    /** The entity whose handler is running. */
     readonly currentTarget: pc.Entity;
+    /** What was hit: a mesh instance, or a splat or UI element component. */
     readonly hit?: unknown;
-    readonly point?: pc.Vec3;
-    readonly normal?: pc.Vec3;
-    readonly distance?: number;
-    readonly clientX?: number;
-    readonly clientY?: number;
-    readonly button?: number;
-    readonly buttons?: number;
-    readonly pointerId?: number;
-    readonly pointerType?: string;
-    readonly altKey?: boolean;
-    readonly ctrlKey?: boolean;
-    readonly metaKey?: boolean;
-    readonly shiftKey?: boolean;
+    /** The DOM event this one comes from. */
+    readonly nativeEvent: PointerEvent | WheelEvent;
+    readonly clientX: number;
+    readonly clientY: number;
+    readonly button: number;
+    readonly buttons: number;
+    readonly pointerId: number;
+    readonly pointerType: string;
+    readonly altKey: boolean;
+    readonly ctrlKey: boolean;
+    readonly metaKey: boolean;
+    readonly shiftKey: boolean;
+    /** Only set for `onWheel`, like the other two. */
     readonly deltaX?: number;
     readonly deltaY?: number;
     readonly deltaZ?: number;
-    readonly nativeEvent?: unknown;
+    readonly isPropagationStopped: boolean;
+    /** Keeps the event from the entities further up. */
     stopPropagation: () => void;
+    /** The same as `stopPropagation()`, as an entity has one handler per event. */
     stopImmediatePropagation: () => void;
-    setPointerCapture?: (pointerId?: number) => void;
-    releasePointerCapture?: (pointerId?: number) => void;
+    /** Sends the events of this pointer to `currentTarget` until it is released, wherever it moves. */
+    setPointerCapture: () => void;
+    releasePointerCapture: () => void;
 }
 
-export type PointerEventHandler = (event: PlayCanvasPointerEventLike) => void;
+export type PointerEventHandler = (event: PlayCanvasPointerEvent) => void;
 
 export interface PointerEventHandlers {
     onClick?: PointerEventHandler;

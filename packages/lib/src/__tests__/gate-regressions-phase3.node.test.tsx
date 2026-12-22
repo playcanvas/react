@@ -20,7 +20,6 @@ import { StandardMaterial } from '../components/Material.ts';
 import { Model, Node } from '../components/Model.ts';
 import { Script } from '../components/Script.ts';
 import { loadAmmo } from '../runtime/physics.ts';
-import { PointerManager, createMockPickerBackend } from '../runtime/pointer.ts';
 import { createTestRoot } from '../testing.ts';
 
 function buildTwoSlotModelAsset(app: pc.AppBase) {
@@ -212,47 +211,6 @@ describe('Phase 3 Audit Gate Regressions (Node)', () => {
 
             warnSpy.mockRestore();
         } finally {
-            await t.unmount();
-        }
-    });
-
-    it('P1 #9 & #10: PointerManager.setBackend swaps live and async pointerdown + window pointerup clears press state', async () => {
-        const backendA = createMockPickerBackend();
-        const backendB = createMockPickerBackend();
-        const t = createTestRoot();
-        const manager = new PointerManager(t.app, t.canvas as unknown as EventTarget, { backend: backendA });
-        t.container.pointer = manager;
-
-        try {
-            let targetEntity: pc.Entity | null = null;
-            const onDown = vi.fn();
-            const onClick = vi.fn();
-
-            await t.render(
-                createElement(Entity, {
-                    name: 'Clickable',
-                    onPointerDown: onDown,
-                    onClick,
-                    ref: (el: pc.Entity | null) => {
-                        targetEntity = el;
-                    }
-                })
-            );
-
-            // Swap backend live via setBackend
-            backendA.setNextHit({ entity: targetEntity! });
-            backendB.setNextHit({ entity: targetEntity! });
-            manager.setBackend(backendB);
-
-            await manager.handleDomEvent('pointerdown', { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
-            await manager.handleDomEvent('pointerup', { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
-
-            expect(backendA.pickCount).toBe(0);
-            expect(backendB.pickCount).toBeGreaterThan(0);
-            expect(onDown).toHaveBeenCalledTimes(1);
-            expect(onClick).toHaveBeenCalledTimes(1);
-        } finally {
-            manager.dispose();
             await t.unmount();
         }
     });
