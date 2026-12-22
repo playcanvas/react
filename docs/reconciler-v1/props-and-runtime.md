@@ -121,21 +121,10 @@ Wrap `app.tick` **before** calling `app.start()`:
 
 ---
 
-## 5. Modular `AppBase` & Tree-Shakeable Presets
+## 5. The Engine App
 
-Always instantiate `AppBase` + `AppOptions` underneath (never monolithic `Application`, which statically imports all 23 systems + 25 handlers + XR/Lightmapper/Batcher/SoundManager, adding ~1.1 MB unminified / ~150 KB gzip to focused embeds like `SplatViewer`). Also never statically import `WebgpuGraphicsDevice` or `NullGraphicsDevice` inside the default WebGL2 path.
+`<Application>` creates the engine's `Application`, not an `AppBase` with a list of systems. The engine maintains that list and its order, which matters: systems update in the order they were added, and `sound` must come after `script`.
 
-### Composable Presets (`@playcanvas/react/core`)
-- **`splatPreset`**: `Camera`, `GSplat`, `Script` + `GSplatHandler`, `TextureHandler`, `ContainerHandler` (~35–45% smaller than full `Application`).
-- **`standard3dPreset`**: `Camera`, `Light`, `Render`, `Anim`, `Script` + `ContainerHandler`, `TextureHandler`, `MaterialHandler`, `AnimClipHandler`, `AnimStateGraphHandler`.
-- **`uiPreset`**: `Screen`, `Element`, `Button`, `LayoutGroup`, `LayoutChild`, `ScrollView`, `Scrollbar`, `Sprite` + `FontHandler`, `TextureAtlasHandler`, `SpriteHandler` (+ `ElementInput`).
-- **`physicsPreset`**: `RigidBody`, `Collision`, `Joint`.
-- **`audioPreset`**: `Sound`, `AudioListener` + `SoundManager` + `AudioHandler`.
-- **`fullPreset`** (used by `@playcanvas/react`'s `<Application>`): all standard systems & handlers in PlayCanvas's canonical update order (keeping WebGPU, XR, and Ammo physics opt-in/lazy).
+Do not add a way to choose systems to `<Application>`. Engine scripts add components themselves (`Grid` adds `render`, `FirstPersonController` adds `collision` and `rigidbody`), so neither the user nor the JSX tells which ones are needed.
 
-### Hidden PlayCanvas `AppBase` Invariants to Preserve in Presets
-1. **Canonical system order matters**: `AppBase.init()` executes system `update` listeners in the exact array order of `appOptions.componentSystems` (`rigidbody`, `joint`, `animation`, `anim`, `model`, `render`, `camera`, `light`, `script`, `sound`, `audiolistener`, `particlesystem`, `screen`, `element`, `button`, `scrollview`, `scrollbar`, `sprite`, `layoutgroup`, `layoutchild`, `gsplat`). Always normalize/sort composed preset systems into canonical order so `sound`/`audiolistener` always run after `script`.
-2. **`SoundComponentSystem` & `AudioListenerComponentSystem`** capture `app.soundManager` in their constructors — `audioPreset` must supply `soundManager: new SoundManager()`.
-3. **`CollisionComponentSystem` & `JointComponentSystem`** require `RigidBodyComponentSystem` (`app.systems.rigidbody?.physicsWorld`).
-4. **`ElementComponentSystem`** allocates a 1×1 GPU texture in its constructor and needs `appOptions.elementInput` for interactive buttons/UI.
-5. **Dev safeguard**: If a component mounts in `<AppBase>` whose `app.systems[type]` is missing, throw in `__DEV__` naming the exact preset or `ComponentSystem` to add.
+`createRoot(app)` takes any `AppBase`. A component whose system it lacks throws, in production too.

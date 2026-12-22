@@ -9,16 +9,19 @@ Primary hooks suspend via React 19 `use(entry.promise)` and return `pc.Asset` di
 - `useAsset(src, type, options?)` — accepts **all** PlayCanvas asset types (no v0 allowlist blocking `json`, `binary`, `animation`, `textureatlas`, `sprite`).
 - Typed wrappers: `useModel` (`container`), `useSplat` (`gsplat`, supports `string | SogsDescriptor`), `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`.
 - `useAssets(requests)` — initiates all fetches in parallel before calling `use()` so scenes never waterfall sequentially.
-- `preloadAsset(app, src, type, options?)` — imperative warm-up (`gcTime: Infinity`).
+- `preloadAsset(app, src, type, options?)` — imperative warm-up. The asset stays loaded for as long as the app lives.
 - **Lazy registration (`{ lazy: true }`)**: registers `pc.Asset` with `preload: false` and returns it synchronously *without* suspending (`scroll-story` audio pattern).
 - **Progress & status**: `useAssetStatus(src, type, options)` and `useLoadingProgress()` subscribe via `useSyncExternalStore` to the per-app `AssetCache` (replaces `Example.tsx` 20ms polling and `SplatViewer` `subscribe`).
-- **HDR `encoding` option** on `useTexture`: `'rgbe' | 'rgbp'` expands before cache-keying into `{ type: TEXTURETYPE_RGBE | TEXTURETYPE_RGBP, mipmaps: false, minfilter: 'nearest', magfilter: 'nearest', srgb: false, addressv: 'clamp' }`.
+- **HDR `encoding` option** on `useTexture`: `'rgbe' | 'rgbp'` expands into `{ type: TEXTURETYPE_RGBE | TEXTURETYPE_RGBP, mipmaps: false, minfilter: 'nearest', magfilter: 'nearest', srgb: false, addressv: 'clamp' }`.
 
 ### StrictMode-Safe Ref-Counted `AssetCache` (`WeakMap<AppBase, AssetCache>`)
-- **Recursive canonical cache key**: deep-sort keys recursively (fixes v0's `JSON.stringify(props, Object.keys(props).sort())` bug that stripped all nested keys under `data`), and assign `WeakMap` IDs to non-serializable callbacks (e.g. `Sogs` `mapUrl`).
-- **Ref-counted leases + grace `gcTime` (default `5000ms`)**:
-  - Hook acquires lease in `useEffect` (`refCount++`, cancels `gcTimer`) and releases in cleanup (`refCount--`, arms `gcTimer` at `0`).
-  - Under React 19 StrictMode, synchronous remount cancels `gcTimer` — zero unload/refetch churn. Real unmounts reclaim VRAM cleanly after `gcTime`.
+- **One entry per type and URL**, like the engine's own cache. Options only count the first time; a second set of options warns in development.
+- **Only an asset that was released gets a timer.** A component that suspends before it mounts leaves no trace, so nothing tells whether an asset is still waited for:
+  - Unmounting the last user unloads the asset after 5 s. Leases are held in `useEffect`, not `useLayoutEffect`: React runs the cleanup of layout effects while a mounted component suspends again.
+  - An asset that is loading is never unloaded.
+  - One that loaded but that nothing mounted with is unloaded after a minute, at most once. If it is asked for again, it was being waited for.
+- **A failure is kept until it was shown** (1 s after the first render that saw it), then the next render that needs the file loads it again. Forgetting it any earlier makes React load it over and over: a browser runs a `setTimeout(0)` before React renders the failure. `useAssetStatus` never retries by itself.
+- A failure is always an `Error`, also when the engine passes a string or a handler throws.
 - **Zero-side-effect lazy decoders (`decoders.ts`)**:
   - `configureDecoders({ draco, basis, meshopt })` and `<Application decoders={...} />`.
   - Never call `dracoInitialize` at module import. Initialize Draco / Basis (`lazyInit: true`) and Meshopt (`meshoptInitialize`) lazily right before the first `'container'` or `'texture'` load.
@@ -30,7 +33,7 @@ Primary hooks suspend via React 19 `use(entry.promise)` and return `pc.Asset` di
 
 ---
 
-## 2. `<Model>`, `<Node>`, `<Nodes>` & Public `createPortal` (`components/Model.ts`)
+## 2. `<Model>`, `<Node>` & Public `createPortal` (`components/Model.ts`)
 
 Deletes v0's entire `gltf/` (`Gltf`, `Modify.*`, `RuleProcessor`) subsystem.
 
@@ -44,37 +47,21 @@ Deletes v0's entire `gltf/` (`Gltf`, `Modify.*`, `RuleProcessor`) subsystem.
     - `name` + optional `index` warns loudly in `__DEV__` with full `/`-paths if ambiguous and no `index` is provided.
   - **Baseline snapshot & restore**: lazily snapshots authored `_enabled`, `localPosition`, `localRotation` (`Quat`), `localScale`, `tags`, and `render.meshInstances[i].material` before overriding; restores exact GLB baselines when props return to `undefined` or `<Node>` unmounts (guarded against `target._destroyed`).
   - **Material overrides**: supports `materialOverrides={{ 'name:Paint': mat, 'index:0': mat, '*': mat }}` AND declarative `<StandardMaterial slot="name:Paint" ... />` children.
-  - **Universal component adoption**: mounting `<Render castShadows={false} />` inside `<Node>` adopts the preexisting GLB `RenderComponent`, patches only specified props, and restores on unmount; mounting `<RigidBody>`, `<Collision>`, `<Script>`, `<Entity>`, `<Html>` attaches directly onto the live GLB `pc.Entity` in the same commit.
+  - **Universal component adoption**: mounting `<Render castShadows={false} />` inside `<Node>` adopts the preexisting GLB `RenderComponent`, patches only specified props, and restores on unmount; mounting `<RigidBody>`, `<Collision>`, `<Script>`, `<Entity>` attaches directly onto the live GLB `pc.Entity` in the same commit.
   - **Refs & bubbling**: `ref` receives the live GLB `pc.Entity` on frame 1; pointer events bubble along the **React host chain** (`node.parent`), so sibling `<Node>`s behave as siblings even when nested in the GLB.
-- **`<Nodes match={glob | predicate}>`**: resolves all matching entities in the `<Model>` and mounts children via `createPortal(children, entity)` per match (covers `**[light]` bulk patching cleanly).
 
 ---
 
-## 3. Demand-Driven `PointerManager` (`runtime/pointer.ts`)
+## 3. `PointerManager` (`runtime/pointer.ts`)
 
-Fixes all 10 v0 `picker.tsx` / `synthetic-event.ts` defects:
-
-1. **Zero-Context host registration**: `<Entity>`, `<Model>`, and `<Node>` register `hostByEntity: WeakMap<GraphNode, EntityNode>` (zero `entity.getGuid()` calls). `commitUpdate` swaps handler refs in place on `node.pointerHandlers`.
-2. **True zero GPU cost when idle**:
-   - Track O(1) demand counters: `hoverCount`, `pressCount`, `wheelCount`.
-   - When total === `0`: no `pc.Picker` allocated, no DOM listeners attached.
-   - When `hoverCount === 0`: `pointermove` does zero picking (picking runs only on `pointerdown`/`pointerup`).
-   - When `hoverCount > 0`: pick immediately on `pointermove` (eliminating 1-frame lag), abort-superseding stale in-flight hover picks and serializing event dispatch via a FIFO promise queue (`generation`-guarded on teardown).
-   - Optional `<Application pickOnFrame />` (default `false`) enables stationary-cursor picking for moving meshes.
-3. **Proper `PlayCanvasPointerEvent`**: real class delegating DOM getters (`clientX`, `clientY`, `button`, `buttons`, `pointerId`, `pointerType`, modifiers, `deltaX/Y/Z`) — never `Object.assign(this, nativeEvent)`. Provides `entity`, `target`, `currentTarget`, `hit`, `point`, `normal`, `distance`, `stopPropagation()`, `stopImmediatePropagation()`, `setPointerCapture()`, `releasePointerCapture()`.
-4. **Multi-camera & unified GSplat hit resolution**:
-   - Iterate active non-`renderTarget` cameras in **reverse priority order** (highest priority first), checking `camera.rect` containment and stopping at the first opaque camera (`clearColorBuffer === true`).
-   - Always use `await picker.getSelectionAsync(...)` (`getSelection` returns `[]` on WebGPU!).
-   - Handle heterogeneous hits: `MeshInstance` (`hit.node`) and unified `GSplatComponent` (`hit.entity`, requires `app.scene.gsplat.enableIds = true`).
-5. **Exact W3C semantics (per `pointerId`)**:
-   - Walk hit `GraphNode.parent` to find innermost registered `EntityNode`, then build the **React host chain** (`node → node.parent`).
-   - Hover diff (`prevChain` vs `nextChain`, NCA `nca`): `pointerout` (bubbles to `nca`), `pointerleave` (non-bubbling, inner→outer), `pointerover` (bubbles to `nca`), `pointerenter` (non-bubbling, outer→inner).
-   - Pointer capture routes `pointermove` directly to the capturing host without GPU picking.
-   - `click` verifies matching `pointerId`, matching `button`, optional drag tolerance (`clickDistance`, default `6px`), and bubbles from the NCA of `pointerdown` and `pointerup` targets (window-level `pointerup`/`pointercancel` listeners clear abandoned presses).
-6. **Pluggable `PickingBackend`**:
-   - Default `createGpuPicker({ scale?: number })` (tracked in `DeviceResourceTracker`, resized via `ResizeObserver`).
-   - `createPhysicsRaycastPicker()`, `createCompositePicker([...])`, `createMockPicker()` (synchronous test hits).
-7. **Input devices**: `<Application>` enables `mouse`, `touch`, `keyboard`, and `elementInput` by default in browser (configurable via `input={{ ... }}`), and respects `app.elementInput.hoveredElement` occlusion so 2D PlayCanvas UI buttons don't click through to 3D.
+- **Costs nothing when unused**: no listeners and no `Picker` until an entity has a handler, and no picking on a move unless one is a hover handler.
+- **One queue, one event at a time.** Picking reads the GPU back, which takes a frame or so. The queue keeps events in order, and while one is handled only the last move of each pointer waits. A result is used even if the pointer has moved on since; otherwise hover never fires while it moves.
+- **Every pick updates hover first**, so a touch gets `enter` before `down`.
+- **UI elements come first.** Ask the engine's hit test at the time of the pick (`_getTargetElementByCoords`). `_hoveredElement` is one mouse event late, and never set by touch. The element's own entity gets the event.
+- **Cameras**: from the last one drawn to the first, those that draw to the canvas and cover the point, down to the first that clears it. Use `getSelectionAsync`, as `getSelection` returns nothing on WebGPU.
+- **Splats** are picked as their component (`hit.entity`, not `hit.node`), and only with `app.scene.gsplat.enableIds`.
+- **DOM semantics**: events bubble along the React tree (`node.parent`), so sibling `<Node>`s are siblings even if one contains the other in the GLB, and out of portals. A click needs the main button, at most 6 px of movement, and goes to what press and release have in common. A handler that throws does not stop the others.
+- Tests pass `pick` to `new PointerManager(app, canvas, { pick })`.
 
 ---
 
@@ -86,7 +73,7 @@ Eliminates the WebGPU `"context is not configured"` race under React 19 StrictMo
 - **StrictMode double-mount (same canvas, same config `key`)**: Mount #1 starts `initWebGpu()` (`refCount = 1`). StrictMode cleanup decrements `refCount` to `0` and schedules teardown in **`queueMicrotask`**. Synchronous Mount #2 runs before the microtask fires, increments `refCount` back to `1`, cancels teardown, and adopts the exact in-flight `appPromise` — **one device init, zero unconfigure**.
 - **Real unmount**: microtask runs on `slot.chain`, awaits in-flight init, synchronously unmounts reconciler root first (`updateContainerSync(null, root)`), then calls `app.destroy()`.
 - **Config change (`deviceTypes` / `graphicsDeviceOptions`)**: chains `destroy1` then `init2` strictly sequentially on `slot.chain` — overlapping WebGPU configure/unconfigure is impossible.
-- **Defaults**: browser `deviceTypes = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2]`, display DPR via `maxPixelRatio` (tracking `matchMedia` + WebGPU `devicerestored`), and optional `holdClockUntilReady` (holds `timeScale = 0` + suspends audio while `<Application fallback>` is active).
+- **Defaults**: browser `deviceTypes = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2]`, display DPR via `maxPixelRatio` (tracking `matchMedia` + WebGPU `devicerestored`).
 
 ### `PhysicsTransaction` & Modern Ammo (`runtime/physics.ts`)
 - Physics host nodes (`collision`, `rigidbody`, `joint`) enqueue mutations into `container.physics` and execute once in `resetAfterCommit` in strict topological order:
@@ -100,19 +87,18 @@ Eliminates the WebGPU `"context is not configured"` race under React 19 StrictMo
 
 ### Context, `<Activity>`, `<StrictMode>` & Suspense Bridging (`dom/bridge.tsx`, `dom/Application.tsx`)
 - **Default**: Auto-bridge outer React Contexts, `<Activity>`, and `<StrictMode>` inside an isolated ~40-line adapter powered by `its-fine@^2.1.1` (`FiberProvider` + `useContextBridge` + `useActivityBridge` + `StrictMode` check), so third-party providers that keep their Context private (TanStack Query, React Router, Theme) work with zero config.
-- **Escape hatch**: `contexts={[MyCtx]}` (pure public `useContext` bridge — narrows subscriptions and bypasses `its-fine`) or `contexts={false}` (zero bridging for pure external-store apps).
 - **Suspense bridge**: `<Application fallback={<Loading />}>` wraps the PlayCanvas root in an internal `<Suspense>` that signals pending state back to `<Application>`'s outer `react-dom` tree so DOM fallbacks (`SplatViewer`'s poster, loading bars) work natively across the reconciler wall.
 
-### Single-Tree DOM Overlays (`<Html>` and `<DomPortal>`)
-Screen-space HUDs should normally live *outside* `<Application>` sharing state via a store or lifted state. When DOM must be co-located with 3D entities (`scroll-story` callouts, `annotations`) or portaled from inside `<Application>`:
+### DOM From Inside the Scene (`<DomPortal>`)
+Screen-space HUDs should normally live *outside* `<Application>` sharing state via a store or lifted state. When it belongs with what is inside `<Application>`:
 - `<Application>` creates one `OverlayStore` and renders `<OverlayHost store={overlayStore} />` in the **outer `react-dom` tree** beside `<canvas>`.
-- `<Html>` / `<DomPortal>` inside the 3D tree register `{ id, children, target, onSlotRef }` into `OverlayStore`; `<OverlayHost>` renders them via real `ReactDOM.createPortal` **inside the existing `react-dom` tree**.
-- **Benefits**: zero extra `ReactDOM.createRoot` instances, automatic inheritance of outer `Theme`/`Tooltip`/`Router` contexts without reverse bridging, and `<Html>` projects `camera.worldToScreen(entity.getPosition(), out)` directly to `el.style.transform = translate3d(...)` on `app.on('postrender')` with **0 React renders per frame** (graceful no-op in headless `createRoot`).
+- `<DomPortal>` inside the 3D tree registers `{ id, children, target }` into `OverlayStore`; `<OverlayHost>` renders them via real `ReactDOM.createPortal` **inside the existing `react-dom` tree**.
+- It therefore has the contexts around `<Application>`, but none from inside it: `useApp()` throws there.
 
 ### Three-Tier Vitest Strategy (`testing.ts`)
 1. **Tier 1 — Pure Node (`*.node.test.{ts,tsx}`, `@playcanvas/react/testing`)**:
-   - `createTestRoot({ strictMode?, systems?, handlers?, picker? })` boots a real `AppBase` on `NullGraphicsDevice` (with layout-stub canvas) + `frameloop="manual"` + `createMockPicker()` + React `act()`.
+   - `createTestRoot({ strictMode?, picker? })` boots a real `Application` on `NullGraphicsDevice` (with layout-stub canvas) + `frameloop="manual"` + `createMockPicker()` + React `act()`.
    - Exposes `app`, `render(jsx)`, `rerender(jsx)`, `unmount()`, `stepFrame(dt)`, `firePointer(type, { hit, ... })`, and deterministic `assets.resolve/reject/progress`.
    - Zero `jsdom`, zero `react-dom`, zero `vi.mock('playcanvas')`, runs in milliseconds.
-2. **Tier 2 — `jsdom` (`*.test.{ts,tsx}`)**: Tests `<Application>`, `CanvasLifecycleQueue` StrictMode WebGPU races, `maxPixelRatio`, context bridging, `<Application fallback>`, and Single-Tree `<Html>` / `<DomPortal>`.
+2. **Tier 2 — `jsdom` (`*.test.{ts,tsx}`)**: Tests `<Application>`, `CanvasLifecycleQueue` StrictMode WebGPU races, `maxPixelRatio`, context bridging, `<Application fallback>`, and `<DomPortal>`.
 3. **Tier 3 — Visual Parity (`packages/examples`)**: Playwright `pnpm compare <slug>` against real WebGPU/WebGL2 rendering, Ammo WASM, Draco/Basis/Meshopt decoders, and GPU picking.

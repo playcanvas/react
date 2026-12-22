@@ -16,7 +16,6 @@ alwaysApply: true
 Everything is exported from the root `@playcanvas/react` package (no `/components`, `/hooks`, or `/utils` subpaths):
 
 ```tsx
-// Full bundle (includes <Application>, <Html>, <DomPortal> + everything from /core)
 import {
     Application,
     Entity,
@@ -25,14 +24,12 @@ import {
     Render,
     Model,
     Node,
-    Nodes,
     Environment,
     Sky,
     Fog,
     Scene,
     Script,
     StandardMaterial,
-    Html,
     DomPortal,
     useModel,
     useTexture,
@@ -41,19 +38,13 @@ import {
     useUpdate
 } from '@playcanvas/react';
 
-// Zero-react-dom core (tree-shakable <AppBase>, presets, createRoot, all components & hooks)
-import { AppBase, standard3dPreset, splatPreset, composePresets } from '@playcanvas/react/core';
-
 // Pure-Node headless test harness (real PlayCanvas AppBase + NullGraphicsDevice)
 import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing';
 ```
 
 ## Core Rules
 
-1. **Wrap the 3D scene in `<Application>`** (or `<AppBase>` from `@playcanvas/react/core` for lean tree-shaken builds).
-   - `<Application>` defaults to `presets={fullPreset}` and renders `<Html>` / `<DomPortal>` overlays in the same React tree.
-   - `<AppBase>` defaults to `presets={standard3dPreset}` with zero `react-dom` dependency.
-   - Combine presets with `presets={[standard3dPreset, physicsPreset]}` or `composePresets(...)`. Available presets: `fullPreset`, `standard3dPreset`, `splatPreset`, `physicsPreset`, `audioPreset`, `uiPreset`.
+1. **Wrap the 3D scene in `<Application>`**. It has every component system and asset type, so there is nothing to register.
    - Control rendering with `frameloop="always" | "demand" | "manual"` (paired with `useInvalidate()` / `useAdvance()`).
    - Configure WASM decoders via `<Application decoders={{ draco: { jsUrl, wasmUrl }, basis: { glueUrl, wasmUrl, fallbackUrl } }}>`.
    - Enable physics via `<Application physics>` or `<Application physics={{ gravity: [0, -9.8, 0], glueUrl, wasmUrl }}>`.
@@ -65,7 +56,7 @@ import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing
    - 2D Sprites: `<Sprite>` with `<Sprite.Clip name="..." sprite={...} />`
    - Physics (transactional per React commit): `<Collision>`, `<RigidBody>`, `<Joint>`
    - UI: `<Screen>`, `<Element>`, `<Button>`, `<LayoutGroup>`, `<LayoutChild>`, `<ScrollView>`, `<Scrollbar>`
-   - Escape hatches: `<Component system="..." />`, `<Resource construct={...} attach="..." />`, `createComponent`, `createResource`.
+   - Escape hatches: `<Resource construct={...} attach="..." />`, `createComponent`, `createResource`.
 
 3. **Props are diffed, coerced, and restored on removal**:
    - Math & color inputs accept tuples, objects, PlayCanvas instances, or CSS strings:
@@ -80,12 +71,13 @@ import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing
    - Hooks: `useModel`, `useSplat`, `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`, `useAsset(src, type, options)`.
    - Avoid sequential Suspense waterfalls when loading multiple assets in one component by using `useAssets([{ src, type, options }, ...])`.
    - Pass `{ lazy: true }` to register an asset without suspending; track status with `useAssetStatus` or aggregate progress with `useLoadingProgress()`.
+   - Use one set of options per URL: the engine keeps one resource per type and URL.
    - For RGBE/RGBP HDR textures, pass `{ encoding: 'rgbe' }` or `{ encoding: 'rgbp' }`.
-   - `<Application>` provides a built-in `<Suspense>` boundary (`fallback={...}`, `holdClockUntilReady`). Always call asset hooks in a child component rendered *inside* `<Application>`.
+   - `<Application>` provides a built-in `<Suspense>` boundary (`fallback={...}`). Always call asset hooks in a child component rendered *inside* `<Application>`.
 
 5. **Models, Nodes, and Materials**:
    - Render GLB/glTF containers with `<Model asset={asset} variant="..." onReady={(entity, asset) => ...} />`.
-   - Target internal GLB nodes declaratively with `<Node name="Wheel" index={0}>`, `<Node path="Chassis/Wheel">`, or `<Nodes match="**[render]">` to attach scripts, colliders, pointer handlers, or `materialOverrides={{ 'index:0': mat }}`.
+   - Target internal GLB nodes declaratively with `<Node name="Wheel" index={0}>`, or `<Node path="Chassis/Wheel">` to attach scripts, colliders, pointer handlers, or `materialOverrides={{ 'index:0': mat }}`.
    - Create materials declaratively as a child (`<Render type="box"><StandardMaterial diffuse="#ff8533" metalness={0.2} /></Render>`) or share across entities with `useMaterial({ ... })` / `useShaderMaterial({ ... })`. Texture slots accept `pc.Asset | pc.Texture | null` directly.
 
 6. **Scene Singletons & Scripts**:
@@ -93,9 +85,12 @@ import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing
    - Attach PlayCanvas `Script` classes with `<Script script={MyScript} speed={2} ref={scriptRef} />` — props and `ref` types are inferred automatically from `MyScript`.
    - Run per-frame logic with `useUpdate((dt) => ...)` or subscribe to app events with `useAppEvent('update', (dt) => ...)`.
 
-7. **DOM Overlays (`<Html>` & `<DomPortal>`)**:
-   - Pin 3D-tracked HTML to an `<Entity>` with `<Html occlude center><span>Label</span></Html>`.
+7. **DOM from inside the scene (`<DomPortal>`)**:
    - Render HUD controls from inside the 3D tree into the DOM with `<DomPortal target={document.body}>...</DomPortal>`.
+   - Its children are not part of the 3D tree: hooks such as `useApp()` do not work in them. Pass what they need as props.
+
+8. **Errors**:
+   - An error in the scene, such as an asset that fails to load, goes to the closest error boundary inside the scene, then to `<Application onError>`, or without that to an error boundary around `<Application>`.
 
 ## Quick Examples
 

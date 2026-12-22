@@ -9,16 +9,14 @@ Designed for human readability, minimal maintenance across PlayCanvas upgrades, 
 Keep `@playcanvas/react` flat (no v0 split across `@playcanvas/react/components` and `@playcanvas/react/hooks`), with `"sideEffects": false` so bundlers tree-shake unused exports:
 
 - **`@playcanvas/react`** (main entrypoint):
-  - **Root & Scene Graph**: `Application`, `ApplicationWithoutCanvas`, `Entity`, `Model`, `Node`, `Nodes`, `createPortal`
+  - **Root & Scene Graph**: `Application`, `ApplicationWithoutCanvas`, `Entity`, `Model`, `Node`, `createPortal`, `createRoot`
   - **ECS Components**: `Camera`, `Light`, `Render`, `GSplat`, `Sound` (`Sound.Slot`), `AudioListener`, `Anim` (`Anim.Clip`, `Anim.Layer`), `Sprite` (`Sprite.Clip`), `ParticleSystem`, `RigidBody`, `Collision`, `Joint`, `Screen`, `Element`, `Button`, `LayoutGroup`, `LayoutChild`, `ScrollView`, `Scrollbar`
   - **Scripts**: `Script`
   - **Scene Singletons**: `Scene`, `Sky`, `Fog`, `Environment`
   - **Materials**: `StandardMaterial`, `ShaderMaterial`, `useMaterial`, `useShaderMaterial`
-  - **DOM Overlays**: `Html`, `DomPortal`
-  - **Generic Escape Hatches**: `Component`, `Resource`, `createComponent`, `createResource`
+  - **DOM**: `DomPortal`
+  - **Generic Escape Hatches**: `Resource`, `createComponent`, `createResource`
   - **Hooks & Assets**: `useApp`, `useStore`, `useInvalidate`, `useAdvance`, `useUpdate`, `useAppEvent`, `usePhysics`, `useAsset`, `useModel`, `useSplat`, `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`, `useAssets`, `useAssetStatus`, `useLoadingProgress`, `preloadAsset`, `configureDecoders`
-- **`@playcanvas/react/core`** (zero `react-dom` imports):
-  - `createRoot`, `AppBase`, `composePresets`, `splatPreset`, `standard3dPreset`, `uiPreset`, `physicsPreset`, `audioPreset`, `fullPreset`, plus all non-DOM components, hooks, and asset utilities.
 - **`@playcanvas/react/testing`**:
   - `createTestRoot`, `createMockPicker` (real `AppBase` + `NullGraphicsDevice` + `frameloop="manual"` + React `act()`).
 
@@ -87,7 +85,7 @@ Targeted `ComponentOverrideMap` refines only what upstream `.d.ts` leaves loose:
 - Narrowed literal unions on `light.type`, `element.type`, `sprite.type`, `collision.type`, `rigidbody.type`, `screen.scaleMode`.
 - `children?: ReactNode` on `render`, `gsplat`, `element`, `sound`, `sprite`, `anim`.
 
-Adding any new PlayCanvas component is 1 line (`export const Joint = createComponent('joint');`) — and `<Component type="..." />` works on day 0 without waiting for a library release.
+Adding any new PlayCanvas component is 1 line (`export const Joint = createComponent('joint');`), which an app can also write itself without waiting for a library release.
 
 ---
 
@@ -140,7 +138,7 @@ export type ScriptProps<T extends pc.Script = pc.Script> = {
 ```tsx
 import {
     Application, Entity, Camera, Light, Render, Script, Sound,
-    Model, Node, Scene, Sky, Fog, StandardMaterial, Html,
+    Model, Node, Scene, Sky, Fog, StandardMaterial,
     useModel, useAudio
 } from '@playcanvas/react';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
@@ -169,9 +167,6 @@ export function DroneScene({ accent }: { accent: string }) {
                     <Render castShadows>
                         <StandardMaterial diffuse={accent} metalness={0.85} />
                     </Render>
-                    <Html>
-                        <span className="callout">Front-Left Rotor</span>
-                    </Html>
                 </Node>
                 <Sound positional>
                     <Sound.Slot name="hum" asset={hum} autoPlay loop volume={0.4} />
