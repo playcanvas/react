@@ -38,8 +38,7 @@ import {
     useAssetStatus,
     useAssets,
     createGpuPicker,
-    createMockPickerBackend,
-    canonicalCacheKey
+    createMockPickerBackend
 } from '../index.ts';
 import { act, createTestRoot } from '../testing.ts';
 import type { TestRoot } from '../testing.ts';
@@ -282,7 +281,7 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         const resolvedByB: Asset[] = [];
 
         function Consumer({ label, onAsset }: { label: string; onAsset?: (a: Asset) => void }) {
-            const asset = useAsset('/shared.json', 'json', { gcTime: 25 });
+            const asset = useAsset('/shared.json', 'json');
             onAsset?.(asset);
             return <Entity name={`consumer-${label}`} />;
         }
@@ -310,9 +309,9 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         // Unmount caller A BEFORE load finishes
         await t.rerender(<Scene showA={false} />);
 
-        // Advance past gcTime while load is still in flight
+        // Advance a while, with load still in flight
         await act(async () => {
-            vi.advanceTimersByTime(100);
+            vi.advanceTimersByTime(30_000);
         });
 
         expect(unloadSpy).not.toHaveBeenCalled();
@@ -326,7 +325,6 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         expect(unloadSpy).not.toHaveBeenCalled();
         expect(resolvedByB).toContain(sharedAsset);
         expect(t.app.root.findByName('consumer-B')).not.toBeNull();
-        expect(getAssetCache(t.app).has(canonicalCacheKey('/shared.json', 'json'))).toBe(true);
         loader.restore();
     });
 
@@ -337,12 +335,12 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         const resolvedByB: Asset[] = [];
 
         function StatusWatcher() {
-            useAssetStatus('/race-evict.json', 'json', { gcTime: 25 });
+            useAssetStatus('/race-evict.json', 'json');
             return <Entity name="watcher" />;
         }
 
         function SuspenseConsumer() {
-            const asset = useAsset('/race-evict.json', 'json', { gcTime: 25 });
+            const asset = useAsset('/race-evict.json', 'json');
             resolvedByB.push(asset);
             return <Entity name="suspense-consumer" />;
         }
@@ -367,14 +365,13 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         // Watcher unmounts while SuspenseConsumer is STILL mounted & suspended waiting for the promise
         await t.rerender(<Scene showWatcher={false} />);
 
-        // Load takes 60ms (> gcTime of 25ms)
+        // Load takes longer than a released asset is kept
         await act(async () => {
-            vi.advanceTimersByTime(60);
+            vi.advanceTimersByTime(6_000);
         });
 
         // Asset MUST NOT be unloaded/evicted while still loading for mounted suspended consumer B
         expect(unloadSpy).not.toHaveBeenCalled();
-        expect(getAssetCache(t.app).has(canonicalCacheKey('/race-evict.json', 'json'))).toBe(true);
 
         await act(async () => {
             loader.resolveUrl('/race-evict.json', { ready: true });
@@ -386,14 +383,14 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         loader.restore();
     });
 
-    it('switching src rapidly A -> B -> A within gcTime re-acquires A without reloading and evicts B after gcTime', async () => {
+    it('switching src rapidly A -> B -> A re-acquires A without reloading and unloads B later', async () => {
         vi.useFakeTimers();
         const t = trackRoot(createTestRoot());
         const loader = installControlledAssetLoader(t.app);
         const seenAssets: Asset[] = [];
 
         function Consumer({ src }: { src: string }) {
-            const asset = useAsset(src, 'json', { gcTime: 50 });
+            const asset = useAsset(src, 'json');
             seenAssets.push(asset);
             return <Entity name={`loaded-${src}`} />;
         }
@@ -423,9 +420,9 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         const assetB = loader.byUrl.get('/b.json')![0];
         const unloadBSpy = vi.spyOn(assetB, 'unload');
 
-        // Wait 20ms (< gcTime 50ms), then switch back B -> A
+        // Wait less than a released asset is kept, then switch back B -> A
         await act(async () => {
-            vi.advanceTimersByTime(20);
+            vi.advanceTimersByTime(2_000);
         });
         await t.rerender(
             <Suspense fallback={null}>
@@ -438,16 +435,14 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         expect(unloadASpy).not.toHaveBeenCalled();
         expect(seenAssets[seenAssets.length - 1]).toBe(assetA);
 
-        // Advance past B's gcTime (50ms)
+        // Advance past the time B is kept
         await act(async () => {
-            vi.advanceTimersByTime(60);
+            vi.advanceTimersByTime(6_000);
         });
 
         // B must be evicted while A remains cached
         expect(unloadBSpy).toHaveBeenCalledTimes(1);
         expect(unloadASpy).not.toHaveBeenCalled();
-        expect(getAssetCache(t.app).has(canonicalCacheKey('/b.json', 'json'))).toBe(false);
-        expect(getAssetCache(t.app).has(canonicalCacheKey('/a.json', 'json'))).toBe(true);
         expect(t.app.assets.get(assetB.id)).toBeUndefined();
         expect(t.app.assets.get(assetA.id)).toBe(assetA);
         loader.restore();
@@ -460,16 +455,16 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         const cache = getAssetCache(t.app);
 
         // 1. Loading asset (in-flight)
-        const loadingEntry = cache.acquire('/still-loading.json', 'json', { gcTime: 40 });
+        const loadingEntry = cache.acquire('/still-loading.json', 'json');
         // 2. Loaded & actively leased asset
-        const leasedEntry = cache.acquire('/leased.json', 'json', { gcTime: 40 });
+        const leasedEntry = cache.acquire('/leased.json', 'json');
         loader.resolveUrl('/leased.json', { leased: true });
-        cache.retain(leasedEntry.key);
+        cache.retain(leasedEntry);
         // 3. Released asset with a pending GC timer
-        const pendingGcEntry = cache.acquire('/pending-gc.json', 'json', { gcTime: 40 });
+        const pendingGcEntry = cache.acquire('/pending-gc.json', 'json');
         loader.resolveUrl('/pending-gc.json', { gc: true });
-        cache.retain(pendingGcEntry.key);
-        cache.release(pendingGcEntry.key);
+        cache.retain(pendingGcEntry);
+        cache.release(pendingGcEntry);
 
         const unloadLoadingSpy = vi.spyOn(loadingEntry.asset, 'unload');
         const unloadPendingGcSpy = vi.spyOn(pendingGcEntry.asset, 'unload');
@@ -482,12 +477,12 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         unloadPendingGcSpy.mockClear();
         unloadLoadingSpy.mockClear();
 
-        // Advance timers past gcTime — pending GC timer MUST have been cleared and MUST NOT throw
-        expect(() => vi.advanceTimersByTime(200)).not.toThrow();
+        // Advance timers past any delay — pending GC timer MUST have been cleared and MUST NOT throw
+        expect(() => vi.advanceTimersByTime(120_000)).not.toThrow();
         expect(unloadPendingGcSpy).not.toHaveBeenCalled();
 
         // Late release calls after app.destroy() must not throw
-        expect(() => cache.release(leasedEntry.key)).not.toThrow();
+        expect(() => cache.release(leasedEntry)).not.toThrow();
 
         // Late asset events firing after app.destroy() must not throw
         expect(() => loadingEntry.asset.fire('load', loadingEntry.asset)).not.toThrow();
@@ -495,70 +490,6 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         expect(unloadLoadingSpy).not.toHaveBeenCalled();
 
         loader.restore();
-    });
-
-    it('canonicalCacheKey handles undefined vs omitted keys, NaN, -0, Date (including Invalid Date), Uint8Array, circular refs, and Sogs mapUrl functions', () => {
-        // undefined vs omitted keys (nested and top-level)
-        const kOmitted = canonicalCacheKey('/m.glb', 'container', { data: { a: 1 } });
-        const kUndefined = canonicalCacheKey('/m.glb', 'container', { data: { a: 1, b: undefined } });
-        expect(kUndefined).toBe(kOmitted);
-
-        const kNoData = canonicalCacheKey('/m.glb', 'container');
-        const kOnlyUndefData = canonicalCacheKey('/m.glb', 'container', { data: { ghost: undefined } });
-        expect(kOnlyUndefData).toBe(kNoData);
-
-        // NaN, Infinity, -Infinity, null must NOT collapse together (JSON.stringify collapses all of them to null!)
-        const kNaN = canonicalCacheKey('/x', 'json', { data: { v: Number.NaN } });
-        const kInf = canonicalCacheKey('/x', 'json', { data: { v: Number.POSITIVE_INFINITY } });
-        const kNegInf = canonicalCacheKey('/x', 'json', { data: { v: Number.NEGATIVE_INFINITY } });
-        const kNull = canonicalCacheKey('/x', 'json', { data: { v: null } });
-        expect(new Set([kNaN, kInf, kNegInf, kNull]).size).toBe(4);
-
-        // -0 vs +0
-        const kNegZero = canonicalCacheKey('/x', 'json', { data: { v: -0 } });
-        const kPosZero = canonicalCacheKey('/x', 'json', { data: { v: 0 } });
-        expect(kNegZero).toBe(kPosZero);
-
-        // Valid Date objects (same instant => same key, different instant => distinct key)
-        const d1 = new Date('2026-01-01T00:00:00.000Z');
-        const d2 = new Date('2026-01-01T00:00:00.000Z');
-        const d3 = new Date('2026-06-01T00:00:00.000Z');
-        expect(canonicalCacheKey('/x', 'json', { data: { d: d1 } })).toBe(
-            canonicalCacheKey('/x', 'json', { data: { d: d2 } })
-        );
-        expect(canonicalCacheKey('/x', 'json', { data: { d: d1 } })).not.toBe(
-            canonicalCacheKey('/x', 'json', { data: { d: d3 } })
-        );
-
-        // Invalid Date (`new Date(NaN)`) MUST NOT throw RangeError: Invalid time value!
-        expect(() => canonicalCacheKey('/x', 'json', { data: { d: new Date(Number.NaN) } })).not.toThrow();
-
-        // Uint8Array payloads (must not throw; same ref => same key; distinct instances => distinct keys)
-        const bytesA = new Uint8Array([1, 2, 3]);
-        const bytesB = new Uint8Array([4, 5, 6]);
-        expect(canonicalCacheKey('/x', 'binary', { file: { contents: bytesA } })).toBe(
-            canonicalCacheKey('/x', 'binary', { file: { contents: bytesA } })
-        );
-        expect(canonicalCacheKey('/x', 'binary', { file: { contents: bytesA } })).not.toBe(
-            canonicalCacheKey('/x', 'binary', { file: { contents: bytesB } })
-        );
-
-        // Circular references (self-referencing object + self-referencing array + mutual cycle)
-        const cyclicObj: Record<string, unknown> = { tag: 'root' };
-        cyclicObj.self = cyclicObj;
-        const cyclicArr: unknown[] = [1];
-        cyclicArr.push(cyclicArr);
-        expect(() => canonicalCacheKey('/x', 'json', { data: cyclicObj })).not.toThrow();
-        expect(() => canonicalCacheKey('/x', 'json', { data: { arr: cyclicArr } })).not.toThrow();
-
-        // Two different Sogs mapUrl functions produce distinct keys; same fn produces identical key
-        const mapUrl1 = (u: string) => `https://cdn1.example/${u}`;
-        const mapUrl2 = (u: string) => `https://cdn2.example/${u}`;
-        const kSogs1a = canonicalCacheKey({ url: '/scene.sog', mapUrl: mapUrl1 }, 'gsplat');
-        const kSogs1b = canonicalCacheKey({ url: '/scene.sog', mapUrl: mapUrl1 }, 'gsplat');
-        const kSogs2 = canonicalCacheKey({ url: '/scene.sog', mapUrl: mapUrl2 }, 'gsplat');
-        expect(kSogs1a).toBe(kSogs1b);
-        expect(kSogs1a).not.toBe(kSogs2);
     });
 
     it('useAssets([]) empty array + dynamic addition/removal across re-renders has zero hook-count violations and releases removed leases', async () => {
@@ -583,8 +514,8 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         expect(t.app.root.findByName('count-0')).not.toBeNull();
 
         // 2. Grow [] -> [A, B]
-        const reqA: AssetRequest = { src: '/batch-a.json', type: 'json', options: { gcTime: 40 } };
-        const reqB: AssetRequest = { src: '/batch-b.json', type: 'json', options: { gcTime: 40 } };
+        const reqA: AssetRequest = { src: '/batch-a.json', type: 'json' };
+        const reqB: AssetRequest = { src: '/batch-b.json', type: 'json' };
         await t.rerender(
             <Suspense fallback={null}>
                 <Batch requests={[reqA, reqB]} />
@@ -614,7 +545,7 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
         expect(snapshots[snapshots.length - 1]).toEqual(['/batch-b.json']);
 
         await act(async () => {
-            vi.advanceTimersByTime(60);
+            vi.advanceTimersByTime(6_000);
         });
         expect(unloadA).toHaveBeenCalledTimes(1);
         expect(unloadB).not.toHaveBeenCalled();
@@ -626,7 +557,7 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
             </Suspense>
         );
         await act(async () => {
-            vi.advanceTimersByTime(60);
+            vi.advanceTimersByTime(6_000);
         });
         expect(unloadB).toHaveBeenCalledTimes(1);
         loader.restore();

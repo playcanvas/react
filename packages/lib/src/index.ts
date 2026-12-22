@@ -103,8 +103,8 @@ export type {
 // Assets & Decoders
 export { configureDecoders } from './assets/decoders.ts';
 export type { DecoderConfig } from './assets/decoders.ts';
-export { AssetCache, canonicalCacheKey, expandAssetOptions, getAssetCache, preloadAsset } from './assets/cache.ts';
-export type { AssetEntry, AssetOptions, AssetSource, AssetStatus, SogsDescriptor } from './assets/cache.ts';
+export { getAssetCache, preloadAsset } from './assets/cache.ts';
+export type { AssetCache, AssetEntry, AssetOptions, AssetSource, AssetStatus, SogsDescriptor } from './assets/cache.ts';
 export {
     useAnimation,
     useAsset,

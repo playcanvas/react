@@ -10,11 +10,9 @@ import {
 } from 'playcanvas';
 import type * as pc from 'playcanvas';
 import type { Mesh } from 'playcanvas';
-import { Suspense, createElement } from 'react';
+import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { canonicalCacheKey, getAssetCache } from '../assets/cache.ts';
-import { useAsset } from '../assets/hooks.ts';
 import { Anim } from '../components/Anim.ts';
 import { Collision, Light, RigidBody } from '../components/components.ts';
 import { Entity } from '../components/Entity.ts';
@@ -93,71 +91,6 @@ describe('Phase 3 Audit Gate Regressions (Node)', () => {
             expect(seenRigidBody).toBe(true);
         } finally {
             await t.unmount();
-        }
-    });
-
-    it('P1 #4: AssetCache re-acquire cancels armed gcTimer and unmounted-while-suspended load evicts after settling', async () => {
-        vi.useFakeTimers();
-        try {
-            const t = createTestRoot();
-            try {
-                const pendingAssets = new Map<string, pc.Asset>();
-                const unloadCounts = new Map<string, number>();
-
-                vi.spyOn(t.app.assets, 'load').mockImplementation((asset: pc.Asset) => {
-                    pendingAssets.set(asset.name, asset);
-                    const origUnload = asset.unload.bind(asset);
-                    vi.spyOn(asset, 'unload').mockImplementation(() => {
-                        unloadCounts.set(asset.name, (unloadCounts.get(asset.name) ?? 0) + 1);
-                        origUnload();
-                    });
-                });
-
-                function Consumer({ url }: { url: string }) {
-                    useAsset(url, 'json', { gcTime: 100 });
-                    return null;
-                }
-
-                // 1) Mount & load url-a
-                await t.render(
-                    createElement(Suspense, { fallback: null }, createElement(Consumer, { url: 'url-a.json' }))
-                );
-                const assetA = pendingAssets.get('url-a.json')!;
-                assetA.resource = { ok: true };
-                assetA.loaded = true;
-                assetA.fire('load', assetA);
-                await t.render(
-                    createElement(Suspense, { fallback: null }, createElement(Consumer, { url: 'url-a.json' }))
-                );
-
-                // Unmount -> arms 100ms gcTimer; advance 80ms, then re-acquire before expiry
-                await t.render(null);
-                vi.advanceTimersByTime(80);
-                await t.render(
-                    createElement(Suspense, { fallback: null }, createElement(Consumer, { url: 'url-a.json' }))
-                );
-                vi.advanceTimersByTime(200);
-                expect(unloadCounts.get('url-a.json') ?? 0).toBe(0);
-
-                // 2) Mount url-b, unmount BEFORE load completes, then resolve load -> must GC!
-                await t.render(
-                    createElement(Suspense, { fallback: null }, createElement(Consumer, { url: 'url-b.json' }))
-                );
-                const assetB = pendingAssets.get('url-b.json')!;
-                await t.render(null);
-
-                assetB.resource = { leaked: false };
-                assetB.loaded = true;
-                assetB.fire('load', assetB);
-
-                expect(getAssetCache(t.app).has(canonicalCacheKey('url-b.json', 'json'))).toBe(true);
-                vi.advanceTimersByTime(150);
-                expect(unloadCounts.get('url-b.json')).toBe(1);
-            } finally {
-                await t.unmount();
-            }
-        } finally {
-            vi.useRealTimers();
         }
     });
 

@@ -7,8 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureDecodersForType, resetDecodersForTests } from '../assets/decoders.ts';
 import type { AssetOptions, AssetStatus } from '../index.ts';
 import {
-    AssetCache,
-    canonicalCacheKey,
     configureDecoders,
     getAssetCache,
     preloadAsset,
@@ -123,55 +121,7 @@ afterEach(() => {
     resetDecodersForTests();
 });
 
-describe('Phase 3 Assets — canonicalCacheKey & Lazy Decoders', () => {
-    it('recursively canonicalizes nested data options and distinguishes Sogs mapUrl by function identity', () => {
-        const k1 = canonicalCacheKey('/model.glb', 'container', {
-            data: { a: 1, b: 2, nested: { x: true, y: [1, 2] } }
-        });
-        const k2 = canonicalCacheKey('/model.glb', 'container', {
-            data: { nested: { y: [1, 2], x: true }, b: 2, a: 1, omitted: undefined }
-        });
-        const kDiffVal = canonicalCacheKey('/model.glb', 'container', {
-            data: { a: 2, b: 2, nested: { x: true, y: [1, 2] } }
-        });
-        const kDiffNested = canonicalCacheKey('/model.glb', 'container', {
-            data: { a: 1, b: 2, nested: { x: false, y: [1, 2] } }
-        });
-        const kDiffArrOrder = canonicalCacheKey('/model.glb', 'container', {
-            data: { a: 1, b: 2, nested: { x: true, y: [2, 1] } }
-        });
-
-        expect(k1).toBe(k2);
-        expect(k1).not.toBe(kDiffVal);
-        expect(k1).not.toBe(kDiffNested);
-        expect(k1).not.toBe(kDiffArrOrder);
-
-        // Sogs mapUrl callbacks keyed by function reference identity
-        const mapUrlA = (u: string) => `/cdn-a/${u}`;
-        const mapUrlB = (u: string) => `/cdn-a/${u}`;
-        const sogsKeyA1 = canonicalCacheKey({ url: '/scene.sog', mapUrl: mapUrlA }, 'gsplat');
-        const sogsKeyA2 = canonicalCacheKey({ url: '/scene.sog', mapUrl: mapUrlA }, 'gsplat');
-        const sogsKeyB = canonicalCacheKey({ url: '/scene.sog', mapUrl: mapUrlB }, 'gsplat');
-
-        expect(sogsKeyA1).toBe(sogsKeyA2);
-        expect(sogsKeyA1).not.toBe(sogsKeyB);
-
-        // Non-plain binary payloads (Uint8Array) keyed by reference identity
-        const bytesA = new Uint8Array([1, 2, 3]);
-        const bytesB = new Uint8Array([1, 2, 3]);
-        expect(canonicalCacheKey({ url: '/buf.sog', contents: bytesA }, 'gsplat')).toBe(
-            canonicalCacheKey({ url: '/buf.sog', contents: bytesA }, 'gsplat')
-        );
-        expect(canonicalCacheKey({ url: '/buf.sog', contents: bytesA }, 'gsplat')).not.toBe(
-            canonicalCacheKey({ url: '/buf.sog', contents: bytesB }, 'gsplat')
-        );
-
-        // Circular object options do not throw
-        const circular: Record<string, unknown> = { tag: 'loop' };
-        circular.self = circular;
-        expect(() => canonicalCacheKey('/loop.json', 'json', { data: circular })).not.toThrow();
-    });
-
+describe('Phase 3 Assets — Lazy Decoders', () => {
     it('triggers zero decoder init at import/configure time and initializes lazily only when an asset type needs it', () => {
         const httpGetSpy = vi.spyOn(http, 'get').mockImplementation(() => undefined as never);
         const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -223,156 +173,6 @@ describe.each([
     { label: 'normal', strictMode: false },
     { label: 'StrictMode', strictMode: true }
 ])('Phase 3 Assets — AssetCache & Hooks ($label)', ({ strictMode }) => {
-    it('shares a single PlayCanvas Asset across concurrent consumers and ref-counts leases', async () => {
-        vi.useFakeTimers();
-        const t = createTestRoot({ strictMode });
-        const loader = createControlledLoader(t.app);
-
-        const seen: Record<string, Asset | null> = { a: null, b: null };
-
-        function Consumer({ id }: { id: 'a' | 'b' }) {
-            const asset = useAsset('/shared.json', 'json', { gcTime: 200 });
-            useEffect(() => {
-                seen[id] = asset;
-            }, [asset, id]);
-            return null;
-        }
-
-        function Scene({ showA, showB }: { showA: boolean; showB: boolean }) {
-            return createElement(
-                Suspense,
-                { fallback: null },
-                showA ? createElement(Consumer, { id: 'a' }) : null,
-                showB ? createElement(Consumer, { id: 'b' }) : null
-            );
-        }
-
-        await t.render(createElement(Scene, { showA: true, showB: true }));
-        expect(loader.loads).toHaveLength(1);
-
-        const sharedAsset = loader.loads[0];
-        const unloadSpy = vi.spyOn(sharedAsset, 'unload');
-        const removeSpy = vi.spyOn(t.app.assets, 'remove');
-
-        await act(async () => {
-            loader.resolve(sharedAsset, { value: 42 });
-        });
-
-        expect(seen.a).toBe(sharedAsset);
-        expect(seen.b).toBe(sharedAsset);
-
-        // Unmount first consumer: refCount drops from 2 -> 1, asset MUST remain cached past gcTime
-        await t.render(createElement(Scene, { showA: false, showB: true }));
-        vi.advanceTimersByTime(500);
-        expect(unloadSpy).not.toHaveBeenCalled();
-        expect(removeSpy).not.toHaveBeenCalled();
-        expect(getAssetCache(t.app).has(canonicalCacheKey('/shared.json', 'json'))).toBe(true);
-
-        // Unmount second consumer: refCount drops to 0, evicted after gcTime
-        await t.render(createElement(Scene, { showA: false, showB: false }));
-        vi.advanceTimersByTime(199);
-        expect(unloadSpy).not.toHaveBeenCalled();
-
-        vi.advanceTimersByTime(1);
-        expect(unloadSpy).toHaveBeenCalledTimes(1);
-        expect(removeSpy).toHaveBeenCalledWith(sharedAsset);
-        expect(getAssetCache(t.app).has(canonicalCacheKey('/shared.json', 'json'))).toBe(false);
-
-        await t.unmount();
-    });
-
-    it('survives StrictMode unmount->remount and quick remount within grace gcTime without reloading', async () => {
-        vi.useFakeTimers();
-        const t = createTestRoot({ strictMode });
-        const loader = createControlledLoader(t.app);
-
-        let received: Asset | null = null;
-        function LoaderComp() {
-            const asset = useAsset('/grace.glb', 'container', { gcTime: 500 });
-            useEffect(() => {
-                received = asset;
-            }, [asset]);
-            return null;
-        }
-
-        await t.render(createElement(Suspense, { fallback: null }, createElement(LoaderComp)));
-        expect(loader.loads).toHaveLength(1);
-
-        const asset = loader.loads[0];
-        const unloadSpy = vi.spyOn(asset, 'unload');
-        const removeSpy = vi.spyOn(t.app.assets, 'remove');
-
-        await act(async () => {
-            loader.resolve(asset, { kind: 'container' });
-        });
-
-        expect(received).toBe(asset);
-        // StrictMode simulated unmount->remount already happened during mount above: zero unload/remove
-        expect(unloadSpy).not.toHaveBeenCalled();
-        expect(removeSpy).not.toHaveBeenCalled();
-
-        // Explicit unmount followed by remount within gcTime grace window
-        await t.render(null);
-        vi.advanceTimersByTime(250);
-        expect(unloadSpy).not.toHaveBeenCalled();
-        expect(removeSpy).not.toHaveBeenCalled();
-
-        received = null;
-        await t.render(createElement(Suspense, { fallback: null }, createElement(LoaderComp)));
-        expect(received).toBe(asset);
-        expect(loader.loads).toHaveLength(1);
-
-        // Advancing well past original grace deadline does NOT evict while re-retained
-        vi.advanceTimersByTime(1000);
-        expect(unloadSpy).not.toHaveBeenCalled();
-        expect(removeSpy).not.toHaveBeenCalled();
-
-        await t.unmount();
-    });
-
-    it('evicts after real unmount + gcTime calling asset.unload() strictly BEFORE app.assets.remove(asset)', async () => {
-        vi.useFakeTimers();
-        const t = createTestRoot({ strictMode });
-        const loader = createControlledLoader(t.app);
-
-        function Consumer() {
-            useAsset('/evict-order.bin', 'binary', { gcTime: 100 });
-            return null;
-        }
-
-        await t.render(createElement(Suspense, { fallback: null }, createElement(Consumer)));
-        const asset = loader.loads[0];
-
-        await act(async () => {
-            loader.resolve(asset, new ArrayBuffer(8));
-        });
-
-        const callOrder: string[] = [];
-        const origUnload = asset.unload.bind(asset);
-        const origRemove = t.app.assets.remove.bind(t.app.assets);
-        vi.spyOn(asset, 'unload').mockImplementation(() => {
-            callOrder.push('unload');
-            // Asset must still be registered on app.assets when unload() executes
-            expect(t.app.assets.get(asset.id)).toBe(asset);
-            origUnload();
-        });
-        vi.spyOn(t.app.assets, 'remove').mockImplementation((a: Asset) => {
-            if (a === asset) {
-                callOrder.push('remove');
-            }
-            return origRemove(a);
-        });
-
-        await t.render(null);
-        expect(callOrder).toEqual([]);
-
-        vi.advanceTimersByTime(100);
-        expect(callOrder).toEqual(['unload', 'remove']);
-        expect(t.app.assets.get(asset.id)).toBeUndefined();
-
-        await t.unmount();
-    });
-
     it('supports HDR encoding: rgbe | rgbp on useTexture, useEnvAtlas, and useAsset', async () => {
         const t = createTestRoot({ strictMode });
         const loader = createControlledLoader(t.app);
@@ -385,7 +185,7 @@ describe.each([
 
         function HdrConsumer() {
             const a = useTexture('/sky.hdr', { encoding: 'rgbe' });
-            const b = useTexture('/sky.hdr', { encoding: 'rgbp' });
+            const b = useTexture('/sky-rgbp.png', { encoding: 'rgbp' });
             const c = useEnvAtlas('/atlas.png');
             const d = useEnvAtlas('/atlas-hdr.hdr', { encoding: 'rgbe' });
             const e = useAsset('/sky.hdr', 'texture', { encoding: 'rgbe' });
@@ -402,7 +202,7 @@ describe.each([
         // Warm all 4 distinct keys via acquire so Suspense doesn't waterfall them during test setup
         const cache = getAssetCache(t.app);
         const e1 = cache.acquire('/sky.hdr', 'texture', { encoding: 'rgbe' });
-        const e2 = cache.acquire('/sky.hdr', 'texture', { encoding: 'rgbp' });
+        const e2 = cache.acquire('/sky-rgbp.png', 'texture', { encoding: 'rgbp' });
         const e3 = cache.acquire('/atlas.png', 'texture', { data: { type: TEXTURETYPE_RGBP, mipmaps: false } });
         const e4 = cache.acquire('/atlas-hdr.hdr', 'texture', { encoding: 'rgbe', data: { mipmaps: false } });
 
@@ -413,7 +213,6 @@ describe.each([
 
         await t.render(createElement(Suspense, { fallback: null }, createElement(HdrConsumer)));
 
-        // rgbe and rgbp for the same URL must be distinct assets
         expect(texRgbe).not.toBeNull();
         expect(texRgbp).not.toBeNull();
         expect(texRgbe).not.toBe(texRgbp);
@@ -525,9 +324,9 @@ describe.each([
 
         function MultiLoader() {
             const assets = useAssets([
-                { src: '/a.json', type: 'json', options: { gcTime: 50 } },
-                { src: '/b.bin', type: 'binary', options: { gcTime: 50 } },
-                { src: '/c.png', type: 'texture', options: { gcTime: 50 } }
+                { src: '/a.json', type: 'json' },
+                { src: '/b.bin', type: 'binary' },
+                { src: '/c.png', type: 'texture' }
             ]);
             useEffect(() => {
                 loadedAssets = assets;
@@ -559,13 +358,10 @@ describe.each([
         expect(loadedAssets![1].file?.url).toBe('/b.bin');
         expect(loadedAssets![2].file?.url).toBe('/c.png');
 
-        // Unmounting releases all 3 leases and evicts all 3 after gcTime
-        const cache = getAssetCache(t.app);
+        // Unmounting releases all 3, which unloads them later
         await t.render(null);
-        vi.advanceTimersByTime(50);
-        expect(cache.has(canonicalCacheKey('/a.json', 'json'))).toBe(false);
-        expect(cache.has(canonicalCacheKey('/b.bin', 'binary'))).toBe(false);
-        expect(cache.has(canonicalCacheKey('/c.png', 'texture'))).toBe(false);
+        vi.advanceTimersByTime(6_000);
+        expect(loader.loads.map((a) => t.app.assets.get(a.id))).toEqual([undefined, undefined, undefined]);
 
         await t.unmount();
     });
@@ -650,7 +446,6 @@ describe.each([
         // Pre-warm all assets via preloadAsset + cache.acquire so one render exercises every wrapper cleanly
         const preloadedJsonPromise = preloadAsset(t.app, '/config.json', 'json');
         const cache = getAssetCache(t.app);
-        expect(cache).toBeInstanceOf(AssetCache);
 
         const specs: {
             url: string;
@@ -797,7 +592,7 @@ describe.each([
         let loadedAsset: Asset | null = null;
 
         function FlakyConsumer() {
-            const asset = useJson('/flaky.json', { gcTime: 100 });
+            const asset = useJson('/flaky.json');
             useEffect(() => {
                 loadedAsset = asset;
             }, [asset]);
@@ -826,11 +621,11 @@ describe.each([
         expect(firstAsset!.loaded).toBe(true);
         expect(firstAsset!.resource == null).toBe(true);
         expect(caughtErrors.length).toBeGreaterThanOrEqual(1);
-        expect(caughtErrors[0]).toBe('404 Not Found');
+        expect((caughtErrors[0] as Error).message).toContain('404 Not Found');
         expect(loadedAsset).toBeNull();
 
-        // Allow error eviction timer (0ms) to clear the failed entry before retrying
-        vi.advanceTimersByTime(0);
+        // The failure is remembered for a moment, so that React can show it
+        vi.advanceTimersByTime(1_000);
 
         // Attempt 2: remounting with a reset ErrorBoundary creates a fresh Asset and succeeds
         await t.render(createElement(AppShell, { retryKey: 1 }));

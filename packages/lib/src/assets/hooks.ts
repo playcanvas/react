@@ -1,16 +1,40 @@
 import { TEXTURETYPE_RGBP } from 'playcanvas';
 import type { Asset } from 'playcanvas';
-import { use, useCallback, useLayoutEffect, useSyncExternalStore } from 'react';
+import { use, useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from 'react';
 
 import { useApp } from '../hooks/index.ts';
 
 import { getAssetCache } from './cache.ts';
-import type { AssetEntry, AssetOptions, AssetSource, AssetStatus } from './cache.ts';
+import type { AssetCache, AssetEntry, AssetOptions, AssetSource, AssetStatus } from './cache.ts';
 
 export interface AssetRequest {
     readonly src: AssetSource;
     readonly type: string;
     readonly options?: AssetOptions;
+}
+
+/** Keeps `entries` loaded while the calling component is mounted. */
+function useLeases(cache: AssetCache, entries: readonly AssetEntry[]): void {
+    const [, reload] = useReducer((count: number) => count + 1, 0);
+    const latest = useRef(entries);
+    const signature = entries.map((entry) => entry.id).join();
+
+    // Not a layout effect: React runs the cleanup of those when a mounted component suspends again, for as
+    // long as it does, and the asset is still on screen or about to be
+    useEffect(() => {
+        latest.current = entries;
+    });
+
+    useEffect(() => {
+        const held = latest.current.filter((entry) => cache.retain(entry));
+        if (held.length < latest.current.length) {
+            // Unloaded while the component was hidden: render again, which asks for it again
+            reload();
+        }
+        return () => {
+            held.forEach((entry) => cache.release(entry));
+        };
+    }, [cache, signature]);
 }
 
 /**
@@ -20,22 +44,7 @@ export interface AssetRequest {
  * `preload = false` and returned synchronously without suspending.
  */
 export function useAsset(src: AssetSource, type: string, options?: AssetOptions): Asset {
-    const app = useApp();
-    const cache = getAssetCache(app);
-    const entry = cache.acquire(src, type, options);
-
-    useLayoutEffect(() => {
-        cache.retain(entry.key);
-        return () => {
-            cache.release(entry.key);
-        };
-    }, [cache, entry.key]);
-
-    if (options?.lazy) {
-        return entry.asset;
-    }
-
-    return use(entry.promise);
+    return useAssets([{ src, type, options }])[0];
 }
 
 /**
@@ -137,60 +146,20 @@ export function useSprite(src: string, options?: AssetOptions): Asset {
  * All cache acquisitions start before any promise is unwrapped with `use()`.
  */
 export function useAssets(requests: readonly AssetRequest[]): Asset[] {
-    const app = useApp();
-    const cache = getAssetCache(app);
-
-    const entries: AssetEntry[] = [];
-    const keys: string[] = [];
-    for (let i = 0; i < requests.length; i++) {
-        const req = requests[i];
-        const entry = cache.acquire(req.src, req.type, req.options);
-        entries.push(entry);
-        keys.push(entry.key);
-    }
-
-    // canonicalCacheKey is JSON-serialized so `\0` never appears inside a key.
-    const leaseSignature = keys.join('\0');
-
-    useLayoutEffect(() => {
-        if (leaseSignature.length === 0) {
-            return undefined;
-        }
-        const retainedKeys = leaseSignature.split('\0');
-        for (let i = 0; i < retainedKeys.length; i++) {
-            cache.retain(retainedKeys[i]);
-        }
-        return () => {
-            for (let i = 0; i < retainedKeys.length; i++) {
-                cache.release(retainedKeys[i]);
-            }
-        };
-    }, [cache, leaseSignature]);
-
-    const assets: Asset[] = [];
-    for (let i = 0; i < entries.length; i++) {
-        const req = requests[i];
-        const entry = entries[i];
-        assets.push(req.options?.lazy ? entry.asset : use(entry.promise));
-    }
-    return assets;
+    const cache = getAssetCache(useApp());
+    const entries = requests.map(({ src, type, options }) => cache.acquire(src, type, options));
+    useLeases(cache, entries);
+    return entries.map((entry, i) => (requests[i].options?.lazy ? entry.asset : use(entry.promise)));
 }
 
 /**
  * Subscribes to an asset's loading status and progress without suspending.
  */
 export function useAssetStatus(src: AssetSource, type: string, options?: AssetOptions): AssetStatus {
-    const app = useApp();
-    const cache = getAssetCache(app);
-    const entry = cache.acquire(src, type, options);
-
-    useLayoutEffect(() => {
-        cache.retain(entry.key);
-        return () => {
-            cache.release(entry.key);
-        };
-    }, [cache, entry.key]);
-
+    const cache = getAssetCache(useApp());
+    // Without a retry: a failed file would load again each time this component renders
+    const entry = cache.acquire(src, type, options, false);
+    useLeases(cache, [entry]);
     return useSyncExternalStore(entry.subscribe, entry.getStatus, entry.getStatus);
 }
 
