@@ -177,6 +177,8 @@ export interface RenderContainer {
     readonly dirtyResources: Set<ResourceNode>;
     readonly destroyedEntities: WeakSet<GraphNode>;
     readonly store?: AppStore;
+    /** Reports an error thrown by commit work that React cannot attribute to a component. */
+    readonly reportError: (error: unknown) => void;
     mutatedInCommit: boolean;
     inCommit: boolean;
 }

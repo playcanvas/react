@@ -34,7 +34,11 @@ export interface SceneProps {
     createDevice?: CanvasAppConfig['createDevice'];
     maxPixelRatio?: number;
     onReady?: (app: AppBase) => void;
-    /** Called when the app cannot start. */
+    /**
+     * Called when the app cannot start, or when something in the scene throws and no error boundary
+     * inside the scene catches it. Without it, a scene error is rethrown from `<Application>`, so an
+     * error boundary around it catches it.
+     */
     onError?: (error: unknown) => void;
     children?: ReactNode;
 }
@@ -104,6 +108,7 @@ export function CanvasRuntime(props: CanvasRuntimeProps): null {
     const Bridge = useBridge();
     const sessionRef = useRef<ActiveSession | null>(null);
     const [sessionVersion, setSessionVersion] = useState(0);
+    const [sceneError, setSceneError] = useState<{ error: unknown } | null>(null);
     const latestRef = useRef({ props, Bridge });
 
     useLayoutEffect(() => {
@@ -159,7 +164,15 @@ export function CanvasRuntime(props: CanvasRuntimeProps): null {
                     frameloop: mode,
                     strictMode: isStrictBridge(currentBridge),
                     physics: new PhysicsTransaction(app),
-                    pointer: new PointerManager(app, canvas)
+                    pointer: new PointerManager(app, canvas),
+                    onUncaughtError: (error) => {
+                        const { onError } = latestRef.current.props;
+                        if (onError) {
+                            onError(error);
+                        } else {
+                            setSceneError({ error });
+                        }
+                    }
                 });
 
                 if (current.physics) {
@@ -174,7 +187,8 @@ export function CanvasRuntime(props: CanvasRuntimeProps): null {
                 let resizeObserver: ResizeObserver | null = null;
                 if (typeof ResizeObserver === 'function') {
                     resizeObserver = new ResizeObserver(() => {
-                        app.resizeCanvas(canvas.clientWidth, canvas.clientHeight);
+                        // Not `resizeCanvas()`: it ignores its arguments and fits the canvas to the window
+                        app.updateCanvasSize();
                         root.store.setState({ size: { width: canvas.clientWidth, height: canvas.clientHeight } });
                     });
                     resizeObserver.observe(canvas);
@@ -242,6 +256,10 @@ export function CanvasRuntime(props: CanvasRuntimeProps): null {
             session.dprHandle.update(maxPixelRatio);
         }
     }, [sessionVersion, maxPixelRatio]);
+
+    if (sceneError) {
+        throw sceneError.error;
+    }
 
     return null;
 }

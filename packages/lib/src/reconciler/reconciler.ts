@@ -248,35 +248,40 @@ const hostConfig: Reconciler.HostConfig<
     },
 
     resetAfterCommit(container) {
+        // React calls this outside its own error handling: an error that escaped would leave the
+        // reconciler unable to commit again, in any root. So one is reported once the work is done.
+        const attempt = (work: () => void): void => {
+            try {
+                work();
+            } catch (error) {
+                queueMicrotask(() => container.reportError(error));
+            }
+        };
+
         // 1. Flush topological physics teardown & creation
-        container.physics?.flush();
+        attempt(() => container.physics?.flush());
 
         // 2. Flush dirty GPU resources (e.g. batched material.update())
-        if (container.dirtyResources.size > 0) {
-            for (const resourceNode of container.dirtyResources) {
-                resourceNode.dirty = false;
-                if (resourceNode.mounted && resourceNode.target !== null && resourceNode.afterUpdate) {
-                    resourceNode.afterUpdate(resourceNode.target);
-                }
+        const dirtyResources = Array.from(container.dirtyResources);
+        container.dirtyResources.clear();
+        for (const node of dirtyResources) {
+            node.dirty = false;
+            if (node.mounted && node.target !== null && node.afterUpdate) {
+                attempt(() => node.afterUpdate!(node.target));
             }
-            container.dirtyResources.clear();
         }
 
         // 3. Activate newly mounted owned roots/components/scripts that were not hidden by <Activity>
-        if (container.pendingActivations.length > 0) {
-            const pending = container.pendingActivations.splice(0, container.pendingActivations.length);
-            for (let i = 0; i < pending.length; i++) {
-                const node = pending[i];
-                if (!node.mounted || !node.target || node.hiddenByActivity) {
-                    continue;
-                }
-                if (node.kind === 'pc-entity') {
-                    if (!container.destroyedEntities.has(node.target)) {
-                        node.target.enabled = node.userEnabled;
-                    }
-                } else if (!node.orphaned) {
+        const pending = container.pendingActivations.splice(0, container.pendingActivations.length);
+        for (const node of pending) {
+            if (!node.mounted || !node.target || node.hiddenByActivity) {
+                continue;
+            }
+            const active = node.kind === 'pc-entity' ? !container.destroyedEntities.has(node.target) : !node.orphaned;
+            if (active) {
+                attempt(() => {
                     (node.target as { enabled: boolean }).enabled = node.userEnabled;
-                }
+                });
             }
         }
 

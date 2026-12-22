@@ -103,6 +103,10 @@ export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayC
         loadingProgress: 1
     });
 
+    const onUncaughtError = options.onUncaughtError ?? reconciler.defaultOnUncaughtError;
+    const onCaughtError = options.onCaughtError ?? reconciler.defaultOnCaughtError;
+    const onRecoverableError = options.onRecoverableError ?? reconciler.defaultOnRecoverableError;
+
     const rootNode = createAdoptedRootNode(app.root);
     const container: RenderContainer = {
         app,
@@ -118,6 +122,7 @@ export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayC
         dirtyResources: new Set(),
         destroyedEntities: new WeakSet(),
         store,
+        reportError: (error) => onUncaughtError(error, { componentStack: '' }),
         mutatedInCommit: false,
         inCommit: false
     };
@@ -125,10 +130,6 @@ export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayC
 
     containerByApp.set(app, container);
     containerByRootEntity.set(app.root, container);
-
-    const onUncaughtError = options.onUncaughtError ?? reconciler.defaultOnUncaughtError;
-    const onCaughtError = options.onCaughtError ?? reconciler.defaultOnCaughtError;
-    const onRecoverableError = options.onRecoverableError ?? reconciler.defaultOnRecoverableError;
 
     const fiberRoot = reconciler.createContainer(
         container,
@@ -226,6 +227,7 @@ export function createPortal(children: ReactNode, targetEntity: Entity, key?: st
             dirtyResources: parentContainer.dirtyResources,
             destroyedEntities: parentContainer.destroyedEntities,
             store: parentContainer.store,
+            reportError: parentContainer.reportError,
             get mutatedInCommit(): boolean {
                 return parentContainer.mutatedInCommit;
             },

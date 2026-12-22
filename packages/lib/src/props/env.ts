@@ -85,9 +85,7 @@ export function validateWritableProp(target: object, key: string): PropAccessKin
         if (own.get !== undefined || own.set !== undefined) {
             return own.set !== undefined ? 'writable' : 'readonly';
         }
-        if (typeof own.value === 'function') {
-            return 'method';
-        }
+        // A function here is a callback field, such as a script's `onHit = null`, not a method
         return own.writable === false ? 'readonly' : 'writable';
     }
 

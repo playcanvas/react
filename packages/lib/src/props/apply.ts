@@ -121,7 +121,7 @@ function writePropValue(
 ): void {
     const propDesc = desc?.props?.[key];
 
-    if (IS_DEV && propDesc?.set === undefined) {
+    if (propDesc?.set === undefined) {
         const access = validateWritableProp(target, key);
         if (access === 'readonly') {
             warnOnce(
@@ -137,7 +137,7 @@ function writePropValue(
             );
             return;
         }
-        if (access === 'unknown') {
+        if (IS_DEV && access === 'unknown') {
             const extraKeys = desc?.props ? Object.keys(desc.props) : undefined;
             const closest = findClosestProp(target, key, 2, extraKeys);
             if (closest !== null) {
