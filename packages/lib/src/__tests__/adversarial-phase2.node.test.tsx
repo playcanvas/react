@@ -31,7 +31,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     Anim,
     Camera,
-    Component,
     Entity,
     Environment,
     Fog,
@@ -49,7 +48,7 @@ import {
     createResource,
     useMaterial,
     useShaderMaterial
-} from '../core.ts';
+} from '../index.ts';
 import { resetWarningsForTests } from '../props/env.ts';
 import { createTestRoot } from '../testing.ts';
 
@@ -1500,14 +1499,13 @@ describe.each([
     });
 
     // -------------------------------------------------------------------------
-    // 7. Generic <Component> & <Resource> escape hatches
+    // 7. createComponent & <Resource> escape hatches
     // -------------------------------------------------------------------------
-    describe('Generic <Component>, createComponent, <Resource>, and createResource escape hatches', () => {
-        it('createComponent("light") and <Component type="light" /> mount, update, attach frame-1 refs, and unmount cleanly', async () => {
+    describe('createComponent, <Resource>, and createResource escape hatches', () => {
+        it('createComponent("light") mounts, updates, attaches a frame-1 ref, and unmounts cleanly', async () => {
             const t = createTestRoot({ strictMode });
             const CustomLight = createComponent('light');
             const factoryRef = { current: null as LightComponent | null };
-            const genericRef = { current: null as LightComponent | null };
 
             function LightEscapeHatch({
                 intensity,
@@ -1532,18 +1530,6 @@ describe.each([
                                   ref: factoryRef
                               })
                           )
-                        : null,
-                    mounted
-                        ? createElement(
-                              Entity,
-                              { name: 'generic-light' },
-                              createElement(Component<'light'>, {
-                                  type: 'light',
-                                  intensity: intensity * 2,
-                                  color,
-                                  ref: genericRef
-                              })
-                          )
                         : null
                 );
             }
@@ -1553,22 +1539,17 @@ describe.each([
             expect(factoryRef.current).toBeDefined();
             expect(factoryRef.current!.intensity).toBe(1.5);
             expect(factoryRef.current!.color.g).toBeCloseTo(1);
-            expect(genericRef.current).toBeDefined();
-            expect(genericRef.current!.intensity).toBe(3);
 
             // Update props
             await t.render(createElement(LightEscapeHatch, { intensity: 4, color: '#ff0000', mounted: true }));
             expect(factoryRef.current!.intensity).toBe(4);
             expect(factoryRef.current!.color.r).toBeCloseTo(1);
             expect(factoryRef.current!.color.g).toBeCloseTo(0);
-            expect(genericRef.current!.intensity).toBe(8);
 
             // Unmount
             await t.render(createElement(LightEscapeHatch, { intensity: 4, mounted: false }));
             expect(factoryRef.current).toBeNull();
-            expect(genericRef.current).toBeNull();
             expect(t.app.root.findByName('factory-light')).toBeNull();
-            expect(t.app.root.findByName('generic-light')).toBeNull();
 
             await t.unmount();
         });

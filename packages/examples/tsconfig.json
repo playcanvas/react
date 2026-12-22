@@ -20,7 +20,6 @@
             "playcanvas/*": ["./node_modules/playcanvas/*"],
             "react": ["./node_modules/@types/react"],
             "@playcanvas/react": ["../lib/src/index.ts"],
-            "@playcanvas/react/core": ["../lib/src/core.ts"],
             "@playcanvas/react/testing": ["../lib/src/testing.ts"]
         }
     },

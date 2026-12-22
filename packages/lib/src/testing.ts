@@ -1,5 +1,5 @@
-import { AppBase, NullGraphicsDevice } from 'playcanvas';
-import type { Entity, GraphNode } from 'playcanvas';
+import { Application, NullGraphicsDevice } from 'playcanvas';
+import type { AppBase, Entity, GraphNode } from 'playcanvas';
 import { StrictMode, act, createElement } from 'react';
 import type { ReactNode } from 'react';
 
@@ -14,9 +14,8 @@ import type {
     PointerRegistryLike,
     RenderContainer
 } from './reconciler/host-types.ts';
-import { buildAppOptions, fullPreset } from './runtime/presets.ts';
 import type { AppStore } from './runtime/store.ts';
-import type { ComponentSystemConstructor, FrameloopMode, Preset, ResourceHandlerConstructor } from './runtime/types.ts';
+import type { FrameloopMode } from './runtime/types.ts';
 
 export interface TestCanvasStub {
     width: number;
@@ -58,9 +57,6 @@ export interface MockPicker extends PointerRegistryLike {
 export interface CreateTestRootOptions {
     strictMode?: boolean;
     frameloop?: FrameloopMode;
-    presets?: Preset | readonly Preset[];
-    systems?: readonly ComponentSystemConstructor[];
-    handlers?: readonly ResourceHandlerConstructor[];
     picker?: MockPicker;
     pointer?: PointerRegistryLike | null;
     physics?: PhysicsQueueLike | null;
@@ -247,24 +243,7 @@ export function createTestRoot(options: CreateTestRootOptions = {}): TestRoot {
     const height = options.height ?? 600;
     const canvas = createCanvasStub(width, height);
     const graphicsDevice = new NullGraphicsDevice(canvas as unknown as HTMLCanvasElement);
-    const app = new AppBase(canvas as unknown as HTMLCanvasElement);
-
-    const presets: Preset[] = options.presets
-        ? Array.isArray(options.presets)
-            ? [...options.presets]
-            : [options.presets]
-        : [fullPreset];
-
-    if (options.systems || options.handlers) {
-        presets.push({
-            name: 'testOverrides',
-            componentSystems: options.systems,
-            resourceHandlers: options.handlers
-        });
-    }
-
-    const appOptions = buildAppOptions(presets, { graphicsDevice }, canvas as unknown as Element);
-    app.init(appOptions);
+    const app = new Application(canvas as unknown as HTMLCanvasElement, { graphicsDevice });
 
     const picker = options.picker ?? createMockPicker();
     const frameloop = options.frameloop ?? 'manual';

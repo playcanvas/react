@@ -11,8 +11,8 @@ import {
     HOST_SINGLETON,
     HOST_SUBITEM,
     createPortal
-} from '../core.ts';
-import type { SubItemAdapter } from '../core.ts';
+} from '../index.ts';
+import type { SubItemAdapter } from '../index.ts';
 import { createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {

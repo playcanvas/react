@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ensureDecodersForType, resetDecodersForTests } from '../assets/decoders.ts';
-import type { AssetOptions, AssetStatus } from '../core.ts';
+import type { AssetOptions, AssetStatus } from '../index.ts';
 import {
     AssetCache,
     canonicalCacheKey,
@@ -27,7 +27,7 @@ import {
     useSprite,
     useTexture,
     useTextureAtlas
-} from '../core.ts';
+} from '../index.ts';
 import { act, createTestRoot } from '../testing.ts';
 
 interface ControlledAssetLoader {

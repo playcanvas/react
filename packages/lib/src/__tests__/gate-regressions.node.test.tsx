@@ -3,7 +3,7 @@ import type { SpriteComponent } from 'playcanvas';
 import { Activity, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { HOST_COMPONENT, HOST_ENTITY, HOST_RESOURCE, HOST_SCRIPT, useUpdate } from '../core.ts';
+import { HOST_COMPONENT, HOST_ENTITY, HOST_RESOURCE, HOST_SCRIPT, useUpdate } from '../index.ts';
 import { resetWarningsForTests } from '../props/env.ts';
 import { createTestRoot } from '../testing.ts';
 

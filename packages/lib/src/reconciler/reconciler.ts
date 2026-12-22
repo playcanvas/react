@@ -227,7 +227,7 @@ const hostConfig: Reconciler.HostConfig<
     createTextInstance(text) {
         throw new Error(
             `@playcanvas/react: Raw text ("${text}") is not allowed inside a PlayCanvas scene tree. ` +
-                `Use <Element type="text" text="..." /> for 2D/3D UI text or <Html> for DOM overlays.`
+                `Use <Element type="text" text="..." /> for 2D/3D UI text or <DomPortal> for DOM.`
         );
     },
 

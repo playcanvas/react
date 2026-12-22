@@ -18,7 +18,7 @@ import {
     Sprite,
     StandardMaterial,
     useMaterial
-} from '../core.ts';
+} from '../index.ts';
 import { createTestRoot } from '../testing.ts';
 
 describe('Phase 2 Audit Gate Regressions', () => {

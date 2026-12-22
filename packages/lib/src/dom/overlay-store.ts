@@ -1,13 +1,10 @@
 import { createContext } from 'react';
-import type { CSSProperties, Context, ReactNode } from 'react';
+import type { Context, ReactNode } from 'react';
 
 export interface OverlayEntry {
     id: string;
     children: ReactNode;
     target?: Element | null;
-    wrapperClassName?: string;
-    wrapperStyle?: CSSProperties;
-    onSlotRef?: (el: HTMLDivElement | null) => void;
 }
 
 export interface OverlayStore {
@@ -20,17 +17,11 @@ export interface OverlayStore {
 const EMPTY_SNAPSHOT: readonly OverlayEntry[] = Object.freeze([]);
 
 function entriesEqual(a: OverlayEntry, b: OverlayEntry): boolean {
-    return (
-        Object.is(a.children, b.children) &&
-        Object.is(a.target, b.target) &&
-        Object.is(a.wrapperClassName, b.wrapperClassName) &&
-        Object.is(a.wrapperStyle, b.wrapperStyle) &&
-        Object.is(a.onSlotRef, b.onSlotRef)
-    );
+    return Object.is(a.children, b.children) && Object.is(a.target, b.target);
 }
 
 /**
- * Creates a minimal external store backing single-tree DOM overlays (`<Html>` and `<DomPortal>`).
+ * Creates a minimal external store behind `<DomPortal>`.
  * Returns a cached frozen snapshot array so `useSyncExternalStore` never triggers redundant re-renders.
  */
 export function createOverlayStore(): OverlayStore {
@@ -89,7 +80,7 @@ function getOrCreateOverlayStoreContext(): Context<OverlayStore | null> {
 }
 
 /**
- * Provides the active `OverlayStore` to `<Html>` and `<DomPortal>` inside `<Application>`.
+ * Provides the active `OverlayStore` to `<DomPortal>` inside `<Application>`.
  * Defaults to `null` in headless `createRoot` so DOM overlay components gracefully no-op.
  */
 export const OverlayStoreContext: Context<OverlayStore | null> = getOrCreateOverlayStoreContext();

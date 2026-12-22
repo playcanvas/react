@@ -1,4 +1,4 @@
-import { useApp, useAppEvent, useInvalidate } from '@playcanvas/react/core';
+import { useApp, useAppEvent, useInvalidate } from '@playcanvas/react';
 import type { Entity as PcEntity } from 'playcanvas';
 import { useEffect, useRef } from 'react';
 

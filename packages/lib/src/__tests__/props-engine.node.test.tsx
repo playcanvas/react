@@ -3,7 +3,7 @@ import type { ElementComponent, Entity, LightComponent } from 'playcanvas';
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { HOST_COMPONENT, HOST_ENTITY, parseColorInto, propValuesEqual } from '../core.ts';
+import { HOST_COMPONENT, HOST_ENTITY, parseColorInto, propValuesEqual } from '../index.ts';
 import { createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {

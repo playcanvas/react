@@ -3,7 +3,6 @@ import type { ComponentSystem, Script } from 'playcanvas';
 
 import { applyInitialProps, prepareInitialComponentData, seedAtomicDefaults } from '../props/apply.ts';
 import { IS_DEV, warnOnce } from '../props/env.ts';
-import { getRecommendedPresetForSystem } from '../runtime/presets.ts';
 
 import { HOST_COMPONENT, HOST_ENTITY, HOST_RESOURCE, HOST_SCRIPT, HOST_SINGLETON, HOST_SUBITEM } from './host-types.ts';
 import type {
@@ -147,15 +146,10 @@ function mountComponentNode(
     const systems = container.app.systems as unknown as Record<string, ComponentSystem | undefined>;
     const systemObj = systems[node.system];
     if (!systemObj) {
-        if (IS_DEV) {
-            const preset = getRecommendedPresetForSystem(node.system);
-            throw new Error(
-                `@playcanvas/react: Component system "${node.system}" is not registered on this AppBase. ` +
-                    `Include ${preset} (or the "${node.system}" ComponentSystem) in your <AppBase> configuration.`
-            );
-        }
-        node.mounted = true;
-        return;
+        throw new Error(
+            `@playcanvas/react: the "${node.system}" component system is not registered on this app. ` +
+                `Add it to the componentSystems of the AppBase you passed to createRoot().`
+        );
     }
 
     if (entityNode.componentOwners.has(node.system)) {
@@ -279,15 +273,10 @@ export function mountScriptNode(
 
     const entity = entityNode.target;
     if (!container.app.systems.script) {
-        if (IS_DEV) {
-            const preset = getRecommendedPresetForSystem('script');
-            throw new Error(
-                `@playcanvas/react: Component system "script" is not registered on this AppBase. ` +
-                    `Include ${preset} (or ScriptComponentSystem) in your <AppBase> configuration.`
-            );
-        }
-        node.mounted = true;
-        return;
+        throw new Error(
+            `@playcanvas/react: the "script" component system is not registered on this app. ` +
+                `Add it to the componentSystems of the AppBase you passed to createRoot().`
+        );
     }
 
     if (entityNode.scriptOwners.has(node.scriptKey)) {

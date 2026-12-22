@@ -16,7 +16,7 @@ import type { AppBase, CameraComponent, GSplatComponent, Material as PcMaterial,
 import { Activity, Suspense, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { AssetRequest, PickHit, PickingBackend } from '../core.ts';
+import type { AssetRequest, PickHit } from '../index.ts';
 import {
     Camera,
     Collision,
@@ -26,22 +26,21 @@ import {
     Light,
     Model,
     Node,
-    Nodes,
     PointerManager,
     Render,
     RigidBody,
     StandardMaterial,
-    canonicalCacheKey,
     configurePhysicsSystem,
-    createGpuPicker,
-    createMockPickerBackend,
     createPortal,
     ensureAmmoLoaded,
     getAssetCache,
     useAsset,
     useAssetStatus,
-    useAssets
-} from '../core.ts';
+    useAssets,
+    createGpuPicker,
+    createMockPickerBackend,
+    canonicalCacheKey
+} from '../index.ts';
 import { act, createTestRoot } from '../testing.ts';
 import type { TestRoot } from '../testing.ts';
 
@@ -638,8 +637,8 @@ describe('Phase 3 Adversarial (Node): Assets & AssetCache', () => {
 // 2. MODEL / NODE / NODES / MATERIAL SLOTS / PORTAL ADVERSARIAL TESTS
 // ===========================================================================
 
-describe('Phase 3 Adversarial (Node): Model, Node, Nodes, Material slots & Portal', () => {
-    it('swapping <Model asset={assetA} /> -> <Model asset={assetB} /> re-binds <Node> and <Nodes> to B and restores A baselines BEFORE destroying A', async () => {
+describe('Phase 3 Adversarial (Node): Model, Node, Material slots & Portal', () => {
+    it('swapping <Model asset={assetA} /> -> <Model asset={assetB} /> re-binds <Node> to B and restores A baselines BEFORE destroying A', async () => {
         const t = trackRoot(createTestRoot());
         const rigA = createSyntheticGlbAsset(t.app, { rootName: 'ModelA', chassisPos: [1, 2, 3] });
         const rigB = createSyntheticGlbAsset(t.app, { rootName: 'ModelB', chassisPos: [4, 5, 6] });
@@ -655,9 +654,12 @@ describe('Phase 3 Adversarial (Node): Model, Node, Nodes, Material slots & Porta
                             latestNodeRef = el;
                         }}
                     />
-                    <Nodes match="**[light]">
+                    <Node name="HeadlightL">
                         <Light intensity={42} />
-                    </Nodes>
+                    </Node>
+                    <Node name="HeadlightR">
+                        <Light intensity={42} />
+                    </Node>
                 </Model>
             );
         }

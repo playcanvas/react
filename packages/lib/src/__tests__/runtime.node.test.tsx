@@ -1,31 +1,14 @@
-import {
-    AudioListenerComponentSystem,
-    CollisionComponentSystem,
-    RigidBodyComponentSystem,
-    ScriptComponentSystem,
-    SoundComponentSystem
-} from 'playcanvas';
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-    HOST_ENTITY,
-    audioPreset,
-    composePresets,
-    getDeviceTracker,
-    physicsPreset,
-    splatPreset,
-    standard3dPreset,
-    useStore,
-    useUpdate
-} from '../core.ts';
+import { HOST_ENTITY, getDeviceTracker, useStore, useUpdate } from '../index.ts';
 import { act, createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {
     return createElement(type as never, props, ...(children as never[]));
 }
 
-describe('Runtime: FrameScheduler, FrameLoopManager, AppStore, DeviceResourceTracker, Presets', () => {
+describe('Runtime: FrameScheduler, FrameLoopManager, AppStore, DeviceResourceTracker', () => {
     it('frameloop="demand" schedules 0 frames on no-op React re-renders and wakes on real diffs or invalidate()', async () => {
         const rafQueue: FrameRequestCallback[] = [];
         let nextRafId = 1;
@@ -169,34 +152,5 @@ describe('Runtime: FrameScheduler, FrameLoopManager, AppStore, DeviceResourceTra
         await t.unmount();
         expect(callsA).toBe(1);
         expect(destroyOrder).toEqual(['A', 'B']);
-    });
-
-    it('composePresets sorts systems into canonical order and wires SoundManager / ElementInput cleanly', () => {
-        // Put audio BEFORE standard3d and physicsPreset last; canonical ordering must normalize them
-        const composed = composePresets(audioPreset, standard3dPreset, physicsPreset);
-
-        const scriptIdx = composed.componentSystems.indexOf(ScriptComponentSystem);
-        const soundIdx = composed.componentSystems.indexOf(SoundComponentSystem);
-        const listenerIdx = composed.componentSystems.indexOf(AudioListenerComponentSystem);
-        const rigidIdx = composed.componentSystems.indexOf(RigidBodyComponentSystem);
-        const colIdx = composed.componentSystems.indexOf(CollisionComponentSystem);
-
-        expect(rigidIdx).toBeGreaterThanOrEqual(0);
-        expect(colIdx).toBeGreaterThan(rigidIdx);
-        expect(soundIdx).toBeGreaterThan(scriptIdx);
-        expect(listenerIdx).toBeGreaterThan(soundIdx);
-        expect(composed.needsSoundManager).toBe(true);
-        expect(typeof composed.soundManagerFactory).toBe('function');
-
-        // splatPreset stays lean and does not request SoundManager or ElementInput
-        const splat = composePresets(splatPreset);
-        expect(splat.componentSystems.length).toBe(3);
-        expect(splat.needsSoundManager).toBe(false);
-        expect(splat.soundManagerFactory).toBeUndefined();
-        expect(splat.elementInputFactory).toBeUndefined();
-
-        // physicsPreset includes RigidBody, Collision, Joint
-        const phys = composePresets(physicsPreset);
-        expect(phys.componentSystems.length).toBe(3);
     });
 });

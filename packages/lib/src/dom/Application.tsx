@@ -1,59 +1,112 @@
-import { useState, useSyncExternalStore } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 
-import { fullPreset } from '../runtime/presets.ts';
-
-import { AppBase, CanvasRuntime, getClientSnapshot, getServerSnapshot, subscribeClient } from './AppBase.tsx';
-import type { AppBaseProps } from './AppBase.tsx';
 import { BridgeHost } from './bridge.tsx';
-import { OverlayHost } from './Html.tsx';
+import { CanvasRuntime } from './CanvasRuntime.tsx';
+import type { SceneProps } from './CanvasRuntime.tsx';
+import { OverlayHost } from './DomPortal.tsx';
 import { createOverlayStore } from './overlay-store.ts';
 
-export type ApplicationProps = Omit<AppBaseProps, 'OverlayHostComponent'>;
+const subscribeNever = (): (() => void) => () => undefined;
+const useIsClient = (): boolean =>
+    useSyncExternalStore(
+        subscribeNever,
+        () => true,
+        () => false
+    );
 
-export interface ApplicationWithoutCanvasProps extends Omit<ApplicationProps, 'className' | 'style' | 'canvasRef'> {
+const CONTAINER_STYLE: CSSProperties = { position: 'relative', width: '100%', height: '100%' };
+const CANVAS_STYLE: CSSProperties = { display: 'block', width: '100%', height: '100%' };
+const OVERLAY_STYLE: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' };
+const FALLBACK_STYLE: CSSProperties = { position: 'absolute', inset: 0 };
+
+export interface ApplicationProps extends SceneProps {
+    /** Shown over the canvas while something in the scene suspends, such as an asset that is loading. */
+    fallback?: ReactNode;
+    className?: string;
+    style?: CSSProperties;
+    canvasRef?: Ref<HTMLCanvasElement>;
+}
+
+export interface ApplicationWithoutCanvasProps extends SceneProps {
     canvas: HTMLCanvasElement | null;
     overlayContainer?: HTMLElement | null;
+    fallback?: ReactNode;
+}
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null): (() => void) | undefined {
+    if (typeof ref === 'function') {
+        const cleanup = ref(value);
+        return typeof cleanup === 'function' ? cleanup : undefined;
+    }
+    if (ref) {
+        ref.current = value;
+    }
+    return undefined;
 }
 
 /**
- * Batteries-included PlayCanvas React `<Application>` component defaulting to `fullPreset`
- * with Single-Tree `<Html>` / `<DomPortal>` overlay support.
+ * Renders a canvas that fills its container, and its children as a PlayCanvas scene. Every engine
+ * component system and resource handler is available.
  */
-export function Application({ presets = fullPreset, ...rest }: ApplicationProps): ReactNode {
-    return <AppBase presets={presets} OverlayHostComponent={OverlayHost} {...rest} />;
+export function Application({ fallback, className, style, canvasRef, ...sceneProps }: ApplicationProps): ReactNode {
+    const isClient = useIsClient();
+    const [overlayStore] = useState(createOverlayStore);
+    const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+    const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
+    const [pending, setPending] = useState(false);
+    const latestCanvasRef = useRef(canvasRef);
+    const canvasRefCleanup = useRef<(() => void) | undefined>(undefined);
+
+    useLayoutEffect(() => {
+        latestCanvasRef.current = canvasRef;
+    });
+
+    const attachCanvas = useCallback((element: HTMLCanvasElement | null) => {
+        setCanvas(element);
+        if (canvasRefCleanup.current) {
+            canvasRefCleanup.current();
+            canvasRefCleanup.current = undefined;
+        } else if (element === null) {
+            assignRef(latestCanvasRef.current, null);
+        }
+        if (element !== null) {
+            canvasRefCleanup.current = assignRef(latestCanvasRef.current, element);
+        }
+    }, []);
+
+    return (
+        <div className={className} style={style ? { ...CONTAINER_STYLE, ...style } : CONTAINER_STYLE}>
+            <canvas ref={attachCanvas} style={CANVAS_STYLE} />
+            <div ref={setOverlay} style={OVERLAY_STYLE} />
+            {isClient && (
+                <>
+                    <OverlayHost store={overlayStore} container={overlay} />
+                    {pending && fallback != null && <div style={FALLBACK_STYLE}>{fallback}</div>}
+                    <BridgeHost>
+                        <CanvasRuntime
+                            {...sceneProps}
+                            canvas={canvas}
+                            overlayStore={overlayStore}
+                            onPending={setPending}
+                        />
+                    </BridgeHost>
+                </>
+            )}
+        </div>
+    );
 }
 
-/**
- * Mounts the bridged PlayCanvas reconciler root onto a user-provided `<canvas>` element
- * without rendering its own `<canvas>` or wrapper container.
- */
+/** Like `<Application>`, but on a `<canvas>` you render yourself. */
 export function ApplicationWithoutCanvas({
     canvas,
     overlayContainer,
-    presets = fullPreset,
-    frameloop = 'always',
-    physics,
-    decoders,
-    deviceTypes,
-    graphicsDeviceOptions,
-    createDevice,
-    input,
-    pickOnFrame = false,
-    pickingBackend,
-    maxPixelRatio,
-    holdClockUntilReady = false,
-    contexts = true,
     fallback,
-    onReady,
-    onError,
-    children
+    ...sceneProps
 }: ApplicationWithoutCanvasProps): ReactNode {
-    const isClient = useSyncExternalStore(subscribeClient, getClientSnapshot, getServerSnapshot);
+    const isClient = useIsClient();
     const [overlayStore] = useState(createOverlayStore);
     const [pending, setPending] = useState(false);
-
-    const overlayTarget = overlayContainer ?? canvas?.parentElement ?? null;
 
     if (!isClient) {
         return null;
@@ -61,32 +114,10 @@ export function ApplicationWithoutCanvas({
 
     return (
         <>
-            <OverlayHost store={overlayStore} container={overlayTarget} />
+            <OverlayHost store={overlayStore} container={overlayContainer ?? canvas?.parentElement ?? null} />
             {pending && fallback != null ? fallback : null}
-            <BridgeHost contexts={contexts}>
-                <CanvasRuntime
-                    canvas={canvas}
-                    presets={presets}
-                    frameloop={frameloop}
-                    physics={physics}
-                    decoders={decoders}
-                    deviceTypes={deviceTypes}
-                    graphicsDeviceOptions={graphicsDeviceOptions}
-                    createDevice={createDevice}
-                    input={input}
-                    pickOnFrame={pickOnFrame}
-                    pickingBackend={pickingBackend}
-                    maxPixelRatio={maxPixelRatio}
-                    holdClockUntilReady={holdClockUntilReady}
-                    contexts={contexts}
-                    overlayStore={overlayStore}
-                    pending={pending}
-                    onPending={setPending}
-                    onReady={onReady}
-                    onError={onError}
-                >
-                    {children}
-                </CanvasRuntime>
+            <BridgeHost>
+                <CanvasRuntime {...sceneProps} canvas={canvas} overlayStore={overlayStore} onPending={setPending} />
             </BridgeHost>
         </>
     );

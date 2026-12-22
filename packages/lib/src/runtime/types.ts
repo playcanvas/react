@@ -1,15 +1,3 @@
-import type {
-    AppBase,
-    AppOptions,
-    BatchManager,
-    ComponentSystem,
-    ElementInput,
-    Lightmapper,
-    ResourceHandler,
-    SoundManager,
-    XrManager
-} from 'playcanvas';
-
 export type FrameloopMode = 'always' | 'demand' | 'manual';
 
 export type FramePhase = 'preUpdate' | 'update' | 'preRender' | 'postRender';
@@ -41,37 +29,4 @@ export interface DeviceTrackerLike {
     flush: () => void;
     dispose: () => void;
     readonly size: number;
-}
-
-export type ComponentSystemConstructor = new (app: AppBase) => ComponentSystem;
-
-export type ResourceHandlerConstructor = new (app: AppBase) => ResourceHandler;
-
-export interface Preset {
-    readonly name?: string;
-    readonly componentSystems?: readonly ComponentSystemConstructor[];
-    /** Optional canonical sort ranks for systems in this preset (avoids central map pulling all 23 systems). */
-    readonly systemRanks?: readonly (readonly [ComponentSystemConstructor, number])[];
-    readonly resourceHandlers?: readonly ResourceHandlerConstructor[];
-    readonly needsSoundManager?: boolean;
-    readonly soundManagerFactory?: () => SoundManager;
-    readonly needsElementInput?: boolean;
-    readonly elementInputFactory?: (canvas: Element) => ElementInput;
-    readonly xr?: typeof XrManager;
-    readonly lightmapper?: typeof Lightmapper;
-    readonly batcher?: typeof BatchManager;
-    readonly configure?: (options: AppOptions, app: AppBase) => void;
-}
-
-export interface ComposedPreset {
-    readonly componentSystems: ComponentSystemConstructor[];
-    readonly resourceHandlers: ResourceHandlerConstructor[];
-    readonly needsSoundManager: boolean;
-    readonly needsElementInput: boolean;
-    readonly soundManagerFactory?: () => SoundManager;
-    readonly elementInputFactory?: (canvas: Element) => ElementInput;
-    readonly xr?: typeof XrManager;
-    readonly lightmapper?: typeof Lightmapper;
-    readonly batcher?: typeof BatchManager;
-    readonly configureCallbacks: ((options: AppOptions, app: AppBase) => void)[];
 }

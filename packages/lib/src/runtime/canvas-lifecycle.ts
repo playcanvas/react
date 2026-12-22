@@ -1,5 +1,5 @@
 import {
-    AppBase,
+    Application,
     DEVICETYPE_WEBGL2,
     DEVICETYPE_WEBGPU,
     ElementInput,
@@ -10,34 +10,20 @@ import {
     Vec3,
     createGraphicsDevice
 } from 'playcanvas';
-import type { AppOptions, GraphicsDevice } from 'playcanvas';
+import type { AppBase, AppOptions, GraphicsDevice } from 'playcanvas';
 
 import { attachMaxPixelRatio } from './max-pixel-ratio.ts';
 import type { MaxPixelRatioHandle } from './max-pixel-ratio.ts';
 import { configurePhysicsSystem, ensureAmmoLoaded } from './physics.ts';
 import type { PhysicsConfig } from './physics.ts';
-import { buildAppOptions } from './presets.ts';
-import type { Preset } from './types.ts';
-
-export type InputDeviceConfig =
-    | boolean
-    | {
-          mouse?: boolean;
-          touch?: boolean;
-          keyboard?: boolean;
-          elementInput?: boolean;
-      };
 
 export interface CanvasAppConfig {
-    presets: Preset | readonly Preset[];
     deviceTypes?: string[];
     graphicsDeviceOptions?: Record<string, unknown>;
     physics?: PhysicsConfig;
-    input?: InputDeviceConfig;
     maxPixelRatio?: number;
-    /** Whether CanvasLifecycleQueue attaches its own maxPixelRatio listener (default `true`; `<AppBase>` passes `false` and owns its own reactive handle). */
+    /** Whether CanvasLifecycleQueue attaches its own maxPixelRatio listener (default `true`; `<Application>` passes `false` and owns its own reactive handle). */
     manageMaxPixelRatio?: boolean;
-    holdClockUntilReady?: boolean;
     createDevice?: (canvas: HTMLCanvasElement, options: Record<string, unknown>) => Promise<GraphicsDevice>;
     onAppCreated?: (app: AppBase) => void;
     beforeAppDestroy?: (app: AppBase) => void;
@@ -47,13 +33,6 @@ export interface CanvasLease {
     readonly key: string;
     readonly ready: Promise<AppBase>;
     release: () => void;
-}
-
-interface ResolvedInputConfig {
-    mouse: boolean;
-    touch: boolean;
-    keyboard: boolean;
-    elementInput: boolean;
 }
 
 interface ActiveEntry {
@@ -101,21 +80,6 @@ function getSlot(canvas: HTMLCanvasElement): CanvasSlot {
     return slot;
 }
 
-function resolveInputConfig(input?: InputDeviceConfig): ResolvedInputConfig {
-    if (input === false) {
-        return { mouse: false, touch: false, keyboard: false, elementInput: false };
-    }
-    if (input === true || input === undefined) {
-        return { mouse: true, touch: true, keyboard: true, elementInput: true };
-    }
-    return {
-        mouse: input.mouse ?? true,
-        touch: input.touch ?? true,
-        keyboard: input.keyboard ?? true,
-        elementInput: input.elementInput ?? true
-    };
-}
-
 function canonicalizeValue(value: unknown, seen: WeakSet<object>): unknown {
     if (value === null || value === undefined) {
         return null;
@@ -157,17 +121,6 @@ function canonicalizeValue(value: unknown, seen: WeakSet<object>): unknown {
     return String(value);
 }
 
-function serializePreset(preset: Preset): unknown {
-    return {
-        name: preset.name ?? null,
-        systems: preset.componentSystems ? preset.componentSystems.map((s) => getObjectId(s)) : [],
-        handlers: preset.resourceHandlers ? preset.resourceHandlers.map((h) => getObjectId(h)) : [],
-        sound: Boolean(preset.needsSoundManager),
-        elementInput: Boolean(preset.needsElementInput),
-        configure: preset.configure ? getObjectId(preset.configure) : null
-    };
-}
-
 function serializePhysicsConfig(physics?: PhysicsConfig): unknown {
     if (!physics) {
         return false;
@@ -198,22 +151,19 @@ function serializePhysicsConfig(physics?: PhysicsConfig): unknown {
 
 /**
  * Computes a deterministic structural key for a `CanvasAppConfig`.
- * Changes to `presets`, `deviceTypes`, `graphicsDeviceOptions`, `physics`, or `input`
+ * Changes to `deviceTypes`, `graphicsDeviceOptions` or `physics`
  * produce a distinct key and trigger sequential teardown + re-initialization.
  */
 export function computeCanvasConfigKey(config: CanvasAppConfig): string {
-    const presetList = Array.isArray(config.presets) ? config.presets : [config.presets];
     const deviceTypes = config.deviceTypes ? [...config.deviceTypes] : DEFAULT_DEVICE_TYPES;
     const seen = new WeakSet<object>();
 
     return JSON.stringify({
-        presets: presetList.map(serializePreset),
         deviceTypes,
         graphicsDeviceOptions: config.graphicsDeviceOptions
             ? canonicalizeValue(config.graphicsDeviceOptions, seen)
             : null,
-        physics: serializePhysicsConfig(config.physics),
-        input: resolveInputConfig(config.input)
+        physics: serializePhysicsConfig(config.physics)
     });
 }
 
@@ -320,7 +270,6 @@ async function bootCanvasApp(canvas: HTMLCanvasElement, config: CanvasAppConfig,
         throw ammoResult.reason;
     }
 
-    const inputCfg = resolveInputConfig(config.input);
     const isBrowser =
         typeof window !== 'undefined' &&
         typeof document !== 'undefined' &&
@@ -328,48 +277,21 @@ async function bootCanvasApp(canvas: HTMLCanvasElement, config: CanvasAppConfig,
 
     const overrides: Partial<AppOptions> = {};
     if (isBrowser) {
-        if (inputCfg.mouse) {
-            overrides.mouse = new Mouse(canvas);
-        }
-        if (inputCfg.touch) {
-            overrides.touch = new TouchDevice(canvas);
-        }
-        if (inputCfg.keyboard) {
-            overrides.keyboard = new Keyboard(window);
-        }
-        if (inputCfg.elementInput) {
-            overrides.elementInput = new ElementInput(canvas);
-        }
+        overrides.mouse = new Mouse(canvas);
+        overrides.touch = new TouchDevice(canvas);
+        overrides.keyboard = new Keyboard(window);
+        overrides.elementInput = new ElementInput(canvas);
     }
 
     let app: AppBase | null = null;
     try {
-        // Omit graphicsDevice from overrides when calling buildAppOptions so presets with
-        // `needsElementInput` never auto-construct ElementInput when `input.elementInput === false`.
-        const appOptions = buildAppOptions(config.presets, overrides, inputCfg.elementInput ? canvas : null);
-        appOptions.graphicsDevice = device;
-
-        app = new AppBase(canvas);
-        app.init(appOptions);
+        app = new Application(canvas, { ...overrides, graphicsDevice: device });
         if (typeof app.setCanvasResolution === 'function') {
             app.setCanvasResolution(RESOLUTION_AUTO);
         }
 
-        const presetList = Array.isArray(config.presets) ? config.presets : [config.presets];
-        for (let i = 0; i < presetList.length; i++) {
-            presetList[i]?.configure?.(appOptions, app);
-        }
-
         if (physicsEnabled) {
             configurePhysicsSystem(app, config.physics);
-        }
-
-        if (config.holdClockUntilReady) {
-            app.timeScale = 0;
-            const soundManager = (app.systems?.sound as { manager?: { suspend?: () => void } } | undefined)?.manager;
-            if (typeof soundManager?.suspend === 'function') {
-                soundManager.suspend();
-            }
         }
     } catch (err) {
         if (app) {

@@ -1,16 +1,7 @@
 'use client';
 
-import {
-    AppBase,
-    Entity,
-    GSplat,
-    getAssetCache,
-    splatPreset,
-    useApp,
-    useAssetStatus,
-    useSplat
-} from '@playcanvas/react/core';
-import type { AssetSource } from '@playcanvas/react/core';
+import { Application, Entity, GSplat, getAssetCache, useApp, useAssetStatus, useSplat } from '@playcanvas/react';
+import type { AssetSource } from '@playcanvas/react';
 import type { AppBase as PcAppBase } from 'playcanvas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -215,7 +206,7 @@ export function SplatViewer({
 
     const assetSource = useMemo(() => resolveSplatSource(src), [src]);
 
-    // Stream aggregate cache progress while SplatComponent is suspended behind AppBase's fallback
+    // Stream aggregate cache progress while SplatComponent is suspended behind Application's fallback
     useEffect(() => {
         if (!app) return;
         const cache = getAssetCache(app);
@@ -247,8 +238,7 @@ export function SplatViewer({
                 setMode={setCameraMode}
                 subscribe={subscribe}
             >
-                <AppBase
-                    presets={splatPreset}
+                <Application
                     frameloop="demand"
                     graphicsDeviceOptions={{ antialias: false }}
                     fallback={poster ? <PosterComponent poster={poster} /> : undefined}
@@ -256,7 +246,7 @@ export function SplatViewer({
                 >
                     <AssetProgressBridge source={assetSource} onAssetProgress={onAssetProgress} />
                     <SplatComponent source={assetSource} variant={variant} />
-                </AppBase>
+                </Application>
                 <TooltipProvider>{children}</TooltipProvider>
                 <HelpDialog />
             </AssetViewerProvider>

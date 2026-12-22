@@ -1,36 +1,32 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import {
     AppBase as PcAppBase,
+    Application as PcApplication,
     DEVICETYPE_WEBGL2,
     DEVICETYPE_WEBGPU,
     NullGraphicsDevice,
-    RESOLUTION_AUTO,
-    Vec3
+    RESOLUTION_AUTO
 } from 'playcanvas';
 import type { Entity as PcEntity, GraphicsDevice } from 'playcanvas';
-import { Activity, StrictMode, createContext, use, useContext, useEffect, useRef, useState } from 'react';
+import { Activity, StrictMode, createContext, use, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as ReactDOMClient from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-dom/client', { spy: true });
 
+import { BridgeHost, useBridge } from '../dom/bridge.tsx';
 import {
-    AppBase,
-    BridgeHost,
+    Application,
+    ApplicationWithoutCanvas,
     Camera,
+    DomPortal,
     Entity,
     acquireCanvasApp,
     attachMaxPixelRatio,
-    buildAppOptions,
     createRoot,
-    getContainerForApp,
-    splatPreset,
-    standard3dPreset,
-    useApp,
-    useBridge
-} from '../core.ts';
-import { Application, ApplicationWithoutCanvas, DomPortal, Html } from '../index.ts';
+    getContainerForApp
+} from '../index.ts';
 
 interface Deferred<T> {
     promise: Promise<T>;
@@ -231,9 +227,7 @@ describe('Phase 3 DOM — 1. CanvasLifecycleQueue (acquireCanvasApp)', () => {
         const destroySpy = vi.spyOn(PcAppBase.prototype, 'destroy');
 
         const baseConfig = {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2],
-            input: false as const,
             createDevice
         };
 
@@ -277,13 +271,7 @@ describe('Phase 3 DOM — 1. CanvasLifecycleQueue (acquireCanvasApp)', () => {
 
         const view = render(
             <StrictMode>
-                <Application
-                    presets={standard3dPreset}
-                    frameloop="manual"
-                    input={false}
-                    createDevice={createDevice}
-                    onReady={onReady}
-                >
+                <Application frameloop="manual" createDevice={createDevice} onReady={onReady}>
                     <Entity name="strict-entity" />
                 </Application>
             </StrictMode>
@@ -329,8 +317,6 @@ describe('Phase 3 DOM — 1. CanvasLifecycleQueue (acquireCanvasApp)', () => {
 
         let deviceAliveInBeforeDestroy = false;
         const lease = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
-            input: false,
             createDevice: () => deferred.promise,
             beforeAppDestroy: (app) => {
                 deviceAliveInBeforeDestroy = Boolean(app.graphicsDevice);
@@ -377,10 +363,8 @@ describe('Phase 3 DOM — 1. CanvasLifecycleQueue (acquireCanvasApp)', () => {
 
         // Start init1 with config1
         const lease1 = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2],
             graphicsDeviceOptions: { antialias: true },
-            input: false,
             createDevice: createDevice1,
             beforeAppDestroy: () => {
                 events.push('beforeAppDestroy1');
@@ -395,10 +379,8 @@ describe('Phase 3 DOM — 1. CanvasLifecycleQueue (acquireCanvasApp)', () => {
 
         // Trigger config change while init1 is still pending
         const lease2 = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGL2],
             graphicsDeviceOptions: { antialias: false },
-            input: false,
             createDevice: createDevice2,
             beforeAppDestroy: () => {
                 events.push('beforeAppDestroy2');
@@ -430,10 +412,8 @@ describe('Phase 3 DOM — 1. CanvasLifecycleQueue (acquireCanvasApp)', () => {
         });
 
         const lease3 = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGL2],
             graphicsDeviceOptions: { antialias: true, powerPreference: 'high-performance' },
-            input: false,
             createDevice: createDevice3
         });
 
@@ -479,8 +459,6 @@ describe('Phase 3 DOM — 1. CanvasLifecycleQueue (acquireCanvasApp)', () => {
         });
 
         const lease = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
-            input: false,
             createDevice: () => deferred.promise,
             onAppCreated,
             beforeAppDestroy
@@ -505,8 +483,6 @@ describe('Phase 3 DOM — 1. CanvasLifecycleQueue (acquireCanvasApp)', () => {
 
         // Subsequent acquisition on same canvas works cleanly
         const leaseNext = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
-            input: false,
             createDevice: createNullDeviceFactory()
         });
         const nextApp = await leaseNext.ready;
@@ -525,9 +501,8 @@ describe('Phase 3 DOM — 2. maxPixelRatio (attachMaxPixelRatio)', () => {
         const canvas = document.createElement('canvas');
         configureCanvasDimensions(canvas, width, height);
         const device = new NullGraphicsDevice(canvas);
-        const options = buildAppOptions(standard3dPreset, { graphicsDevice: device }, null);
-        const app = new PcAppBase(canvas);
-        app.init(options);
+        const options = { graphicsDevice: device };
+        const app = new PcApplication(canvas, options);
         app.setCanvasResolution(RESOLUTION_AUTO);
         return app;
     }
@@ -621,10 +596,8 @@ describe('Phase 3 DOM — 2. maxPixelRatio (attachMaxPixelRatio)', () => {
             setWindowDevicePixelRatio(1);
             render(
                 <Application
-                    presets={standard3dPreset}
                     frameloop="demand"
                     maxPixelRatio={2}
-                    input={false}
                     createDevice={createNullDeviceFactory()}
                     onReady={onReady}
                 >
@@ -711,11 +684,11 @@ describe('Phase 3 DOM — 2. maxPixelRatio (attachMaxPixelRatio)', () => {
 });
 
 // ============================================================================
-// 3. Context Bridging (dom/bridge.tsx + <Application> / <AppBase>)
+// 3. Context Bridging (dom/bridge.tsx + <Application>)
 // ============================================================================
 
-describe('Phase 3 DOM — 3. Context Bridging (auto, explicit, disabled, StrictMode, Activity)', () => {
-    it('default (contexts={true} / omitted) auto-bridges a private outer Context and reacts to updates', async () => {
+describe('Phase 3 DOM — 3. Context Bridging (auto, StrictMode, Activity)', () => {
+    it('auto-bridges a private outer Context and reacts to updates', async () => {
         // Private Context object never passed to <Application>
         const PrivateContext = createContext('private-default');
         function PrivateProvider({ value, children }: { value: string; children: ReactNode }) {
@@ -734,13 +707,7 @@ describe('Phase 3 DOM — 3. Context Bridging (auto, explicit, disabled, StrictM
         const onReady = vi.fn();
         const view = render(
             <PrivateProvider value="alpha">
-                <Application
-                    presets={standard3dPreset}
-                    frameloop="manual"
-                    input={false}
-                    createDevice={createNullDeviceFactory()}
-                    onReady={onReady}
-                >
+                <Application frameloop="manual" createDevice={createNullDeviceFactory()} onReady={onReady}>
                     <Reader3D />
                 </Application>
             </PrivateProvider>
@@ -756,13 +723,7 @@ describe('Phase 3 DOM — 3. Context Bridging (auto, explicit, disabled, StrictM
 
         view.rerender(
             <PrivateProvider value="beta">
-                <Application
-                    presets={standard3dPreset}
-                    frameloop="manual"
-                    input={false}
-                    createDevice={createNullDeviceFactory()}
-                    onReady={onReady}
-                >
+                <Application frameloop="manual" createDevice={createNullDeviceFactory()} onReady={onReady}>
                     <Reader3D />
                 </Application>
             </PrivateProvider>
@@ -793,13 +754,7 @@ describe('Phase 3 DOM — 3. Context Bridging (auto, explicit, disabled, StrictM
         const onReady = vi.fn();
         render(
             <StrictMode>
-                <Application
-                    presets={standard3dPreset}
-                    frameloop="manual"
-                    input={false}
-                    createDevice={createNullDeviceFactory()}
-                    onReady={onReady}
-                >
+                <Application frameloop="manual" createDevice={createNullDeviceFactory()} onReady={onReady}>
                     <StrictProbe />
                 </Application>
             </StrictMode>
@@ -820,9 +775,8 @@ describe('Phase 3 DOM — 3. Context Bridging (auto, explicit, disabled, StrictM
         const canvas = document.createElement('canvas');
         configureCanvasDimensions(canvas);
         const device = new NullGraphicsDevice(canvas);
-        const options = buildAppOptions(standard3dPreset, { graphicsDevice: device }, null);
-        const app = new PcAppBase(canvas);
-        app.init(options);
+        const options = { graphicsDevice: device };
+        const app = new PcApplication(canvas, options);
         const pcRoot = createRoot(app, { frameloop: 'manual' });
 
         let activeEffectCount = 0;
@@ -847,7 +801,7 @@ describe('Phase 3 DOM — 3. Context Bridging (auto, explicit, disabled, StrictM
         }
 
         function BridgeConnector({ children }: { children: ReactNode }) {
-            const Bridge = useBridge({ contexts: true });
+            const Bridge = useBridge();
             useEffect(() => {
                 pcRoot.render(<Bridge>{children}</Bridge>);
             }, [Bridge, children]);
@@ -857,7 +811,7 @@ describe('Phase 3 DOM — 3. Context Bridging (auto, explicit, disabled, StrictM
         function Harness({ mode }: { mode: 'visible' | 'hidden' }) {
             return (
                 <Activity mode={mode}>
-                    <BridgeHost contexts={true}>
+                    <BridgeHost>
                         <BridgeConnector>
                             <SceneInsideActivity />
                         </BridgeConnector>
@@ -910,109 +864,13 @@ describe('Phase 3 DOM — 3. Context Bridging (auto, explicit, disabled, StrictM
             app.destroy();
         }
     });
-
-    it('explicit contexts={[CtxA]} bridges CtxA reactively via public use() while unlisted CtxB sees default value', async () => {
-        const CtxA = createContext('default-A');
-        const CtxB = createContext('default-B');
-        const explicitContexts = [CtxA] as const;
-
-        const snapshots: { a: string; b: string }[] = [];
-        function Reader3D() {
-            const a = useContext(CtxA);
-            const b = useContext(CtxB);
-            useEffect(() => {
-                snapshots.push({ a, b });
-            }, [a, b]);
-            return <Entity name={`a-${a}-b-${b}`} />;
-        }
-
-        const onReady = vi.fn();
-        const view = render(
-            <CtxA.Provider value="provided-A-1">
-                <CtxB.Provider value="provided-B-1">
-                    <Application
-                        presets={standard3dPreset}
-                        frameloop="manual"
-                        input={false}
-                        contexts={explicitContexts}
-                        createDevice={createNullDeviceFactory()}
-                        onReady={onReady}
-                    >
-                        <Reader3D />
-                    </Application>
-                </CtxB.Provider>
-            </CtxA.Provider>
-        );
-
-        await waitFor(() => {
-            expect(onReady).toHaveBeenCalledTimes(1);
-            expect(snapshots).toContainEqual({ a: 'provided-A-1', b: 'default-B' });
-        });
-
-        // Update both contexts: CtxA propagates reactively, CtxB stays default
-        view.rerender(
-            <CtxA.Provider value="provided-A-2">
-                <CtxB.Provider value="provided-B-2">
-                    <Application
-                        presets={standard3dPreset}
-                        frameloop="manual"
-                        input={false}
-                        contexts={explicitContexts}
-                        createDevice={createNullDeviceFactory()}
-                        onReady={onReady}
-                    >
-                        <Reader3D />
-                    </Application>
-                </CtxB.Provider>
-            </CtxA.Provider>
-        );
-
-        await waitFor(() => {
-            expect(snapshots).toContainEqual({ a: 'provided-A-2', b: 'default-B' });
-        });
-    });
-
-    it('disabled contexts={false} performs zero bridging so outer Context sees its default value', async () => {
-        const OuterCtx = createContext('outer-default');
-        const seen: string[] = [];
-
-        function Reader3D() {
-            const val = useContext(OuterCtx);
-            useEffect(() => {
-                seen.push(val);
-            }, [val]);
-            return <Entity name={`disabled-${val}`} />;
-        }
-
-        const onReady = vi.fn();
-        render(
-            <OuterCtx.Provider value="outer-provided">
-                <Application
-                    presets={standard3dPreset}
-                    frameloop="manual"
-                    input={false}
-                    contexts={false}
-                    createDevice={createNullDeviceFactory()}
-                    onReady={onReady}
-                >
-                    <Reader3D />
-                </Application>
-            </OuterCtx.Provider>
-        );
-
-        await waitFor(() => {
-            expect(onReady).toHaveBeenCalledTimes(1);
-            expect(seen).toEqual(['outer-default']);
-        });
-    });
 });
 
 // ============================================================================
-// 4. <Application fallback={...}> Suspense Bridge, holdClockUntilReady,
-//    <ApplicationWithoutCanvas>, and <AppBase> from @playcanvas/react/core
+// 4. <Application fallback={...}> Suspense Bridge and <ApplicationWithoutCanvas>
 // ============================================================================
 
-describe('Phase 3 DOM — 4. Suspense Fallback, holdClockUntilReady, ApplicationWithoutCanvas & Core AppBase', () => {
+describe('Phase 3 DOM — 4. Suspense Fallback & ApplicationWithoutCanvas', () => {
     it('renders outer DOM fallback while 3D child suspends and removes it once resolved', async () => {
         const deferred = createDeferred<string>();
 
@@ -1024,9 +882,7 @@ describe('Phase 3 DOM — 4. Suspense Fallback, holdClockUntilReady, Application
         const onReady = vi.fn();
         render(
             <Application
-                presets={standard3dPreset}
                 frameloop="manual"
-                input={false}
                 createDevice={createNullDeviceFactory()}
                 fallback={<div data-testid="poster">Loading</div>}
                 onReady={onReady}
@@ -1051,48 +907,6 @@ describe('Phase 3 DOM — 4. Suspense Fallback, holdClockUntilReady, Application
         });
     });
 
-    it('holds app.timeScale at 0 while fallback is pending with holdClockUntilReady={true} and restores to 1 on resolve', async () => {
-        const deferred = createDeferred<string>();
-
-        function SuspendingScene({ resource }: { resource: Promise<string> }) {
-            const name = use(resource);
-            return <Entity name={name} />;
-        }
-
-        const onReady = vi.fn();
-        render(
-            <Application
-                presets={standard3dPreset}
-                frameloop="manual"
-                input={false}
-                holdClockUntilReady={true}
-                createDevice={createNullDeviceFactory()}
-                fallback={<div data-testid="poster">Loading</div>}
-                onReady={onReady}
-            >
-                <SuspendingScene resource={deferred.promise} />
-            </Application>
-        );
-
-        await waitFor(() => {
-            expect(onReady).toHaveBeenCalledTimes(1);
-            expect(screen.getByTestId('poster')).toBeInTheDocument();
-        });
-
-        const app = onReady.mock.calls[0][0] as PcAppBase;
-        expect(app.timeScale).toBe(0);
-
-        await act(async () => {
-            deferred.resolve('ready-scene');
-            await flushMicrotasks();
-        });
-
-        await waitFor(() => {
-            expect(screen.queryByTestId('poster')).toBeNull();
-            expect(app.timeScale).toBe(1);
-        });
-    });
-
     it('<ApplicationWithoutCanvas canvas={canvasEl} /> mounts onto a user-supplied canvas without creating a second canvas', async () => {
         const hostDiv = document.createElement('div');
         const userCanvas = document.createElement('canvas');
@@ -1107,9 +921,7 @@ describe('Phase 3 DOM — 4. Suspense Fallback, holdClockUntilReady, Application
             const view = render(
                 <ApplicationWithoutCanvas
                     canvas={userCanvas}
-                    presets={standard3dPreset}
                     frameloop="manual"
-                    input={false}
                     createDevice={createNullDeviceFactory()}
                     onReady={onReady}
                 >
@@ -1132,48 +944,14 @@ describe('Phase 3 DOM — 4. Suspense Fallback, holdClockUntilReady, Application
             hostDiv.remove();
         }
     });
-
-    it('<AppBase> from @playcanvas/react/core mounts cleanly with splatPreset without requiring OverlayHost', async () => {
-        const onReady = vi.fn();
-        const { container } = render(
-            <AppBase
-                presets={splatPreset}
-                frameloop="manual"
-                input={false}
-                createDevice={createNullDeviceFactory()}
-                onReady={onReady}
-            >
-                <Entity name="splat-camera">
-                    <Camera />
-                </Entity>
-            </AppBase>
-        );
-
-        await waitFor(() => {
-            expect(onReady).toHaveBeenCalledTimes(1);
-        });
-
-        const app = onReady.mock.calls[0][0] as PcAppBase;
-        // Lean splatPreset registers camera + gsplat + script, NOT fullPreset physics/UI
-        expect(app.systems.camera).toBeDefined();
-        expect(app.systems.gsplat).toBeDefined();
-        expect(app.systems.script).toBeDefined();
-        expect(app.systems.rigidbody).toBeUndefined();
-        expect(app.root.findByName('splat-camera')).not.toBeNull();
-
-        // No overlay layer div rendered when OverlayHostComponent is omitted
-        const wrapper = container.firstElementChild as HTMLElement;
-        expect(wrapper.querySelectorAll('canvas')).toHaveLength(1);
-        expect(wrapper.querySelectorAll('div')).toHaveLength(0);
-    });
 });
 
 // ============================================================================
-// 5. Single-Tree <Html> & <DomPortal>
+// 5. Single-Tree <DomPortal>
 // ============================================================================
 
-describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
-    it('creates ZERO extra ReactDOM.createRoot instances for <Application>, <Html>, and <DomPortal>', async () => {
+describe('Phase 3 DOM — 5. Single-Tree <DomPortal>', () => {
+    it('creates ZERO extra ReactDOM.createRoot instances for <Application> and <DomPortal>', async () => {
         const createRootMock = vi.mocked(ReactDOMClient.createRoot);
         createRootMock.mockClear();
 
@@ -1185,25 +963,9 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
         try {
             await act(async () => {
                 domRoot.render(
-                    <Application
-                        presets={standard3dPreset}
-                        frameloop="manual"
-                        input={false}
-                        createDevice={createNullDeviceFactory()}
-                        onReady={onReady}
-                    >
+                    <Application frameloop="manual" createDevice={createNullDeviceFactory()} onReady={onReady}>
                         <Entity name="cam" position={[0, 0, 10]}>
                             <Camera />
-                        </Entity>
-                        <Entity name="anchor-1" position={[0, 0, 0]}>
-                            <Html>
-                                <span data-testid="html-1">Label 1</span>
-                            </Html>
-                        </Entity>
-                        <Entity name="anchor-2" position={[1, 0, 0]}>
-                            <Html>
-                                <span data-testid="html-2">Label 2</span>
-                            </Html>
                         </Entity>
                         <DomPortal>
                             <div data-testid="portal-1">HUD Portal</div>
@@ -1213,12 +975,10 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
             });
 
             await waitFor(() => {
-                expect(screen.getByTestId('html-1')).toBeInTheDocument();
-                expect(screen.getByTestId('html-2')).toBeInTheDocument();
                 expect(screen.getByTestId('portal-1')).toBeInTheDocument();
             });
 
-            // Exactly 1 createRoot call total (our single outer test root) — ZERO extra roots from <Application>, <Html>, or <DomPortal>
+            // Exactly 1 createRoot call total (our single outer test root) — ZERO extra roots from <Application> or <DomPortal>
             expect(createRootMock).toHaveBeenCalledTimes(1);
         } finally {
             await act(async () => {
@@ -1229,7 +989,7 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
         }
     });
 
-    it('<Html> and <DomPortal> automatically inherit outer react-dom Context without reverse bridging and update reactively', async () => {
+    it('<DomPortal> inherits outer react-dom Context and updates reactively', async () => {
         const ThemeContext = createContext('light');
 
         function ThemeBadge({ testId }: { testId: string }) {
@@ -1242,25 +1002,11 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
         const onReady = vi.fn();
 
         try {
-            // Note contexts={false}: proves <Html> & <DomPortal> live in the outer react-dom tree
-            // directly and inherit outer Contexts with ZERO reverse bridging!
             const view = render(
                 <ThemeContext.Provider value="dark">
-                    <Application
-                        presets={standard3dPreset}
-                        frameloop="manual"
-                        input={false}
-                        contexts={false}
-                        createDevice={createNullDeviceFactory()}
-                        onReady={onReady}
-                    >
+                    <Application frameloop="manual" createDevice={createNullDeviceFactory()} onReady={onReady}>
                         <Entity name="cam" position={[0, 0, 10]}>
                             <Camera />
-                        </Entity>
-                        <Entity name="labeled" position={[0, 0, 0]}>
-                            <Html>
-                                <ThemeBadge testId="html-theme" />
-                            </Html>
                         </Entity>
                         <DomPortal>
                             <ThemeBadge testId="portal-theme" />
@@ -1273,31 +1019,18 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
             );
 
             await waitFor(() => {
-                expect(screen.getByTestId('html-theme')).toHaveTextContent('dark');
                 expect(screen.getByTestId('portal-theme')).toHaveTextContent('dark');
                 expect(screen.getByTestId('custom-target-theme')).toHaveTextContent('dark');
             });
 
             expect(customTarget.querySelector('[data-testid="custom-target-theme"]')).not.toBeNull();
 
-            // Update outer ThemeContext -> both <Html> and <DomPortal> update reactively
+            // Update outer ThemeContext -> <DomPortal> updates reactively
             view.rerender(
                 <ThemeContext.Provider value="solarized">
-                    <Application
-                        presets={standard3dPreset}
-                        frameloop="manual"
-                        input={false}
-                        contexts={false}
-                        createDevice={createNullDeviceFactory()}
-                        onReady={onReady}
-                    >
+                    <Application frameloop="manual" createDevice={createNullDeviceFactory()} onReady={onReady}>
                         <Entity name="cam" position={[0, 0, 10]}>
                             <Camera />
-                        </Entity>
-                        <Entity name="labeled" position={[0, 0, 0]}>
-                            <Html>
-                                <ThemeBadge testId="html-theme" />
-                            </Html>
                         </Entity>
                         <DomPortal>
                             <ThemeBadge testId="portal-theme" />
@@ -1310,7 +1043,6 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
             );
 
             await waitFor(() => {
-                expect(screen.getByTestId('html-theme')).toHaveTextContent('solarized');
                 expect(screen.getByTestId('portal-theme')).toHaveTextContent('solarized');
                 expect(screen.getByTestId('custom-target-theme')).toHaveTextContent('solarized');
             });
@@ -1319,119 +1051,12 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
         }
     });
 
-    it('<Html> projects camera.worldToScreen onto wrapper el.style.transform on app.fire("postrender") with 0 React re-renders per frame', async () => {
-        let labelRenderCount = 0;
-        const targetEntityRef: { current: PcEntity | null } = { current: null };
-        let capturedApp: PcAppBase | null = null;
-
-        function TrackedLabel() {
-            labelRenderCount++;
-            return <span data-testid="projected-label">Pinned</span>;
-        }
-
-        function TargetHolder() {
-            const app = useApp();
-            const ref = useRef<PcEntity | null>(null);
-            useEffect(() => {
-                capturedApp = app;
-                targetEntityRef.current = ref.current;
-            }, [app]);
-
-            return (
-                <>
-                    <Entity name="main-cam" position={[0, 0, 10]}>
-                        <Camera fov={45} nearClip={0.1} farClip={100} />
-                    </Entity>
-                    <Entity ref={ref} name="moving-target" position={[0, 0, 0]}>
-                        <Html className="html-callout" center={true} zIndexRange={[100, 0]}>
-                            <TrackedLabel />
-                        </Html>
-                    </Entity>
-                </>
-            );
-        }
-
-        render(
-            <Application
-                presets={standard3dPreset}
-                frameloop="manual"
-                input={false}
-                createDevice={createNullDeviceFactory(800, 600)}
-            >
-                <TargetHolder />
-            </Application>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByTestId('projected-label')).toBeInTheDocument();
-            expect(capturedApp).not.toBeNull();
-            expect(targetEntityRef.current).not.toBeNull();
-        });
-
-        const app = capturedApp!;
-        const target = targetEntityRef.current!;
-        const camera = app.systems.camera!.cameras[0];
-        const label = screen.getByTestId('projected-label');
-        const wrapper = label.parentElement as HTMLDivElement;
-
-        expect(wrapper).toHaveClass('html-callout');
-
-        // Trigger initial postrender and snapshot React render count
-        app.fire('postrender');
-        const initialExpected = new Vec3();
-        camera.worldToScreen(target.getPosition(), initialExpected);
-        expect(wrapper.style.transform).toBe(
-            `translate3d(${initialExpected.x}px, ${initialExpected.y}px, 0) translate(-50%, -50%)`
-        );
-
-        const rendersAfterMount = labelRenderCount;
-        expect(rendersAfterMount).toBeGreaterThanOrEqual(1);
-
-        // Move entity across 5 frames and fire 'postrender' -> transform updates every frame, 0 React re-renders!
-        const positions: [number, number, number][] = [
-            [1, 0, 0],
-            [-2, 1.5, 0],
-            [0.5, -1, 2],
-            [3, 2, -5],
-            [-1, -0.5, 1]
-        ];
-        const expected = new Vec3();
-
-        for (let i = 0; i < positions.length; i++) {
-            const [x, y, z] = positions[i];
-            target.setPosition(x, y, z);
-            app.fire('postrender');
-            camera.worldToScreen(target.getPosition(), expected);
-
-            expect(wrapper.style.display).toBe('');
-            expect(wrapper.style.transform).toBe(
-                `translate3d(${expected.x}px, ${expected.y}px, 0) translate(-50%, -50%)`
-            );
-            expect(Number(wrapper.style.zIndex)).toBeGreaterThanOrEqual(0);
-            expect(Number(wrapper.style.zIndex)).toBeLessThanOrEqual(100);
-        }
-
-        // Move entity behind the camera (camera is at z=10 looking toward -Z) -> hidden via display: none
-        target.setPosition(0, 0, 20);
-        app.fire('postrender');
-        expect(wrapper.style.display).toBe('none');
-
-        // Move back in front of camera -> visible again
-        target.setPosition(0, 0, 0);
-        app.fire('postrender');
-        expect(wrapper.style.display).toBe('');
-
-        // ZERO React re-renders across all postrender ticks
-        expect(labelRenderCount).toBe(rendersAfterMount);
-    });
-
-    it('<Html> and <DomPortal> gracefully no-op without throwing inside headless createRoot(app)', async () => {
+    it('<DomPortal> no-ops without throwing inside headless createRoot(app)', async () => {
         const canvas = document.createElement('canvas');
         configureCanvasDimensions(canvas);
         const device = new NullGraphicsDevice(canvas);
-        const options = buildAppOptions(standard3dPreset, { graphicsDevice: device }, null);
-        const app = new PcAppBase(canvas);
-        app.init(options);
+        const options = { graphicsDevice: device };
+        const app = new PcApplication(canvas, options);
 
         const root = createRoot(app, { frameloop: 'manual' });
         expect(getContainerForApp(app)).toBeDefined();
@@ -1440,9 +1065,6 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
             await act(async () => {
                 root.render(
                     <Entity name="headless-host">
-                        <Html>
-                            <div data-testid="headless-html">Should not mount</div>
-                        </Html>
                         <DomPortal>
                             <div data-testid="headless-portal">Should not portal</div>
                         </DomPortal>
@@ -1452,7 +1074,6 @@ describe('Phase 3 DOM — 5. Single-Tree <Html> & <DomPortal>', () => {
             });
 
             expect(app.root.findByName('headless-host')).not.toBeNull();
-            expect(screen.queryByTestId('headless-html')).toBeNull();
             expect(screen.queryByTestId('headless-portal')).toBeNull();
 
             // Firing postrender must remain a safe no-op

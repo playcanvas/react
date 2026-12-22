@@ -1,5 +1,5 @@
 import {
-    AppBase,
+    Application,
     Asset,
     Color,
     Entity as PcEntity,
@@ -10,11 +10,11 @@ import {
     Vec3
 } from 'playcanvas';
 import type { Material as PcMaterial } from 'playcanvas';
-import { StrictMode, createElement, memo, useEffect } from 'react';
+import { StrictMode, createElement } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { PickHit, PickingBackend } from '../core.ts';
+import type { PickHit, PickingBackend } from '../index.ts';
 import {
     Collision,
     Entity,
@@ -22,21 +22,18 @@ import {
     Light,
     Model,
     Node,
-    Nodes,
-    PlayCanvasPointerEvent,
     PointerManager,
     Render,
     RigidBody,
     StandardMaterial,
-    buildAppOptions,
     configurePhysicsSystem,
-    createMockPickerBackend,
     createPortal,
     createRoot,
     ensureAmmoLoaded,
-    fullPreset,
-    loadAmmo
-} from '../core.ts';
+    loadAmmo,
+    PlayCanvasPointerEvent,
+    createMockPickerBackend
+} from '../index.ts';
 import { act, createTestRoot } from '../testing.ts';
 
 // ---------------------------------------------------------------------------
@@ -114,7 +111,7 @@ function createSyntheticGlbAsset(app: AppBase, rootName = 'Root'): SyntheticGlbR
             door.addChild(handle);
             chassis.addChild(door);
 
-            // Authored lights for <Nodes match="**[light]">
+            // Authored lights
             const headL = new PcEntity('HeadlightL', app);
             headL.addComponent('light', { type: 'point', intensity: 1.5 });
             chassis.addChild(headL);
@@ -265,8 +262,7 @@ function createPointerHarness(options?: { strictMode?: boolean; backend?: Pickin
 
     const canvas = createHeadlessCanvas(800, 600);
     const graphicsDevice = new NullGraphicsDevice(canvas as unknown as HTMLCanvasElement);
-    const app = new AppBase(canvas as unknown as HTMLCanvasElement);
-    app.init(buildAppOptions([fullPreset], { graphicsDevice }, canvas as unknown as Element));
+    const app = new Application(canvas as unknown as HTMLCanvasElement, { graphicsDevice });
 
     const manager = new PointerManager(app, canvas, {
         backend: options?.backend,
@@ -307,13 +303,13 @@ afterEach(() => {
 });
 
 // ===========================================================================
-// 1. <Model>, <Node>, <Nodes>, and createPortal
+// 1. <Model>, <Node>, and createPortal
 // ===========================================================================
 
 describe.each([
     { label: 'normal', strictMode: false },
     { label: 'StrictMode', strictMode: true }
-])('Phase 3 <Model>, <Node>, <Nodes> & createPortal ($label)', ({ label, strictMode }) => {
+])('Phase 3 <Model>, <Node> & createPortal ($label)', ({ label, strictMode }) => {
     it('instantiates GLB hierarchy in 1 commit, resolves dotted "/" paths, selects by index, and warns on ambiguous names', async () => {
         const t = createTestRoot({ strictMode });
         const glb = createSyntheticGlbAsset(t.app, `Root_${label}`);
@@ -586,64 +582,6 @@ describe.each([
         expect(paintMi.material).toBe(glb.darkPaintMaterial);
         await t.render(createElement(Scene, { variant: undefined }));
         expect(paintMi.material).toBe(glb.paintMaterial);
-
-        glb.dispose();
-        await t.unmount();
-    });
-
-    it('<Nodes match="**[light]"> portals onto matching descendants without extra sibling re-renders and cleans up on unmount', async () => {
-        const t = createTestRoot({ strictMode });
-        const glb = createSyntheticGlbAsset(t.app, `NodesRoot_${label}`);
-
-        const modelRef = { current: null as PcEntity | null };
-        let siblingCommits = 0;
-
-        const SiblingTracker = memo(function SiblingTracker() {
-            useEffect(() => {
-                siblingCommits++;
-            });
-            return null;
-        });
-
-        function Scene({ patchLights }: { patchLights: boolean }) {
-            return createElement(
-                Model,
-                { asset: glb.asset, ref: modelRef },
-                createElement(SiblingTracker),
-                patchLights
-                    ? createElement(Nodes, { match: '**[light]' }, (_entity: PcEntity, path: string) =>
-                          createElement(Entity, { name: `marker:${path}` })
-                      )
-                    : null
-            );
-        }
-
-        // First mount <Model> without <Nodes> to establish baseline sibling commit count
-        await t.render(createElement(Scene, { patchLights: false }));
-        const baselineCommits = siblingCommits;
-        expect(baselineCommits).toBeGreaterThanOrEqual(1);
-
-        // Mounting <Nodes match="**[light]"> portals onto matching descendants with ZERO extra sibling renders
-        await t.render(createElement(Scene, { patchLights: true }));
-        expect(siblingCommits).toBe(baselineCommits);
-
-        const root = modelRef.current!;
-        const headL = root.findByName('HeadlightL') as PcEntity;
-        const headR = root.findByName('HeadlightR') as PcEntity;
-        const chassis = root.findByName('Chassis') as PcEntity;
-
-        expect(headL.findByName('marker:Chassis/HeadlightL')).not.toBeNull();
-        expect(headR.findByName('marker:Chassis/HeadlightR')).not.toBeNull();
-        // Non-light nodes must NOT be matched
-        expect(chassis.children.some((c) => c.name.startsWith('marker:'))).toBe(false);
-
-        // Unmounting <Nodes> removes only portaled React children and leaves GLB lights intact
-        await t.render(createElement(Scene, { patchLights: false }));
-        expect(siblingCommits).toBe(baselineCommits);
-        expect(headL.findByName('marker:Chassis/HeadlightL')).toBeNull();
-        expect(headR.findByName('marker:Chassis/HeadlightR')).toBeNull();
-        expect(headL.light?.intensity).toBeCloseTo(1.5);
-        expect(headR.light?.intensity).toBeCloseTo(2.0);
 
         glb.dispose();
         await t.unmount();

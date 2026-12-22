@@ -84,7 +84,7 @@ export function useStoreApi(): AppStore {
     const store = useContext(StoreContext);
     if (!store) {
         throw new Error(
-            '@playcanvas/react: useStore must be used inside a PlayCanvas root (<Application>, <AppBase>, or createRoot).'
+            '@playcanvas/react: useStore must be used inside a PlayCanvas root (<Application> or createRoot).'
         );
     }
     return store;

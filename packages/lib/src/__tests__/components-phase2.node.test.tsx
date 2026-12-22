@@ -28,7 +28,6 @@ import {
     Button,
     Camera,
     Collision,
-    Component,
     Element,
     Entity,
     Environment,
@@ -58,7 +57,7 @@ import {
     useMaterial,
     usePhysics,
     useShaderMaterial
-} from '../core.ts';
+} from '../index.ts';
 import { createTestRoot } from '../testing.ts';
 
 describe.each([
@@ -154,7 +153,7 @@ describe.each([
         await t.unmount();
     });
 
-    it('<Component type="audiolistener" /> and all 19 ECS components mount cleanly', async () => {
+    it('all ECS components mount cleanly', async () => {
         const t = createTestRoot({ strictMode });
         const spriteClipRef = { current: null as SpriteAnimationClip | null };
         const spriteRef = { current: null as SpriteComponent | null };
@@ -166,7 +165,7 @@ describe.each([
             createElement(
                 Entity,
                 { name: 'ecs-showcase' },
-                createElement(Component<'audiolistener'>, { type: 'audiolistener' }),
+                createElement(AudioListener, {}),
                 createElement(Entity, { name: 'n-cam' }, createElement(Camera, { fov: 50 })),
                 createElement(
                     Entity,

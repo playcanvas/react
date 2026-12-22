@@ -3,8 +3,8 @@ import type * as pc from 'playcanvas';
 import type { Ref } from 'react';
 import { describe, expectTypeOf, it } from 'vitest';
 
-import { Camera, Component, Element, Entity, GSplat, Joint, Script, StandardMaterial } from '../core.ts';
-import type { AssetInput, ColorInput, ComponentProps, Vec2Input, Vec3Input, Vec4Input } from '../core.ts';
+import { AudioListener, Camera, Element, Entity, GSplat, Joint, Script, StandardMaterial } from '../index.ts';
+import type { AssetInput, ColorInput, ComponentProps, Vec2Input, Vec3Input, Vec4Input } from '../index.ts';
 
 class TypedMoveScript extends PcScript {
     speed = 1;
@@ -46,9 +46,9 @@ describe('Phase 2 strict TypeScript derivation (JSX + expectTypeOf)', () => {
         expectTypeOf<Vec3Input>().toExtend<ComponentProps<'joint'>['linearStiffness']>();
         expectTypeOf<ComponentProps<'joint'>['ref']>().toEqualTypeOf<Ref<pc.JointComponent> | undefined>();
 
-        // Zero-registration <Component type="audiolistener" /> & built-in JSX components
+        // Built-in JSX components
         const jsxElements = [
-            <Component key="al" type="audiolistener" enabled />,
+            <AudioListener key="al" enabled />,
             <Camera key="cam" fov={60} clearColor="#112233" rect={[0, 0, 1, 1]} />,
             <Element key="el" type="text" text="hi" anchor={[0, 0, 1, 1]} pivot={[0.5, 0.5]} />,
             <GSplat key="gs" unified />,

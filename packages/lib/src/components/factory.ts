@@ -18,14 +18,6 @@ export function createComponent<K extends pc.ComponentName>(system: K) {
     return PlayCanvasComponent;
 }
 
-/**
- * Zero-registration generic escape hatch for any built-in, future, or custom `ComponentSystem`.
- */
-export function Component<K extends pc.ComponentName>({ type, ref, ...props }: { type: K } & ComponentProps<K>) {
-    return createElement(HOST_COMPONENT as never, { ...props, __system: type, ref } as never);
-}
-Component.displayName = 'PlayCanvas(Component)';
-
 export type ResourceAttach<TParent = unknown, TResource = unknown> =
     string | ((parent: TParent, resource: TResource, node: ResourceNode) => (() => void) | void);
 

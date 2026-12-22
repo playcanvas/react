@@ -8,7 +8,7 @@ describe('SSR & zero import-time side effects', () => {
 
         // Pre-load third-party deps whose own module init does an SSR-safe
         // `typeof window !== 'undefined'` check (`playcanvas` platform.js and
-        // `its-fine`'s isomorphic layout effect), then verify `@playcanvas/react/core`
+        // `its-fine`'s isomorphic layout effect), then verify `@playcanvas/react`
         // itself touches zero DOM globals and runs zero PlayCanvas constructors.
         const pc = await import('playcanvas');
         await import('its-fine');
@@ -28,16 +28,15 @@ describe('SSR & zero import-time side effects', () => {
         }
 
         try {
-            const core = await import('../core.ts');
+            const core = await import('../index.ts');
 
             expect(typeof core.createRoot).toBe('function');
             expect(typeof core.createPortal).toBe('function');
-            expect(typeof core.composePresets).toBe('function');
             expect(core.HOST_ENTITY).toBe('pc-entity');
 
             // Zero PlayCanvas AppBase / GraphicsDevice instantiated at module import
             expect(pc.AppBase.getApplication()).toBeUndefined();
-            // Zero DOM globals read during `@playcanvas/react/core` module evaluation
+            // Zero DOM globals read during `@playcanvas/react` module evaluation
             expect(touchedDomGlobals).toEqual([]);
         } finally {
             for (const key of domKeys) {

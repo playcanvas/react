@@ -1,10 +1,8 @@
 import { Entity } from 'playcanvas';
 import type * as pc from 'playcanvas';
-import { createContext, createElement, useContext, useState, useSyncExternalStore } from 'react';
-import type { ReactNode, ReactPortal } from 'react';
+import { createElement } from 'react';
 
 import { IS_DEV, warnOnce } from '../props/env.ts';
-import { createPortal } from '../reconciler/create-root.ts';
 import { HOST_ENTITY } from '../reconciler/host-types.ts';
 import type { EntityNode, HostNode, RenderContainer } from '../reconciler/host-types.ts';
 import { findNearestEntityNode, isEntityDestroyed } from '../reconciler/node.ts';
@@ -26,14 +24,6 @@ import {
  */
 export type MaterialOverrides = Record<string, pc.Material | null | undefined>;
 
-/**
- * Matcher accepted by `<Nodes match={...}>`:
- * - `string`: path glob with optional trailing `[component]` filter (e.g. `Chassis/*`, `**[light]`, `*[render]`).
- * - `RegExp`: tested against each descendant's `/`-separated path relative to the enclosing `<Model>` or `<Node>`.
- * - `(entity, path) => boolean`: predicate invoked for each descendant in pre-order DFS.
- */
-export type NodeMatch = string | RegExp | ((entity: pc.Entity, path: string) => boolean);
-
 export interface ModelProps extends EntityProps {
     /** Loaded PlayCanvas container asset (`useModel(...)` or `useAsset(url, 'container')`). */
     asset: pc.Asset | null | undefined;
@@ -54,19 +44,6 @@ export type NodeProps = Omit<EntityProps, 'name'> &
         materialOverrides?: MaterialOverrides;
     };
 
-export interface NodesProps {
-    /** Glob pattern (with optional `[component]` filter), `RegExp`, or predicate selecting descendant entities. */
-    match: NodeMatch;
-    /** Elements portaled into every matched entity, or a render function receiving `(entity, path, index)`. */
-    children?: ReactNode | ((entity: pc.Entity, path: string, index: number) => ReactNode);
-}
-
-interface EntityScopeStore {
-    getEntity: () => pc.Entity | null;
-    setEntity: (entity: pc.Entity | null, notify?: boolean) => void;
-    subscribe: (listener: () => void) => () => void;
-}
-
 interface DescendantEntry {
     entity: pc.Entity;
     path: string;
@@ -83,21 +60,11 @@ interface ContainerResourceLike extends Partial<pc.ContainerResource> {
     _defaultMaterial?: pc.Material;
 }
 
-const EntityScopeContext = createContext<EntityScopeStore | null>(null);
-
 const objectIds = new WeakMap<object, number>();
 let nextObjectId = 1;
 
 const modelAuthoredMaterials = new WeakMap<EntityNode, Map<pc.MeshInstance, pc.Material | null>>();
 const nodeMaterialOverrides = new WeakMap<EntityNode, MaterialOverrideState>();
-
-const globMatcherCache = new Map<string, (entity: pc.Entity, path: string) => boolean>();
-const MAX_GLOB_CACHE_SIZE = 256;
-const COMPONENT_FILTER_SUFFIX_RE = /\[([a-zA-Z]{2,})\]$/;
-
-const noop = (): void => undefined;
-const noopSubscribe = (): (() => void) => noop;
-const getNullEntity = (): pc.Entity | null => null;
 
 function getObjectKey(obj: object | null | undefined, prefix: string): string {
     if (!obj) {
@@ -114,36 +81,6 @@ function getObjectKey(obj: object | null | undefined, prefix: string): string {
 function isDestroyedEntity(entity: pc.Entity): boolean {
     const internal = entity as unknown as { _destroyed?: boolean; _destroying?: boolean };
     return internal._destroyed === true || internal._destroying === true;
-}
-
-function createEntityScopeStore(): EntityScopeStore {
-    let current: pc.Entity | null = null;
-    const listeners = new Set<() => void>();
-
-    const notify = (): void => {
-        for (const listener of listeners) {
-            listener();
-        }
-    };
-
-    return {
-        getEntity: () => current,
-        setEntity(next: pc.Entity | null, shouldNotify = true): void {
-            if (current === next) {
-                return;
-            }
-            current = next;
-            if (shouldNotify && listeners.size > 0) {
-                queueMicrotask(notify);
-            }
-        },
-        subscribe(listener: () => void): () => void {
-            listeners.add(listener);
-            return () => {
-                listeners.delete(listener);
-            };
-        }
-    };
 }
 
 // ---------------------------------------------------------------------------
@@ -231,126 +168,6 @@ function findScopeRoot(parent: HostNode, container: RenderContainer): { root: pc
         return contentRoot ? { root: contentRoot, isModelRoot: true } : { root: nearest.target, isModelRoot: false };
     }
     return { root: container.rootEntity, isModelRoot: false };
-}
-
-function hasComponent(entity: pc.Entity, componentName: string): boolean {
-    const components = entity.c as unknown as Record<string, unknown> | undefined;
-    return components !== undefined && components[componentName] != null;
-}
-
-function parseGlobPattern(rawPattern: string): { glob: string; components: string[] } {
-    const components: string[] = [];
-    let glob = rawPattern.trim();
-
-    let match = COMPONENT_FILTER_SUFFIX_RE.exec(glob);
-    while (match !== null) {
-        components.push(match[1].toLowerCase());
-        glob = glob.slice(0, match.index);
-        match = COMPONENT_FILTER_SUFFIX_RE.exec(glob);
-    }
-
-    if (glob.startsWith('/')) {
-        glob = glob.slice(1);
-    }
-    if (glob.length === 0) {
-        glob = '**';
-    }
-
-    return { glob, components };
-}
-
-function globToRegExp(pattern: string): RegExp {
-    let regex = '^';
-    let i = 0;
-    const len = pattern.length;
-
-    while (i < len) {
-        const ch = pattern[i];
-        if (ch === '*') {
-            if (pattern[i + 1] === '*') {
-                while (pattern[i + 1] === '*') {
-                    i++;
-                }
-                if (pattern[i + 1] === '/') {
-                    regex += '(?:.*/)?';
-                    i += 2;
-                    continue;
-                }
-                regex += '.*';
-                i++;
-                continue;
-            }
-            regex += '[^/]*';
-            i++;
-            continue;
-        }
-        if (ch === '?') {
-            regex += '[^/]';
-            i++;
-            continue;
-        }
-        if (ch === '[') {
-            const closeIdx = pattern.indexOf(']', i + 1);
-            if (closeIdx !== -1) {
-                regex += pattern.slice(i, closeIdx + 1);
-                i = closeIdx + 1;
-                continue;
-            }
-        }
-        if ('.+^$(){}|\\[]'.includes(ch)) {
-            regex += `\\${ch}`;
-        } else {
-            regex += ch;
-        }
-        i++;
-    }
-
-    regex += '$';
-    return new RegExp(regex);
-}
-
-function compileGlobMatcher(rawPattern: string): (entity: pc.Entity, path: string) => boolean {
-    const cached = globMatcherCache.get(rawPattern);
-    if (cached !== undefined) {
-        return cached;
-    }
-
-    const { glob, components } = parseGlobPattern(rawPattern);
-    const regex = glob === '**' ? null : globToRegExp(glob);
-
-    const matcher = (entity: pc.Entity, path: string): boolean => {
-        if (regex !== null && !regex.test(path)) {
-            return false;
-        }
-        for (let i = 0; i < components.length; i++) {
-            if (!hasComponent(entity, components[i])) {
-                return false;
-            }
-        }
-        return true;
-    };
-
-    if (globMatcherCache.size >= MAX_GLOB_CACHE_SIZE) {
-        globMatcherCache.clear();
-    }
-    globMatcherCache.set(rawPattern, matcher);
-    return matcher;
-}
-
-function compileNodeMatch(match: NodeMatch): (entity: pc.Entity, path: string) => boolean {
-    if (typeof match === 'function') {
-        return match;
-    }
-    if (match instanceof RegExp) {
-        const stateful = match.global || match.sticky;
-        return (_entity, path) => {
-            if (stateful) {
-                match.lastIndex = 0;
-            }
-            return match.test(path);
-        };
-    }
-    return compileGlobMatcher(match);
 }
 
 // ---------------------------------------------------------------------------
@@ -579,15 +396,12 @@ function resolveModelEntity(
 function onModelMount(entity: pc.Entity, node: EntityNode, _container: RenderContainer): void {
     const asset = node.props.__asset as pc.Asset | null | undefined;
     const variant = node.props.__variant as string | null | undefined;
-    const scopeStore = node.props.__scopeStore as EntityScopeStore | undefined;
     const onReady = node.props.__onReady as ((e: pc.Entity, a: pc.Asset) => void) | undefined;
     const contentRoot = getModelContentRoot(entity);
 
     if (typeof variant === 'string' && variant.length > 0 && asset) {
         applyModelVariant(contentRoot, node, asset.resource as ContainerResourceLike | null | undefined, variant);
     }
-
-    scopeStore?.setEntity(contentRoot);
 
     if (onReady && asset) {
         onReady(entity, asset);
@@ -618,13 +432,8 @@ function onModelUpdate(
     );
 }
 
-function onModelUnmount(entity: pc.Entity, node: EntityNode): void {
+function onModelUnmount(_entity: pc.Entity, node: EntityNode): void {
     modelAuthoredMaterials.delete(node);
-    const scopeStore = node.props.__scopeStore as EntityScopeStore | undefined;
-    const contentRoot = getModelContentRoot(entity);
-    if (scopeStore && scopeStore.getEntity() === contentRoot) {
-        scopeStore.setEntity(null, false);
-    }
 }
 
 function getModelHostKey(asset: pc.Asset | null | undefined): string {
@@ -633,19 +442,7 @@ function getModelHostKey(asset: pc.Asset | null | undefined): string {
     return `${assetKey}:${resourceKey}`;
 }
 
-interface ModelEntityElementProps extends ModelProps {
-    scopeStore: EntityScopeStore;
-}
-
-function ModelEntityElement({
-    asset,
-    variant,
-    onReady,
-    scopeStore,
-    ref,
-    children,
-    ...entityProps
-}: ModelEntityElementProps) {
+function ModelEntityElement({ asset, variant, onReady, ref, children, ...entityProps }: ModelProps) {
     return createElement(
         HOST_ENTITY as never,
         {
@@ -655,7 +452,6 @@ function ModelEntityElement({
             __asset: asset,
             __variant: variant,
             __onReady: onReady,
-            __scopeStore: scopeStore,
             __resolveEntity: resolveModelEntity,
             __onCustomMount: onModelMount,
             __onCustomUpdate: onModelUpdate,
@@ -666,16 +462,6 @@ function ModelEntityElement({
     );
 }
 
-function ModelHost(props: ModelProps) {
-    const [scopeStore] = useState(createEntityScopeStore);
-
-    return createElement(
-        EntityScopeContext.Provider,
-        { value: scopeStore },
-        createElement(ModelEntityElement, { ...props, scopeStore })
-    );
-}
-
 /**
  * Instantiates a loaded PlayCanvas `ContainerResource` (GLB/glTF) synchronously
  * during commit and destroys the instantiated entity on unmount without unloading
@@ -683,7 +469,7 @@ function ModelHost(props: ModelProps) {
  */
 export function Model(props: ModelProps) {
     const hostKey = getModelHostKey(props.asset);
-    return createElement(ModelHost, { ...props, key: hostKey });
+    return createElement(ModelEntityElement, { ...props, key: hostKey });
 }
 Model.displayName = 'PlayCanvas(Model)';
 
@@ -783,8 +569,6 @@ function onNodeMount(entity: pc.Entity, node: EntityNode): void {
     if (overrides !== undefined) {
         reconcileMaterialOverrides(entity, node, overrides);
     }
-    const scopeStore = node.props.__scopeStore as EntityScopeStore | undefined;
-    scopeStore?.setEntity(entity);
 }
 
 function onNodeUpdate(
@@ -803,10 +587,6 @@ function onNodeUpdate(
 
 function onNodeUnmount(entity: pc.Entity, node: EntityNode, container: RenderContainer): void {
     restoreMaterialOverrides(entity, node, container);
-    const scopeStore = node.props.__scopeStore as EntityScopeStore | undefined;
-    if (scopeStore && scopeStore.getEntity() === entity) {
-        scopeStore.setEntity(null, false);
-    }
 }
 
 function getNodeTargetKey(props: NodeProps): string {
@@ -823,12 +603,8 @@ function getNodeTargetKey(props: NodeProps): string {
     return 'none';
 }
 
-type NodeEntityElementProps = NodeProps & {
-    scopeStore: EntityScopeStore;
-};
-
-function NodeEntityElement(props: NodeEntityElementProps) {
-    const { materialOverrides, scopeStore, ref, children, ...rest } = props;
+function NodeEntityElement(props: NodeProps) {
+    const { materialOverrides, ref, children, ...rest } = props;
 
     const hasTargetEntity = 'entity' in rest;
     const targetEntity = hasTargetEntity ? rest.entity : undefined;
@@ -863,7 +639,6 @@ function NodeEntityElement(props: NodeEntityElementProps) {
             __targetName: targetName,
             __targetIndex: targetIndex,
             __materialOverrides: materialOverrides,
-            __scopeStore: scopeStore,
             __resolveEntity: resolveNodeEntity,
             __onCustomMount: onNodeMount,
             __onCustomUpdate: onNodeUpdate,
@@ -871,16 +646,6 @@ function NodeEntityElement(props: NodeEntityElementProps) {
             ref
         } as never,
         children
-    );
-}
-
-function NodeHost(props: NodeProps) {
-    const [scopeStore] = useState(createEntityScopeStore);
-
-    return createElement(
-        EntityScopeContext.Provider,
-        { value: scopeStore },
-        createElement(NodeEntityElement, { ...props, scopeStore })
     );
 }
 
@@ -892,52 +657,6 @@ function NodeHost(props: NodeProps) {
  */
 export function Node(props: NodeProps) {
     const targetKey = getNodeTargetKey(props);
-    return createElement(NodeHost, { ...props, key: targetKey });
+    return createElement(NodeEntityElement, { ...props, key: targetKey });
 }
 Node.displayName = 'PlayCanvas(Node)';
-
-// ---------------------------------------------------------------------------
-// <Nodes> bulk matcher & portal component
-// ---------------------------------------------------------------------------
-
-/**
- * Resolves all descendant entities matching `match` inside the enclosing `<Model>` or `<Node>`
- * and mounts `children` into each matched entity via `createPortal`.
- */
-export function Nodes({ match, children }: NodesProps) {
-    const scopeStore = useContext(EntityScopeContext);
-
-    const rootEntity = useSyncExternalStore(
-        scopeStore ? scopeStore.subscribe : noopSubscribe,
-        scopeStore ? scopeStore.getEntity : getNullEntity,
-        getNullEntity
-    );
-
-    if (scopeStore === null) {
-        if (IS_DEV) {
-            warnOnce('nodes-outside-scope', '[@playcanvas/react] <Nodes> must be rendered inside a <Model> or <Node>.');
-        }
-        return null;
-    }
-
-    if (rootEntity === null || isDestroyedEntity(rootEntity)) {
-        return null;
-    }
-
-    const predicate = compileNodeMatch(match);
-    const descendants = collectDescendants(rootEntity);
-    const portals: ReactPortal[] = [];
-
-    for (let i = 0; i < descendants.length; i++) {
-        const entry = descendants[i];
-        if (predicate(entry.entity, entry.path)) {
-            const portalKey = getObjectKey(entry.entity, 'nodes');
-            const content =
-                typeof children === 'function' ? children(entry.entity, entry.path, portals.length) : children;
-            portals.push(createPortal(content, entry.entity, portalKey));
-        }
-    }
-
-    return portals.length > 0 ? portals : null;
-}
-Nodes.displayName = 'PlayCanvas(Nodes)';

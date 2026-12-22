@@ -1,6 +1,6 @@
 'use client';
 
-import { Camera, Entity, Script, useApp, useInvalidate } from '@playcanvas/react/core';
+import { Camera, Entity, Script, useApp, useInvalidate } from '@playcanvas/react';
 import type { Entity as PcEntity } from 'playcanvas';
 import { Vec3 } from 'playcanvas';
 // @ts-expect-error there is no type definition for the camera-controls script

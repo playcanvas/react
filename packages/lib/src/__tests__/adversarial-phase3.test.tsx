@@ -1,21 +1,10 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, NullGraphicsDevice, Vec3 } from 'playcanvas';
-import type { AppBase as PcAppBase, Entity as PcEntity, GraphicsDevice } from 'playcanvas';
+import { DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, NullGraphicsDevice } from 'playcanvas';
+import type { AppBase as PcAppBase, GraphicsDevice } from 'playcanvas';
 import { Suspense, use } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-    Camera,
-    Collision,
-    Entity,
-    RigidBody,
-    acquireCanvasApp,
-    ensureAmmoLoaded,
-    getContainerForApp,
-    splatPreset,
-    standard3dPreset
-} from '../core.ts';
-import { Application, Html } from '../index.ts';
+import { Application, Entity, acquireCanvasApp, getContainerForApp } from '../index.ts';
 
 // ---------------------------------------------------------------------------
 // Helpers (real NullGraphicsDevice + real PlayCanvas, zero vi.mock('playcanvas'))
@@ -173,7 +162,6 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
         };
 
         const lease1 = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGPU],
             graphicsDeviceOptions: { antialias: true },
             createDevice: async () => {
@@ -185,7 +173,6 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
 
         // Churn to cfg2 while init1 is still in flight
         const lease2 = acquireCanvasApp(canvas, {
-            presets: splatPreset,
             deviceTypes: [DEVICETYPE_WEBGL2],
             graphicsDeviceOptions: { antialias: false },
             createDevice: async () => {
@@ -197,7 +184,6 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
 
         // Churn to cfg3 before init1 resolves
         const lease3 = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGL2],
             graphicsDeviceOptions: { preserveDrawingBuffer: true },
             createDevice: async () => {
@@ -239,7 +225,6 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
 
         // 1. Async rejection on cfg1
         const lease1 = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGPU],
             createDevice: async () => {
                 await Promise.resolve();
@@ -252,7 +237,6 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
 
         // 2. Synchronous throw on cfg1b
         const leaseSyncThrow = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGPU],
             createDevice: () => {
                 throw new Error('Sync createDevice failure');
@@ -264,7 +248,6 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
 
         // 3. Subsequent retry with cfg2 MUST succeed cleanly
         const lease2 = acquireCanvasApp(canvas, {
-            presets: standard3dPreset,
             deviceTypes: [DEVICETYPE_WEBGL2],
             createDevice: createNullDeviceFactory()
         });
@@ -288,7 +271,6 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
 
         const { rerender, unmount } = render(
             <Application
-                presets={standard3dPreset}
                 deviceTypes={[DEVICETYPE_WEBGPU]}
                 createDevice={failingFactory}
                 onError={(e) => errors.push(e)}
@@ -305,7 +287,6 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
 
         rerender(
             <Application
-                presets={standard3dPreset}
                 deviceTypes={[DEVICETYPE_WEBGL2]}
                 createDevice={workingFactory}
                 onError={(e) => errors.push(e)}
@@ -328,231 +309,7 @@ describe('Phase 3 Adversarial (jsdom): CanvasLifecycleQueue', () => {
 // 2. APPLICATION / BRIDGE / OVERLAYS ADVERSARIAL TESTS
 // ===========================================================================
 
-describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DPR & Suspense', () => {
-    it('multiple <Html> components mounting, reordering, updating props, and unmounting leave 0 orphaned portals and cause 0 React re-renders during postrender', async () => {
-        let app: PcAppBase | null = null;
-        let labelRenderCount = 0;
-
-        function Label({ text }: { text: string }) {
-            labelRenderCount++;
-            return <span data-testid={`label-${text}`}>{text}</span>;
-        }
-
-        function Scene({
-            items,
-            appTick
-        }: {
-            items: { id: string; text: string; cls: string; pos: [number, number, number] }[];
-            appTick: number;
-        }) {
-            return (
-                <Application
-                    presets={standard3dPreset}
-                    frameloop="manual"
-                    createDevice={createNullDeviceFactory()}
-                    className={`app-tick-${appTick}`}
-                    onReady={(a) => {
-                        app = a;
-                    }}
-                >
-                    <Entity name="Cam" position={[0, 0, 5]}>
-                        <Camera />
-                    </Entity>
-                    {items.map((item) => (
-                        <Entity key={item.id} name={`ent-${item.id}`} position={item.pos}>
-                            <Html className={item.cls} style={{ color: 'rgb(255, 0, 0)' }}>
-                                <Label text={item.text} />
-                            </Html>
-                        </Entity>
-                    ))}
-                </Application>
-            );
-        }
-
-        const initialItems = [
-            { id: 'a', text: 'Alpha', cls: 'cls-a', pos: [-1, 0, 0] as [number, number, number] },
-            { id: 'b', text: 'Beta', cls: 'cls-b', pos: [0, 0, 0] as [number, number, number] },
-            { id: 'c', text: 'Gamma', cls: 'cls-c', pos: [1, 0, 0] as [number, number, number] }
-        ];
-
-        const { container, rerender, unmount } = render(<Scene items={initialItems} appTick={0} />);
-
-        await waitFor(() => {
-            expect(app).not.toBeNull();
-            expect(screen.getByTestId('label-Alpha')).toBeTruthy();
-            expect(screen.getByTestId('label-Beta')).toBeTruthy();
-            expect(screen.getByTestId('label-Gamma')).toBeTruthy();
-        });
-
-        // Fire 20 postrender ticks -> MUST trigger 0 React re-renders
-        const rendersBeforePostRender = labelRenderCount;
-        act(() => {
-            for (let i = 0; i < 20; i++) {
-                app!.fire('postrender');
-            }
-        });
-        expect(labelRenderCount).toBe(rendersBeforePostRender);
-
-        // Reorder C, A, B + update props + re-render outer <Application>
-        const reordered = [
-            { id: 'c', text: 'Gamma-2', cls: 'cls-c2', pos: [2, 0, 0] as [number, number, number] },
-            { id: 'a', text: 'Alpha-2', cls: 'cls-a2', pos: [-2, 0, 0] as [number, number, number] },
-            { id: 'b', text: 'Beta-2', cls: 'cls-b2', pos: [0, 1, 0] as [number, number, number] }
-        ];
-        rerender(<Scene items={reordered} appTick={1} />);
-
-        await waitFor(() => {
-            expect(screen.getByTestId('label-Gamma-2').parentElement?.className).toBe('cls-c2');
-            expect(screen.getByTestId('label-Alpha-2').parentElement?.className).toBe('cls-a2');
-            expect(screen.getByTestId('label-Beta-2').parentElement?.className).toBe('cls-b2');
-        });
-
-        // Remove middle item (a), then remove all items -> 0 orphaned portal DOM nodes!
-        rerender(<Scene items={[reordered[0], reordered[2]]} appTick={2} />);
-        await waitFor(() => {
-            expect(screen.queryByTestId('label-Alpha-2')).toBeNull();
-            expect(screen.getByTestId('label-Gamma-2')).toBeTruthy();
-        });
-
-        rerender(<Scene items={[]} appTick={3} />);
-        await waitFor(() => {
-            expect(screen.queryByTestId('label-Gamma-2')).toBeNull();
-            expect(screen.queryByTestId('label-Beta-2')).toBeNull();
-        });
-
-        // Verify the overlay layer div has 0 orphaned children
-        const overlayLayer = container.querySelector('canvas')?.nextElementSibling;
-        expect(overlayLayer).not.toBeNull();
-        expect(overlayLayer!.childElementCount).toBe(0);
-
-        unmount();
-        await flushMicrotasks(10);
-    });
-
-    it('<Html> with behind-camera toggle, occlude, custom offset, className, and style toggles display:none <-> restored display cleanly', async () => {
-        await ensureAmmoLoaded();
-        let app: PcAppBase | null = null;
-        let targetEntity: PcEntity | null = null;
-        let blockerEntity: PcEntity | null = null;
-
-        function Scene({
-            offset,
-            occlude,
-            styleDisplay
-        }: {
-            offset?: [number, number, number];
-            occlude: boolean;
-            styleDisplay: string;
-        }) {
-            return (
-                <Application
-                    frameloop="manual"
-                    physics={true}
-                    createDevice={createNullDeviceFactory(800, 600)}
-                    onReady={(a) => {
-                        app = a;
-                    }}
-                >
-                    <Entity name="Cam" position={[0, 0, 5]}>
-                        <Camera fov={60} nearClip={0.1} farClip={100} />
-                    </Entity>
-                    <Entity
-                        name="Blocker"
-                        position={[0, 100, 0]}
-                        ref={(e) => {
-                            blockerEntity = e;
-                        }}
-                    >
-                        <RigidBody type="static" />
-                        <Collision type="box" halfExtents={[2, 2, 0.25]} />
-                    </Entity>
-                    <Entity
-                        name="Marker"
-                        position={[0, 0, -5]}
-                        ref={(e) => {
-                            targetEntity = e;
-                        }}
-                    >
-                        <Html
-                            offset={offset}
-                            occlude={occlude}
-                            className="marker-badge"
-                            style={{ display: styleDisplay, color: 'rgb(10, 20, 30)' }}
-                        >
-                            <span data-testid="marker-inner">Tag</span>
-                        </Html>
-                    </Entity>
-                </Application>
-            );
-        }
-
-        const { rerender, unmount } = render(<Scene offset={[0, 0, 0]} occlude={true} styleDisplay="flex" />);
-
-        await waitFor(() => {
-            expect(app).not.toBeNull();
-            expect(targetEntity).not.toBeNull();
-            expect(blockerEntity).not.toBeNull();
-            expect(screen.getByTestId('marker-inner')).toBeTruthy();
-        });
-
-        const wrapper = screen.getByTestId('marker-inner').parentElement as HTMLDivElement;
-        expect(wrapper.className).toBe('marker-badge');
-        expect(wrapper.style.color).toBe('rgb(10, 20, 30)');
-
-        // Step once so camera projection matrices & physics world sync
-        act(() => {
-            app!.update(1 / 60);
-            app!.fire('postrender');
-        });
-
-        expect(wrapper.style.display).toBe('flex');
-        const transformNoOffset = wrapper.style.transform;
-        expect(transformNoOffset).toContain('translate3d(');
-
-        // Apply custom offset [0, 2, 0] -> projected transform MUST change
-        rerender(<Scene offset={[0, 2, 0]} occlude={true} styleDisplay="flex" />);
-        act(() => {
-            app!.fire('postrender');
-        });
-        expect(wrapper.style.transform).not.toBe(transformNoOffset);
-        expect(wrapper.style.display).toBe('flex');
-
-        // Move target entity BEHIND camera (camera is at z=5 looking down -Z -> z=10 is behind)
-        act(() => {
-            targetEntity!.setPosition(0, 0, 10);
-            app!.fire('postrender');
-        });
-        expect(wrapper.style.display).toBe('none');
-
-        // Updating style prop while entity is STILL behind camera must NOT un-hide it!
-        rerender(<Scene offset={[0, 2, 0]} occlude={true} styleDisplay="inline-flex" />);
-        expect(wrapper.style.display).toBe('none');
-
-        // Move target entity BACK in front of camera -> display restores to 'inline-flex'
-        act(() => {
-            targetEntity!.setPosition(0, 0, -5);
-            app!.fire('postrender');
-        });
-        expect(wrapper.style.display).toBe('inline-flex');
-
-        // Occlude test: place physics blocker directly between camera (0,0,5) and marker+offset (0,2,-5) -> midpoint (0,1,0)
-        act(() => {
-            blockerEntity!.rigidbody?.teleport(new Vec3(0, 1, 0));
-            app!.fire('postrender');
-        });
-        expect(wrapper.style.display).toBe('none');
-
-        // Move blocker away -> marker becomes visible again
-        act(() => {
-            blockerEntity!.rigidbody?.teleport(new Vec3(0, 100, 0));
-            app!.fire('postrender');
-        });
-        expect(wrapper.style.display).toBe('inline-flex');
-
-        unmount();
-        await flushMicrotasks(10);
-    });
-
+describe('Phase 3 Adversarial (jsdom): Application, Frameloop, DPR & Suspense', () => {
     it('switching <Application frameloop="demand"> <-> "always" dynamically updates scheduler, autoRender, and preserves visibilitychange pause behavior', async () => {
         let app: PcAppBase | null = null;
         let nextRafId = 1;
@@ -573,7 +330,6 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
         try {
             const { rerender, unmount } = render(
                 <Application
-                    presets={standard3dPreset}
                     frameloop="demand"
                     createDevice={createNullDeviceFactory()}
                     onReady={(a) => {
@@ -593,7 +349,6 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
             // Switch demand -> always
             rerender(
                 <Application
-                    presets={standard3dPreset}
                     frameloop="always"
                     createDevice={createNullDeviceFactory()}
                     onReady={(a) => {
@@ -621,7 +376,6 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
             // Switch always -> demand
             rerender(
                 <Application
-                    presets={standard3dPreset}
                     frameloop="demand"
                     createDevice={createNullDeviceFactory()}
                     onReady={(a) => {
@@ -653,7 +407,6 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
         try {
             const { rerender, unmount } = render(
                 <Application
-                    presets={standard3dPreset}
                     frameloop="manual"
                     maxPixelRatio={1}
                     createDevice={createNullDeviceFactory()}
@@ -674,7 +427,6 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
             // Dynamically switch maxPixelRatio 1 -> 3 while DPR is 2 => clamped to 2
             rerender(
                 <Application
-                    presets={standard3dPreset}
                     frameloop="manual"
                     maxPixelRatio={3}
                     createDevice={createNullDeviceFactory()}
@@ -701,7 +453,7 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
         }
     });
 
-    it('<Application fallback={...} holdClockUntilReady={true}> holds timeScale=0 on BOTH initial suspend AND a second later lazy suspend, and restores timeScale=1 after each', async () => {
+    it('<Application fallback={...}> shows on the initial suspend and on a later one, but not for a nested <Suspense>', async () => {
         let app: PcAppBase | null = null;
         const firstLoad = createDeferred<string>();
         const secondLoad = createDeferred<string>();
@@ -715,9 +467,7 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
         function Scene({ stage }: { stage: 'initial' | 'second' | 'nested' }) {
             return (
                 <Application
-                    presets={standard3dPreset}
                     frameloop="manual"
-                    holdClockUntilReady={true}
                     fallback={<div data-testid="app-fallback">Loading scene...</div>}
                     createDevice={createNullDeviceFactory()}
                     onReady={(a) => {
@@ -737,14 +487,13 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
 
         const { rerender, unmount } = render(<Scene stage="initial" />);
 
-        // 1. Initial suspense: fallback visible AND app.timeScale === 0
+        // 1. Initial suspense: fallback visible
         await waitFor(() => {
             expect(app).not.toBeNull();
             expect(screen.getByTestId('app-fallback')).toBeTruthy();
         });
-        expect(app!.timeScale).toBe(0);
 
-        // Resolve initial suspense -> fallback disappears AND app.timeScale === 1
+        // Resolve initial suspense -> fallback disappears
         await act(async () => {
             firstLoad.resolve('ok-1');
             await flushMicrotasks();
@@ -752,38 +501,34 @@ describe('Phase 3 Adversarial (jsdom): Application, Html Overlays, Frameloop, DP
 
         await waitFor(() => {
             expect(screen.queryByTestId('app-fallback')).toBeNull();
-            expect(app!.timeScale).toBe(1);
         });
         expect(app!.root.findByName('FirstLoaded')).not.toBeNull();
 
-        // 2. Second lazy suspense hitting <Application>'s boundary -> fallback reappears AND app.timeScale === 0
+        // 2. Second lazy suspense hitting <Application>'s boundary -> fallback reappears
         await act(async () => {
             rerender(<Scene stage="second" />);
             await flushMicrotasks();
         });
         await waitFor(() => {
             expect(screen.getByTestId('app-fallback')).toBeTruthy();
-            expect(app!.timeScale).toBe(0);
         });
 
-        // Resolve second suspense -> fallback disappears AND app.timeScale === 1
+        // Resolve second suspense -> fallback disappears
         await act(async () => {
             secondLoad.resolve('ok-2');
             await flushMicrotasks();
         });
         await waitFor(() => {
             expect(screen.queryByTestId('app-fallback')).toBeNull();
-            expect(app!.timeScale).toBe(1);
         });
         expect(app!.root.findByName('SecondLoaded')).not.toBeNull();
 
-        // 3. Nested <Suspense> boundary suspending later must NOT trigger outer fallback or freeze app.timeScale
+        // 3. Nested <Suspense> boundary suspending later must NOT trigger outer fallback
         await act(async () => {
             rerender(<Scene stage="nested" />);
             await flushMicrotasks();
         });
         expect(screen.queryByTestId('app-fallback')).toBeNull();
-        expect(app!.timeScale).toBe(1);
 
         await act(async () => {
             nestedLoad.resolve('ok-3');

@@ -20,9 +20,8 @@ import {
     HOST_SCRIPT,
     createPortal,
     getFrameLoopManager,
-    splatPreset,
     useAppEvent
-} from '../core.ts';
+} from '../index.ts';
 import { resetWarningsForTests } from '../props/env.ts';
 import { createTestRoot } from '../testing.ts';
 
@@ -319,38 +318,6 @@ describe.each([
         expect(getScriptNames(adoptedEntity)).toEqual(['preExistingScript']);
 
         await t.unmount();
-    });
-
-    it('3. throws helpful __DEV__ error naming the required preset when a ComponentSystem is missing', async () => {
-        const t = createTestRoot({ strictMode, presets: splatPreset });
-        try {
-            let lightError: unknown = null;
-            try {
-                await t.render(el(HOST_ENTITY, { name: 'missingLight' }, el(HOST_COMPONENT, { __system: 'light' })));
-            } catch (err) {
-                lightError = err;
-            }
-            expect(lightError).toBeInstanceOf(Error);
-            expect((lightError as Error).message).toContain('light');
-            expect((lightError as Error).message).toContain('standard3dPreset');
-        } finally {
-            await t.unmount();
-        }
-
-        const t2 = createTestRoot({ strictMode, presets: splatPreset });
-        try {
-            let soundError: unknown = null;
-            try {
-                await t2.render(el(HOST_ENTITY, { name: 'missingSound' }, el(HOST_COMPONENT, { __system: 'sound' })));
-            } catch (err) {
-                soundError = err;
-            }
-            expect(soundError).toBeInstanceOf(Error);
-            expect((soundError as Error).message).toContain('sound');
-            expect((soundError as Error).message).toContain('audioPreset');
-        } finally {
-            await t2.unmount();
-        }
     });
 
     it('4. prevents math aliasing on sibling Button.*Tint (refPingPong) and Collision.halfExtents (refInPlace) and defeats === guard', async () => {
