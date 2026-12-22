@@ -1,4 +1,4 @@
-import { AnimTrack, Sprite as PcSprite, Texture } from 'playcanvas';
+import { AnimTrack, Entity as PcEntity, Sprite as PcSprite, Texture } from 'playcanvas';
 import type {
     AnimComponent,
     ShaderMaterial as PcShaderMaterial,
@@ -17,11 +17,40 @@ import {
     ShaderMaterial,
     Sprite,
     StandardMaterial,
+    createPortal,
     useMaterial
 } from '../index.ts';
 import { createTestRoot } from '../testing.ts';
 
 describe('Phase 2 Audit Gate Regressions', () => {
+    it('replaces named animation layers and clips through their React keys', async () => {
+        const t = createTestRoot({ strictMode: true });
+        const anim = { current: null as AnimComponent | null };
+        const track = new AnimTrack('wave', 1, [], [], []);
+        const draw = (layer: string, clip: string) =>
+            t.render(
+                <Entity>
+                    <Anim ref={anim} activate={false}>
+                        <Anim.Layer name="Base" />
+                        <Anim.Layer name={layer}>
+                            <Anim.Clip name={clip} track={track} />
+                        </Anim.Layer>
+                    </Anim>
+                </Entity>
+            );
+        await draw('Upper', 'Wave');
+        const upper = anim.current!.findLayer('Upper')!;
+        expect(upper.states).toContain('Wave');
+        await draw('Upper', 'Point');
+        expect(anim.current!.findLayer('Upper')).toBe(upper);
+        expect(upper.states).not.toContain('Wave');
+        expect(upper.states).toContain('Point');
+        await draw('Arm', 'Point');
+        expect(anim.current!.findLayer('Upper')).toBeNull();
+        expect(anim.current!.findLayer('Arm')!.states).toContain('Point');
+        await t.unmount();
+    });
+
     it('unmounting a sibling <Anim.Clip> preserves anim.playable for remaining clips', async () => {
         const t = createTestRoot({ strictMode: true });
         const animRef = { current: null as AnimComponent | null };
@@ -213,6 +242,33 @@ describe('Phase 2 Audit Gate Regressions', () => {
         await t.unmount();
     });
 
+    it('keeps one Environment owner across portals into the same scene', async () => {
+        const t = createTestRoot({ strictMode: true });
+        const { scene } = t.app;
+        const initialExposure = scene.exposure;
+        const target = new PcEntity('portal', t.app);
+        t.app.root.addChild(target);
+        const atlas = new Texture(t.app.graphicsDevice, { width: 2, height: 2 });
+        const draw = (exposure?: number) =>
+            t.render(
+                <>
+                    <Environment exposure={2} envAtlas={atlas} />
+                    {exposure !== undefined && createPortal(<Environment exposure={exposure} />, target)}
+                </>
+            );
+        await draw();
+        for (const value of [9, 4, undefined]) {
+            await draw(value);
+            expect(scene.exposure).toBe(2);
+            expect(scene.envAtlas).toBe(atlas);
+        }
+        await t.render(null);
+        expect(scene.exposure).toBe(initialExposure);
+        expect(scene.envAtlas).not.toBe(atlas);
+        atlas.destroy();
+        await t.unmount();
+    });
+
     it('<Resource> cleanly detaches old slot and attaches new slot when attach prop changes post-mount', async () => {
         const t = createTestRoot({ strictMode: true });
         const matRef = { current: null as PcStandardMaterial | null };
@@ -242,9 +298,16 @@ describe('Phase 2 Audit Gate Regressions', () => {
         expect(matRef.current!.diffuseMap).toBe(tex);
         expect(matRef.current!.emissiveMap).toBeNull();
 
+        const material = matRef.current!;
+        const update = vi.spyOn(material, 'update');
+        await t.render(createElement(TexHost, { slot: 'diffuseMap' }));
+        expect(update).not.toHaveBeenCalled();
+
         await t.render(createElement(TexHost, { slot: 'emissiveMap' }));
+        expect(matRef.current).toBe(material);
         expect(matRef.current!.diffuseMap).toBeNull();
         expect(matRef.current!.emissiveMap).toBe(tex);
+        expect(update).toHaveBeenCalledTimes(1);
 
         tex.destroy();
         await t.unmount();

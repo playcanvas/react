@@ -73,23 +73,14 @@ export function useTexture(src: string, options?: AssetOptions): Asset {
  * `type: TEXTURETYPE_RGBP` defaults unless overridden.
  */
 export function useEnvAtlas(src: string, options?: AssetOptions): Asset {
-    const mergedOptions: AssetOptions = options?.encoding
-        ? {
-              ...options,
-              data: {
-                  mipmaps: false,
-                  ...options.data
-              }
-          }
-        : {
-              ...options,
-              data: {
-                  type: TEXTURETYPE_RGBP,
-                  mipmaps: false,
-                  ...options?.data
-              }
-          };
-    return useAsset(src, 'texture', mergedOptions);
+    return useTexture(src, {
+        ...options,
+        data: {
+            ...(!options?.encoding && { type: TEXTURETYPE_RGBP }),
+            mipmaps: false,
+            ...options?.data
+        }
+    });
 }
 
 /**

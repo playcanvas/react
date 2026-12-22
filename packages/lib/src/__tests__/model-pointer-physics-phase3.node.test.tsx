@@ -1025,6 +1025,36 @@ describe('Phase 3 PointerManager', () => {
         await h.unmount();
     });
 
+    it.each(['pointerleave', 'pointercancel'] as const)(
+        'releases hover state on %s even if a new pointer reuses the ID during a pick',
+        async (end) => {
+            let finish!: (hit: PickHit) => void;
+            const pending = new Promise<PickHit>((resolve) => {
+                finish = resolve;
+            });
+            const backend = createMockPicker(() => pending);
+            const h = createPointerHarness({ backend });
+            const moves: number[] = [];
+            const event = { pointerId: 17, pointerType: 'touch', clientX: 10, clientY: 20 };
+
+            try {
+                await h.render(<Entity onPointerMove={(e) => moves.push(e.clientX)} />);
+                const hit = { entity: h.app.root.children[0] as PcEntity };
+                const first = h.manager.handleDomEvent('pointermove', event);
+                const leave = h.manager.handleDomEvent(end, event);
+                const next = h.manager.handleDomEvent('pointermove', { ...event, clientX: 30 });
+                finish(hit);
+                await Promise.all([first, leave, next]);
+
+                expect(moves).toEqual([10, 30]);
+                await h.manager.handleDomEvent(end, event);
+                expect(h.manager['_pointers'].size).toBe(0);
+            } finally {
+                await h.unmount();
+            }
+        }
+    );
+
     it('delivers a slow hover pick while the pointer moves on, and only the last move waits', async () => {
         interface DeferredPick {
             readonly x: number;
@@ -1090,6 +1120,102 @@ describe('Phase 3 PointerManager', () => {
 // ===========================================================================
 
 describe('Phase 3 PhysicsTransaction & Real sync-ammo', () => {
+    it('applies the latest queued props, restores removals and rebuilds only changed shapes', async () => {
+        await ensureAmmoLoaded();
+        const t = createTestRoot({ strictMode: true, frameloop: 'demand' });
+        const queue = t.container.physics!;
+        const scene = (radius: number, mass?: number, friction?: number, enabled = true) => (
+            <Entity name="ball">
+                <Collision type="sphere" radius={radius} enabled={enabled} />
+                <RigidBody type="dynamic" mass={mass} friction={friction} />
+            </Entity>
+        );
+        try {
+            await t.render(scene(1, 2, 0.1));
+            const ball = t.app.root.findByName('ball') as PcEntity;
+            const rebuild = vi.spyOn(t.app.systems.collision!, 'recreatePhysicalShapes');
+            const enqueue = vi.spyOn(queue, 'enqueueUpdate');
+            await t.rerender(scene(1, 2, 0.1));
+            expect(enqueue).not.toHaveBeenCalled();
+            await t.rerender(scene(1, 2, 0.1, false));
+            expect(ball.collision!.enabled).toBe(false);
+            await t.rerender(scene(1, 2, 0.1));
+            expect(rebuild).not.toHaveBeenCalled();
+            enqueue.mockClear();
+
+            // Hold two updates in one transaction to exercise remove → write and write → remove.
+            const pause = vi.spyOn(queue, 'flush').mockReturnValue(undefined);
+            await t.rerender(scene(2, 5));
+            await t.rerender(scene(3, undefined, 0.7));
+            expect(ball.rigidbody!.mass).toBe(2);
+            expect(ball.collision!.radius).toBe(1);
+            // A custom queue may retain the original key lists until its own flush.
+            expect(
+                enqueue.mock.calls
+                    .filter(([node]) => node.system === 'rigidbody')
+                    .map(([, changed, removed]) => [changed, removed])
+            ).toEqual([
+                [['mass'], ['friction']],
+                [['friction'], ['mass']]
+            ]);
+            pause.mockRestore();
+            queue.flush();
+
+            expect(ball.rigidbody!.mass).toBe(1);
+            expect(ball.rigidbody!.friction).toBeCloseTo(0.7);
+            expect(ball.collision!.radius).toBe(3);
+            expect(rebuild).toHaveBeenCalledTimes(1);
+            t.stepFrame(1 / 60, false);
+        } finally {
+            vi.restoreAllMocks();
+            await t.unmount();
+        }
+    });
+
+    it('discards queued edits if an external owner replaces the component before flush', async () => {
+        await ensureAmmoLoaded();
+        const t = createTestRoot();
+        const queue = t.container.physics!;
+        const scene = (radius: number) => (
+            <Entity name="trigger">
+                <Collision type="sphere" radius={radius} />
+            </Entity>
+        );
+        try {
+            await t.render(scene(1));
+            const trigger = t.app.root.findByName('trigger') as PcEntity;
+            const pause = vi.spyOn(queue, 'flush').mockReturnValue(undefined);
+            await t.rerender(scene(3));
+            pause.mockRestore();
+            trigger.removeComponent('collision');
+            const replacement = trigger.addComponent('collision', { type: 'sphere', radius: 5 })!;
+            const rebuild = vi.spyOn(t.app.systems.collision!, 'recreatePhysicalShapes');
+            queue.flush();
+            expect(rebuild).not.toHaveBeenCalled();
+            expect(replacement.radius).toBe(5);
+            await t.rerender(<Entity name="trigger" />);
+            expect(trigger.collision).toBe(replacement);
+        } finally {
+            vi.restoreAllMocks();
+            await t.unmount();
+        }
+    });
+
+    it('shares in-flight Ammo loads and lets a failed factory retry', async () => {
+        const ammo = await ensureAmmoLoaded();
+        const factory = vi.fn().mockRejectedValueOnce(new Error('failed load')).mockResolvedValue(ammo);
+        const failed = loadAmmo({ ammo: factory });
+        expect(loadAmmo()).toBe(failed);
+        await expect(failed).rejects.toThrow('failed load');
+
+        const retry = loadAmmo({ ammo: factory });
+        expect(ensureAmmoLoaded()).toBe(retry);
+        await expect(retry).resolves.toBe(ammo);
+        expect(loadAmmo({ ammo: factory })).toBe(retry);
+        expect(loadAmmo({ ammo })).toBe(retry);
+        expect(factory).toHaveBeenCalledTimes(2);
+    });
+
     it('loadAmmo() / ensureAmmoLoaded() loads real sync-ammo once, reuses globalThis.Ammo singleton, and never deletes it', async () => {
         const ammo1 = await loadAmmo();
         const ammo2 = await ensureAmmoLoaded();

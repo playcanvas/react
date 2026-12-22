@@ -7,7 +7,7 @@ import { IS_DEV, warnOnce } from '../props/env.ts';
 import { propValuesEqual } from '../props/equality.ts';
 import { coerceAssetId } from '../props/math.ts';
 import { HOST_SUBITEM } from '../reconciler/host-types.ts';
-import type { SubItemAdapter, SubItemNode } from '../reconciler/host-types.ts';
+import type { SubItemAdapter } from '../reconciler/host-types.ts';
 import { workaroundDetachSoundSlotAssetListener } from '../runtime/playcanvas-workarounds.ts';
 import type { AssetInput } from '../types/props.ts';
 
@@ -25,6 +25,9 @@ export interface SoundSlotProps {
     volume?: number;
     ref?: Ref<pc.SoundSlot>;
 }
+
+// PlayCanvas checks overlap before propagating startTime and duration to existing instances.
+const SLOT_KEYS = ['volume', 'pitch', 'loop', 'overlap', 'startTime', 'duration'] as const;
 
 function attachSoundSlot(parent: unknown, props: Record<string, unknown>): pc.SoundSlot | null {
     if (!(parent instanceof SoundComponent)) {
@@ -53,26 +56,11 @@ function attachSoundSlot(parent: unknown, props: Record<string, unknown>): pc.So
     if (assetId != null) {
         options.asset = assetId;
     }
-    if (props.autoPlay !== undefined) {
-        options.autoPlay = Boolean(props.autoPlay);
-    }
-    if (props.loop !== undefined) {
-        options.loop = Boolean(props.loop);
-    }
-    if (props.overlap !== undefined) {
-        options.overlap = Boolean(props.overlap);
-    }
-    if (typeof props.pitch === 'number') {
-        options.pitch = props.pitch;
-    }
-    if (typeof props.startTime === 'number') {
-        options.startTime = props.startTime;
-    }
-    if (typeof props.duration === 'number') {
-        options.duration = props.duration;
-    }
-    if (typeof props.volume === 'number') {
-        options.volume = props.volume;
+    if (props.autoPlay !== undefined) options.autoPlay = Boolean(props.autoPlay);
+    for (const key of SLOT_KEYS) {
+        if (props[key] === undefined) continue;
+        if (key === 'loop' || key === 'overlap') options[key] = Boolean(props[key]);
+        else if (typeof props[key] === 'number') options[key] = props[key];
     }
 
     return parent.addSlot(name, options) ?? null;
@@ -94,47 +82,23 @@ function updateSoundSlot(
     item: unknown,
     parent: unknown,
     prevProps: Record<string, unknown>,
-    nextProps: Record<string, unknown>,
-    node: SubItemNode
+    nextProps: Record<string, unknown>
 ): boolean {
     if (!(parent instanceof SoundComponent)) {
         return false;
     }
 
     const slot = item as pc.SoundSlot;
-    const prevName = typeof prevProps.name === 'string' && prevProps.name.length > 0 ? prevProps.name : 'Untitled';
-    const nextName = typeof nextProps.name === 'string' && nextProps.name.length > 0 ? nextProps.name : 'Untitled';
-
-    if (prevName !== nextName) {
-        detachSoundSlot(slot, parent);
-        node.target = attachSoundSlot(parent, nextProps);
-        return true;
-    }
-
     let mutated = false;
 
-    if (!propValuesEqual(prevProps.volume, nextProps.volume)) {
-        slot.volume = typeof nextProps.volume === 'number' ? nextProps.volume : 1;
-        mutated = true;
-    }
-    if (!propValuesEqual(prevProps.pitch, nextProps.pitch)) {
-        slot.pitch = typeof nextProps.pitch === 'number' ? nextProps.pitch : 1;
-        mutated = true;
-    }
-    if (!propValuesEqual(prevProps.loop, nextProps.loop)) {
-        slot.loop = Boolean(nextProps.loop);
-        mutated = true;
-    }
-    if (!propValuesEqual(prevProps.overlap, nextProps.overlap)) {
-        slot.overlap = Boolean(nextProps.overlap);
-        mutated = true;
-    }
-    if (!propValuesEqual(prevProps.startTime, nextProps.startTime)) {
-        slot.startTime = typeof nextProps.startTime === 'number' ? nextProps.startTime : 0;
-        mutated = true;
-    }
-    if (!propValuesEqual(prevProps.duration, nextProps.duration)) {
-        slot.duration = typeof nextProps.duration === 'number' ? nextProps.duration : 0;
+    for (const key of SLOT_KEYS) {
+        if (propValuesEqual(prevProps[key], nextProps[key])) continue;
+        if (key === 'loop' || key === 'overlap') {
+            slot[key] = Boolean(nextProps[key]);
+        } else {
+            const fallback = key === 'volume' || key === 'pitch' ? 1 : 0;
+            slot[key] = typeof nextProps[key] === 'number' ? nextProps[key] : fallback;
+        }
         mutated = true;
     }
 
@@ -143,8 +107,8 @@ function updateSoundSlot(
     if (prevAutoPlay !== nextAutoPlay) {
         if (IS_DEV) {
             warnOnce(
-                `subitem:sound-slot:autoplay:${nextName}`,
-                `@playcanvas/react: Changing "autoPlay" on <Sound.Slot name="${nextName}"> after mount does not start or stop playback. ` +
+                `subitem:sound-slot:autoplay:${slot.name}`,
+                `@playcanvas/react: Changing "autoPlay" on <Sound.Slot name="${slot.name}"> after mount does not start or stop playback. ` +
                     `Use a ref to call slot.play() / slot.stop() imperatively.`
             );
         }

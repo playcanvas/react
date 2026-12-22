@@ -255,47 +255,10 @@ export function useAppEvent(event: string, callback: (...args: any[]) => void): 
     }, [callback]);
 
     useLayoutEffect(() => {
-        const trampoline = function (
-            a1?: unknown,
-            a2?: unknown,
-            a3?: unknown,
-            a4?: unknown,
-            a5?: unknown,
-            a6?: unknown,
-            a7?: unknown,
-            a8?: unknown
-        ): void {
-            const fn = cbRef.current;
-            switch (arguments.length) {
-                case 0:
-                    fn();
-                    break;
-                case 1:
-                    fn(a1);
-                    break;
-                case 2:
-                    fn(a1, a2);
-                    break;
-                case 3:
-                    fn(a1, a2, a3);
-                    break;
-                case 4:
-                    fn(a1, a2, a3, a4);
-                    break;
-                case 5:
-                    fn(a1, a2, a3, a4, a5);
-                    break;
-                case 6:
-                    fn(a1, a2, a3, a4, a5, a6);
-                    break;
-                case 7:
-                    fn(a1, a2, a3, a4, a5, a6, a7);
-                    break;
-                default:
-                    fn(a1, a2, a3, a4, a5, a6, a7, a8);
-                    break;
-            }
-        };
+        function trampoline(): void {
+            // eslint-disable-next-line prefer-rest-params -- Forward the engine arguments without a rest array per frame.
+            Reflect.apply(cbRef.current, undefined, arguments);
+        }
 
         app.on(event, trampoline);
         return () => {

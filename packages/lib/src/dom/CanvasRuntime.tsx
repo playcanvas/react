@@ -1,6 +1,6 @@
 import type { AppBase } from 'playcanvas';
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { configureDecoders } from '../assets/decoders.ts';
 import type { DecoderConfig } from '../assets/decoders.ts';
@@ -10,7 +10,6 @@ import { acquireCanvasApp, computeCanvasConfigKey } from '../runtime/canvas-life
 import type { CanvasAppConfig } from '../runtime/canvas-lifecycle.ts';
 import { attachMaxPixelRatio } from '../runtime/max-pixel-ratio.ts';
 import type { MaxPixelRatioHandle } from '../runtime/max-pixel-ratio.ts';
-import { PhysicsTransaction } from '../runtime/physics.ts';
 import type { PhysicsConfig } from '../runtime/physics.ts';
 import { PointerManager } from '../runtime/pointer.ts';
 import type { FrameloopMode } from '../runtime/types.ts';
@@ -43,20 +42,16 @@ export interface SceneProps {
     children?: ReactNode;
 }
 
-export interface CanvasRuntimeProps extends SceneProps {
-    canvas: HTMLCanvasElement | null;
+interface CanvasRuntimeProps extends SceneProps {
+    canvas: HTMLCanvasElement | RefObject<HTMLCanvasElement | null> | null;
     overlayStore: OverlayStore;
     onPending: (pending: boolean) => void;
 }
 
 interface ActiveSession {
-    app: AppBase;
     root: PlayCanvasRoot;
     dprHandle: MaxPixelRatioHandle;
     resizeObserver: ResizeObserver | null;
-    /** What the root last rendered, so that startup does not render the same tree twice. */
-    rendered: { Bridge: BridgeComponent; children: ReactNode } | null;
-    disposed: boolean;
 }
 
 function FallbackSignal({ onPending }: { onPending: (pending: boolean) => void }): null {
@@ -71,17 +66,13 @@ function FallbackSignal({ onPending }: { onPending: (pending: boolean) => void }
 }
 
 function renderScene(
-    session: ActiveSession,
+    root: PlayCanvasRoot,
     overlayStore: OverlayStore,
     Bridge: BridgeComponent,
     onPending: (pending: boolean) => void,
     children: ReactNode
 ): void {
-    if (session.rendered?.Bridge === Bridge && session.rendered.children === children) {
-        return;
-    }
-    session.rendered = { Bridge, children };
-    session.root.render(
+    root.render(
         <OverlayStoreContext.Provider value={overlayStore}>
             <Bridge>
                 <Suspense fallback={<FallbackSignal onPending={onPending} />}>{children}</Suspense>
@@ -91,171 +82,125 @@ function renderScene(
 }
 
 /** Creates the app on `canvas` and renders `children` into it through the PlayCanvas reconciler. */
-export function CanvasRuntime(props: CanvasRuntimeProps): null {
-    const {
-        canvas,
-        overlayStore,
-        onPending,
-        frameloop = 'always',
-        physics,
-        decoders,
-        deviceTypes,
-        graphicsDeviceOptions,
-        maxPixelRatio,
-        children
-    } = props;
-
+export function CanvasRuntime({
+    canvas,
+    overlayStore,
+    onPending,
+    children,
+    frameloop = 'always',
+    maxPixelRatio,
+    decoders,
+    onReady,
+    onError,
+    ...config
+}: CanvasRuntimeProps): null {
     const Bridge = useBridge();
     const sessionRef = useRef<ActiveSession | null>(null);
-    const [sessionVersion, setSessionVersion] = useState(0);
     const [sceneError, setSceneError] = useState<{ error: unknown } | null>(null);
-    const latestRef = useRef({ props, Bridge });
-
-    useLayoutEffect(() => {
-        latestRef.current = { props, Bridge };
-    });
 
     useEffect(() => {
-        if (decoders) {
-            configureDecoders(decoders);
-        }
+        if (decoders) configureDecoders(decoders);
     }, [decoders]);
 
-    const configKey = computeCanvasConfigKey({ deviceTypes, graphicsDeviceOptions, physics });
+    const reportSceneError = useEffectEvent((error: unknown) => {
+        if (onError) onError(error);
+        else setSceneError({ error });
+    });
 
-    useEffect(() => {
-        if (!canvas) {
-            return;
+    // A device can take several renders to become ready. Read committed settings at that point.
+    const start = useEffectEvent((app: AppBase, element: HTMLCanvasElement) => {
+        const root = createRoot(app, {
+            frameloop,
+            strictMode: isStrictBridge(Bridge),
+            pointer: new PointerManager(app, element),
+            onUncaughtError: (error) => reportSceneError(error)
+        });
+        if (config.physics) root.store.setState({ physicsReady: true });
+
+        const dprHandle = attachMaxPixelRatio(app, maxPixelRatio, (dpr) => {
+            root.store.setState({ dpr });
+            root.container.scheduler.invalidate(1);
+        });
+        let resizeObserver: ResizeObserver | null = null;
+        if (typeof ResizeObserver === 'function') {
+            resizeObserver = new ResizeObserver(() => {
+                // Not `resizeCanvas()`: it ignores its arguments and fits the canvas to the window
+                app.updateCanvasSize();
+                root.store.setState({ size: { width: element.clientWidth, height: element.clientHeight } });
+            });
+            resizeObserver.observe(element);
         }
 
-        const initial = latestRef.current.props;
-        let cancelled = false;
-        let session: ActiveSession | null = null;
+        sessionRef.current = { root, dprHandle, resizeObserver };
+        renderScene(root, overlayStore, Bridge, onPending, children);
 
-        const disposeSession = (): void => {
-            if (!session || session.disposed) {
-                return;
-            }
-            session.disposed = true;
-            session.resizeObserver?.disconnect();
-            session.dprHandle.dispose();
-            session.root.unmount();
-        };
+        if (!startedApps.has(app)) {
+            startedApps.add(app);
+            app.start();
+        } else if (frameloop === 'always' && app.frameRequestId == null) {
+            app.requestAnimationFrame();
+        }
 
-        const lease = acquireCanvasApp(canvas, {
-            deviceTypes: initial.deviceTypes,
-            graphicsDeviceOptions: initial.graphicsDeviceOptions,
-            createDevice: initial.createDevice,
-            physics: initial.physics,
+        onReady?.(app);
+    });
+
+    const reportStartError = useEffectEvent((error: unknown) => {
+        if (onError) onError(error);
+        else console.error(error);
+    });
+
+    const configKey = computeCanvasConfigKey(config);
+    const getConfig = useEffectEvent(() => config);
+    useEffect(() => {
+        const element = canvas && 'current' in canvas ? canvas.current : canvas;
+        if (!element) return;
+
+        let disposed = false;
+        function dispose(): void {
+            if (disposed) return;
+            disposed = true;
+            const session = sessionRef.current;
+            sessionRef.current = null;
+            onPending(false);
+            session?.resizeObserver?.disconnect();
+            session?.dprHandle.dispose();
+            session?.root.unmount();
+        }
+
+        const lease = acquireCanvasApp(element, {
+            ...getConfig(),
             manageMaxPixelRatio: false,
-            beforeAppDestroy: disposeSession
+            beforeAppDestroy: dispose
         });
-
         lease.ready.then(
             (app) => {
-                if (cancelled) {
-                    return;
-                }
-
-                const { props: current, Bridge: currentBridge } = latestRef.current;
-                const mode = current.frameloop ?? 'always';
-
-                const root = createRoot(app, {
-                    frameloop: mode,
-                    strictMode: isStrictBridge(currentBridge),
-                    physics: new PhysicsTransaction(app),
-                    pointer: new PointerManager(app, canvas),
-                    onUncaughtError: (error) => {
-                        const { onError } = latestRef.current.props;
-                        if (onError) {
-                            onError(error);
-                        } else {
-                            setSceneError({ error });
-                        }
-                    }
-                });
-
-                if (current.physics) {
-                    root.store.setState({ physicsReady: true });
-                }
-
-                const dprHandle = attachMaxPixelRatio(app, current.maxPixelRatio, (dpr) => {
-                    root.store.setState({ dpr });
-                    root.container.scheduler.invalidate(1);
-                });
-
-                let resizeObserver: ResizeObserver | null = null;
-                if (typeof ResizeObserver === 'function') {
-                    resizeObserver = new ResizeObserver(() => {
-                        // Not `resizeCanvas()`: it ignores its arguments and fits the canvas to the window
-                        app.updateCanvasSize();
-                        root.store.setState({ size: { width: canvas.clientWidth, height: canvas.clientHeight } });
-                    });
-                    resizeObserver.observe(canvas);
-                }
-
-                session = { app, root, dprHandle, resizeObserver, rendered: null, disposed: false };
-                renderScene(session, overlayStore, currentBridge, onPending, current.children);
-
-                if (!startedApps.has(app) && typeof app.start === 'function') {
-                    startedApps.add(app);
-                    app.start();
-                } else if (mode === 'always') {
-                    const internalApp = app as { frameRequestId?: number | null; requestAnimationFrame?: () => void };
-                    if (internalApp.frameRequestId == null && typeof internalApp.requestAnimationFrame === 'function') {
-                        internalApp.requestAnimationFrame();
-                    }
-                }
-
-                sessionRef.current = session;
-                setSessionVersion((v) => v + 1);
-                current.onReady?.(app);
+                if (!disposed) start(app, element);
             },
-            (err: unknown) => {
-                if (cancelled) {
-                    return;
-                }
-                const { onError } = latestRef.current.props;
-                if (onError) {
-                    onError(err);
-                } else {
-                    console.error(err);
-                }
+            (error: unknown) => {
+                if (!disposed) reportStartError(error);
             }
         );
 
         return () => {
-            cancelled = true;
-            onPending(false);
-            disposeSession();
-            if (sessionRef.current === session) {
-                sessionRef.current = null;
-            }
+            dispose();
             lease.release();
         };
-    }, [canvas, configKey, overlayStore, onPending]);
+    }, [canvas, configKey, onPending]);
 
     useEffect(() => {
         const session = sessionRef.current;
-        if (session && !session.disposed) {
-            renderScene(session, overlayStore, Bridge, onPending, children);
-        }
-    }, [sessionVersion, overlayStore, Bridge, onPending, children]);
+        if (session) renderScene(session.root, overlayStore, Bridge, onPending, children);
+    }, [overlayStore, Bridge, onPending, children]);
 
     useEffect(() => {
-        const session = sessionRef.current;
-        if (session && !session.disposed) {
-            session.root.container.scheduler.setMode(frameloop);
-            session.root.store.setState({ frameloop });
-        }
-    }, [sessionVersion, frameloop]);
+        const root = sessionRef.current?.root;
+        root?.container.scheduler.setMode(frameloop);
+        root?.store.setState({ frameloop });
+    }, [frameloop]);
 
     useEffect(() => {
-        const session = sessionRef.current;
-        if (session && !session.disposed) {
-            session.dprHandle.update(maxPixelRatio);
-        }
-    }, [sessionVersion, maxPixelRatio]);
+        sessionRef.current?.dprHandle.update(maxPixelRatio);
+    }, [maxPixelRatio]);
 
     if (sceneError) {
         throw sceneError.error;

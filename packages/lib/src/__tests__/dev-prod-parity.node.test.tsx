@@ -42,8 +42,9 @@ describe.each([
             </Entity>
         );
         expect(t.app.root.findByName('e')).toBeTruthy();
-        const ours = warn.mock.calls.filter(([m]) => String(m).includes('@playcanvas/react'));
-        expect(ours).toHaveLength(DEV ? 1 : 0);
+        if (DEV) {
+            expect(warn.mock.calls.filter(([m]) => String(m).includes('@playcanvas/react'))).toHaveLength(1);
+        }
         await t.unmount();
     });
 

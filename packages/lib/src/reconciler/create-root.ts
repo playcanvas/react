@@ -10,14 +10,8 @@ import { FrameScheduler } from '../runtime/scheduler.ts';
 import { createAppStore, StoreContext } from '../runtime/store.ts';
 import type { FrameloopMode } from '../runtime/types.ts';
 
-import { HOST_ENTITY } from './host-types.ts';
-import type {
-    EntityNode,
-    PhysicsQueueLike,
-    PlayCanvasRoot,
-    PointerRegistryLike,
-    RenderContainer
-} from './host-types.ts';
+import type { PhysicsQueueLike, PlayCanvasRoot, PointerRegistryLike, RenderContainer } from './host-types.ts';
+import { createEntityNode } from './node.ts';
 import { flushSync as reconcilerFlushSync, reconciler } from './reconciler.ts';
 
 export interface RootErrorInfo {
@@ -45,28 +39,6 @@ const noop = (): void => undefined;
 const containerByApp = new WeakMap<AppBase, RenderContainer>();
 const containerByRootEntity = new WeakMap<GraphNode, RenderContainer>();
 const portalContainers = new WeakMap<Entity, RenderContainer>();
-
-function createAdoptedRootNode(entity: Entity): EntityNode {
-    return {
-        kind: HOST_ENTITY,
-        descriptorKey: 'entity',
-        target: entity,
-        parent: null,
-        children: [],
-        props: {},
-        mounted: true,
-        container: null,
-        defaults: null,
-        hiddenByActivity: false,
-        userEnabled: true,
-        owned: false,
-        componentOwners: new Map(),
-        scriptOwners: new Map(),
-        ownsScriptComponent: false,
-        scriptRefCount: 0,
-        pointerHandlers: null
-    };
-}
 
 /**
  * Returns the active RenderContainer registered for an AppBase, if any.
@@ -107,7 +79,7 @@ export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayC
     const onCaughtError = options.onCaughtError ?? reconciler.defaultOnCaughtError;
     const onRecoverableError = options.onRecoverableError ?? reconciler.defaultOnRecoverableError;
 
-    const rootNode = createAdoptedRootNode(app.root);
+    const rootNode = createEntityNode({}, app.root);
     const container: RenderContainer = {
         app,
         rootEntity: app.root,
@@ -212,22 +184,13 @@ export function createPortal(children: ReactNode, targetEntity: Entity, key?: st
 
     let portalContainer = portalContainers.get(targetEntity);
     if (!portalContainer || portalContainer.scheduler !== parentContainer.scheduler) {
-        const rootNode = createAdoptedRootNode(targetEntity);
+        const rootNode = createEntityNode({}, targetEntity);
         portalContainer = {
-            app: parentContainer.app,
+            ...parentContainer,
             rootEntity: targetEntity,
             rootNode,
             isPortal: true,
-            scheduler: parentContainer.scheduler,
-            physics: parentContainer.physics,
-            pointer: parentContainer.pointer,
-            deviceTracker: parentContainer.deviceTracker,
-            singletons: parentContainer.singletons,
-            pendingActivations: parentContainer.pendingActivations,
-            dirtyResources: parentContainer.dirtyResources,
-            destroyedEntities: parentContainer.destroyedEntities,
-            store: parentContainer.store,
-            reportError: parentContainer.reportError,
+            // Queues are shared by reference. Forward the two scalar commit flags as well.
             get mutatedInCommit(): boolean {
                 return parentContainer.mutatedInCommit;
             },

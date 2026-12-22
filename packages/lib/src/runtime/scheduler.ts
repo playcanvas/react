@@ -1,10 +1,11 @@
-import type { AppBase, AssetRegistry, GraphicsDevice } from 'playcanvas';
+import type { AppBase } from 'playcanvas';
 
 import type { FrameSchedulerOptions, FrameloopMode, SchedulerLike } from './types.ts';
 
 type TickFn = AppBase['tick'];
 type RequestAnimationFrameMethod = () => void;
 
+const INPUT_EVENTS = ['pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove', 'keydown'];
 const PASSIVE_LISTENER_OPTIONS: AddEventListenerOptions = { passive: true };
 
 function hasRaf(): boolean {
@@ -30,11 +31,8 @@ export class FrameScheduler implements SchedulerLike {
     private _inNativeTick = false;
     private _disposed = false;
 
-    private _demandListenersAttached = false;
     private _visibilityListenerAttached = false;
-    private _attachedDevice: GraphicsDevice | null = null;
-    private _attachedAssets: AssetRegistry | null = null;
-    private _attachedCanvas: EventTarget | null = null;
+    private _releaseDemandListeners?: () => void;
 
     constructor(app: AppBase, options?: FrameSchedulerOptions) {
         this._app = app;
@@ -132,7 +130,7 @@ export class FrameScheduler implements SchedulerLike {
         this._mode = mode;
 
         if (prevMode === 'demand') {
-            this._detachDemandListeners();
+            this._releaseDemandListeners?.();
         }
 
         if (mode === 'always') {
@@ -148,7 +146,7 @@ export class FrameScheduler implements SchedulerLike {
             this._app.autoRender = false;
             this._cancelRaf();
             this._attachDemandListeners();
-            if ((this._pendingFrames > 0 || this._app.renderNextFrame) && !this._isPaused() && !this._inNativeTick) {
+            if (this._needsFrame() && !this._isPaused() && !this._inNativeTick) {
                 this._scheduleRaf();
             }
         } else {
@@ -181,7 +179,7 @@ export class FrameScheduler implements SchedulerLike {
 
         if (this._mode === 'always') {
             this._scheduleRaf();
-        } else if (this._mode === 'demand' && (this._pendingFrames > 0 || this._app.renderNextFrame)) {
+        } else if (this._mode === 'demand' && this._needsFrame()) {
             this._scheduleRaf();
         }
     };
@@ -201,7 +199,7 @@ export class FrameScheduler implements SchedulerLike {
             this._visibilityListenerAttached = false;
         }
 
-        this._detachDemandListeners();
+        this._releaseDemandListeners?.();
         this._cancelRaf();
 
         this._app.tick = this._nativeTick;
@@ -246,7 +244,7 @@ export class FrameScheduler implements SchedulerLike {
             if (this._inNativeTick) {
                 return;
             }
-            if (this._pendingFrames <= 0 && !this._app.renderNextFrame) {
+            if (!this._needsFrame()) {
                 return;
             }
         }
@@ -261,64 +259,19 @@ export class FrameScheduler implements SchedulerLike {
 
         this._rafId = null;
 
-        if (this._isXrActive()) {
-            // Ensure XR frames still render even when frameloop === 'demand' (autoRender === false).
+        const xr = this._isXrActive();
+        const demand = this._mode === 'demand';
+        if (xr) {
             this._app.renderNextFrame = true;
-            this._inNativeTick = true;
-            try {
-                this._nativeTick(timestamp, xrFrame);
-            } finally {
-                this._inNativeTick = false;
-            }
-            return;
-        }
-
-        if (this._mode === 'manual' || this._isPaused()) {
+        } else if (this._mode === 'manual' || this._isPaused() || (demand && !this._needsFrame())) {
             this._cancelNativeRaf();
             return;
-        }
-
-        if (this._mode === 'demand') {
-            if (this._pendingFrames <= 0 && !this._app.renderNextFrame) {
-                this._cancelNativeRaf();
-                return;
-            }
-
-            // Decrement before nativeTick so invalidate() calls inside update/scripts queue another frame.
-            if (this._pendingFrames > 0) {
-                this._pendingFrames--;
-            }
+        } else if (demand) {
+            // An invalidate() during the tick requests the following frame.
+            if (this._pendingFrames > 0) this._pendingFrames--;
             this._app.renderNextFrame = true;
-
-            this._inNativeTick = true;
-            try {
-                this._nativeTick(timestamp, xrFrame);
-            } finally {
-                this._inNativeTick = false;
-            }
-
-            if (this._disposed) {
-                this._cancelRaf();
-                return;
-            }
-
-            if (this._isXrActive()) {
-                return;
-            }
-
-            // Cancel any unconditional rAF queued by nativeTick or a custom tick implementation.
-            this._cancelNativeRaf();
-
-            const postMode = this.mode;
-            if (postMode === 'demand' && !this._isPaused() && (this._pendingFrames > 0 || this._app.renderNextFrame)) {
-                this._scheduleRaf();
-            } else if (postMode === 'always' && !this._isPaused()) {
-                this._scheduleRaf();
-            }
-            return;
         }
 
-        // 'always' mode
         this._inNativeTick = true;
         try {
             this._nativeTick(timestamp, xrFrame);
@@ -326,16 +279,26 @@ export class FrameScheduler implements SchedulerLike {
             this._inNativeTick = false;
         }
 
-        const postMode = this.mode;
-        if (this._disposed || postMode === 'manual' || this._isPaused()) {
+        // XR owns its own loop. A script can switch modes or enter XR during the tick.
+        if (xr) return;
+        if (this._disposed) {
             this._cancelRaf();
-        } else if (postMode === 'demand') {
+            return;
+        }
+        if (demand && this._isXrActive()) return;
+
+        const postMode = this.mode;
+        if (postMode === 'manual' || this._isPaused()) {
+            this._cancelRaf();
+        } else if (demand || postMode === 'demand') {
             this._cancelNativeRaf();
-            if (this._pendingFrames > 0 || this._app.renderNextFrame) {
-                this._scheduleRaf();
-            }
+            if (postMode === 'always' || this._needsFrame()) this._scheduleRaf();
         }
     };
+
+    private _needsFrame(): boolean {
+        return this._pendingFrames > 0 || this._app.renderNextFrame;
+    }
 
     private _scheduleRaf(): void {
         if (this._disposed) {
@@ -386,86 +349,29 @@ export class FrameScheduler implements SchedulerLike {
         this.invalidate(1);
     };
 
-    private readonly _onInputInvalidate = (): void => {
+    private readonly _onInputInvalidate = (event: Event): void => {
+        if (event.type === 'pointermove' && (event as PointerEvent).buttons === 0) return;
         this.invalidate(2);
     };
 
-    private readonly _onPointerMove = (event: Event): void => {
-        if ((event as PointerEvent).buttons !== 0) {
-            this.invalidate(2);
-        }
-    };
-
     private _attachDemandListeners(): void {
-        if (this._demandListenersAttached) {
-            return;
-        }
-        this._demandListenersAttached = true;
-
-        const device = this._app.graphicsDevice;
-        if (device && typeof device.on === 'function') {
-            this._attachedDevice = device;
-            device.on('resizecanvas', this._onAutoInvalidate);
-            device.on('devicerestored', this._onAutoInvalidate);
-        }
-
-        const assets = this._app.assets;
-        if (assets && typeof assets.on === 'function') {
-            this._attachedAssets = assets;
-            assets.on('load', this._onAutoInvalidate);
+        const { graphicsDevice, assets } = this._app;
+        const handles = [
+            graphicsDevice?.on('resizecanvas', this._onAutoInvalidate),
+            graphicsDevice?.on('devicerestored', this._onAutoInvalidate),
+            assets?.on('load', this._onAutoInvalidate)
+        ];
+        const canvas = this._attachInputListeners ? graphicsDevice?.canvas : null;
+        for (const type of INPUT_EVENTS) {
+            canvas?.addEventListener?.(type, this._onInputInvalidate, PASSIVE_LISTENER_OPTIONS);
         }
 
-        if (this._attachInputListeners) {
-            const canvas = device?.canvas as EventTarget | undefined;
-            if (
-                canvas &&
-                typeof canvas.addEventListener === 'function' &&
-                typeof canvas.removeEventListener === 'function'
-            ) {
-                this._attachedCanvas = canvas;
-                canvas.addEventListener('pointerdown', this._onInputInvalidate, PASSIVE_LISTENER_OPTIONS);
-                canvas.addEventListener('pointermove', this._onPointerMove, PASSIVE_LISTENER_OPTIONS);
-                canvas.addEventListener('wheel', this._onInputInvalidate, PASSIVE_LISTENER_OPTIONS);
-                canvas.addEventListener('touchstart', this._onInputInvalidate, PASSIVE_LISTENER_OPTIONS);
-                canvas.addEventListener('touchmove', this._onInputInvalidate, PASSIVE_LISTENER_OPTIONS);
-                canvas.addEventListener('keydown', this._onInputInvalidate, PASSIVE_LISTENER_OPTIONS);
-            }
-        }
-    }
-
-    private _detachDemandListeners(): void {
-        if (!this._demandListenersAttached) {
-            return;
-        }
-        this._demandListenersAttached = false;
-
-        const device = this._attachedDevice;
-        if (device) {
-            this._attachedDevice = null;
-            if (typeof device.off === 'function') {
-                device.off('resizecanvas', this._onAutoInvalidate);
-                device.off('devicerestored', this._onAutoInvalidate);
-            }
-        }
-
-        const assets = this._attachedAssets;
-        if (assets) {
-            this._attachedAssets = null;
-            if (typeof assets.off === 'function') {
-                assets.off('load', this._onAutoInvalidate);
-            }
-        }
-
-        const canvas = this._attachedCanvas;
-        if (canvas) {
-            this._attachedCanvas = null;
-            canvas.removeEventListener('pointerdown', this._onInputInvalidate);
-            canvas.removeEventListener('pointermove', this._onPointerMove);
-            canvas.removeEventListener('wheel', this._onInputInvalidate);
-            canvas.removeEventListener('touchstart', this._onInputInvalidate);
-            canvas.removeEventListener('touchmove', this._onInputInvalidate);
-            canvas.removeEventListener('keydown', this._onInputInvalidate);
-        }
+        // Release the exact targets from this subscription, even if the app has replaced them.
+        this._releaseDemandListeners = () => {
+            this._releaseDemandListeners = undefined;
+            for (const handle of handles) handle?.off();
+            for (const type of INPUT_EVENTS) canvas?.removeEventListener?.(type, this._onInputInvalidate);
+        };
     }
 }
 

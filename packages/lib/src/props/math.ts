@@ -3,17 +3,14 @@ import { Asset, Color, Mat4, Quat, Vec2, Vec3, Vec4 } from 'playcanvas';
 import { parseColorInto } from './color.ts';
 import type { PropCoercion } from './types.ts';
 
-type MathInstance = Color | Vec2 | Vec3 | Vec4 | Quat | Mat4;
-type MathCoercion = 'color' | 'vec2' | 'vec3' | 'vec4' | 'quat' | 'mat4' | 'scale';
-
-function isNumericArrayLike(value: unknown): value is ArrayLike<number> {
+export function isNumericArrayLike(value: unknown): value is ArrayLike<number> {
     if (Array.isArray(value)) {
         return true;
     }
     return ArrayBuffer.isView(value) && !(value instanceof DataView);
 }
 
-export function coerceVec2Into(value: unknown, out: Vec2): boolean {
+function coerceVec2Into(value: unknown, out: Vec2): boolean {
     if (value instanceof Vec2) {
         out.copy(value);
         return true;
@@ -53,15 +50,7 @@ export function coerceVec3Into(value: unknown, out: Vec3): boolean {
     return false;
 }
 
-export function coerceScaleInto(value: unknown, out: Vec3): boolean {
-    if (typeof value === 'number') {
-        out.set(value, value, value);
-        return true;
-    }
-    return coerceVec3Into(value, out);
-}
-
-export function coerceVec4Into(value: unknown, out: Vec4): boolean {
+function coerceVec4Into(value: unknown, out: Vec4): boolean {
     if (value instanceof Vec4) {
         out.copy(value);
         return true;
@@ -117,7 +106,7 @@ export function coerceQuatInto(value: unknown, out: Quat): boolean {
     return false;
 }
 
-export function coerceMat4Into(value: unknown, out: Mat4): boolean {
+function coerceMat4Into(value: unknown, out: Mat4): boolean {
     if (value instanceof Mat4) {
         out.copy(value);
         return true;
@@ -140,89 +129,32 @@ export function coerceAssetId(value: unknown): unknown {
     return value;
 }
 
-function createMathInstance(coercion: MathCoercion): MathInstance {
-    switch (coercion) {
-        case 'color':
-            return new Color();
-        case 'vec2':
-            return new Vec2();
-        case 'vec3':
-        case 'scale':
-            return new Vec3();
-        case 'vec4':
-            return new Vec4();
-        case 'quat':
-            return new Quat();
-        case 'mat4':
-            return new Mat4();
-    }
+function convert<T>(value: unknown, out: T, write: (value: unknown, out: T) => boolean): unknown {
+    return write(value, out) ? out : value;
 }
 
-function coerceInto(coercion: MathCoercion, value: unknown, out: MathInstance): boolean {
-    switch (coercion) {
-        case 'color':
-            return parseColorInto(value, out as Color);
-        case 'vec2':
-            return coerceVec2Into(value, out as Vec2);
-        case 'vec3':
-            return coerceVec3Into(value, out as Vec3);
-        case 'scale':
-            return coerceScaleInto(value, out as Vec3);
-        case 'vec4':
-            return coerceVec4Into(value, out as Vec4);
-        case 'quat':
-            return coerceQuatInto(value, out as Quat);
-        case 'mat4':
-            return coerceMat4Into(value, out as Mat4);
-    }
-}
-
-function isMathCoercion(coercion: PropCoercion): coercion is MathCoercion {
-    return (
-        coercion === 'color' ||
-        coercion === 'vec2' ||
-        coercion === 'vec3' ||
-        coercion === 'vec4' ||
-        coercion === 'quat' ||
-        coercion === 'mat4' ||
-        coercion === 'scale'
-    );
-}
-
-/**
- * Coerces a prop value into a freshly allocated PlayCanvas object.
- * Fresh allocation on React prop changes automatically prevents cross-instance
- * aliasing and defeats PlayCanvas `oldValue === newValue` setter early-outs.
- */
+// PlayCanvas setters can retain their argument and skip same-reference writes.
 export function coerceValueFresh(value: unknown, coercion: PropCoercion): unknown {
-    if (value === null || value === undefined) {
-        return value;
+    if (value == null) return value;
+    switch (coercion) {
+        case 'assetId':
+            return coerceAssetId(value);
+        case 'color':
+            return convert(value, new Color(), parseColorInto);
+        case 'vec2':
+            return convert(value, new Vec2(), coerceVec2Into);
+        case 'vec3':
+            return convert(value, new Vec3(), coerceVec3Into);
+        case 'vec4':
+            return convert(value, new Vec4(), coerceVec4Into);
+        case 'quat':
+            return convert(value, new Quat(), coerceQuatInto);
+        case 'mat4':
+            return convert(value, new Mat4(), coerceMat4Into);
     }
-    if (coercion === 'assetId') {
-        return coerceAssetId(value);
-    }
-    if (isMathCoercion(coercion)) {
-        const fresh = createMathInstance(coercion);
-        if (coerceInto(coercion, value, fresh)) {
-            return fresh;
-        }
-    }
-    return value;
 }
 
-/**
- * Writes a coerced property to `target[key]` using a freshly allocated math object.
- */
-export function writeCoercedProp(
-    target: Record<string, unknown>,
-    key: string,
-    value: unknown,
-    coercion: PropCoercion
-): void {
-    target[key] = coerceValueFresh(value, coercion);
-}
-
-function detectMathCoercion(current: unknown): MathCoercion | null {
+function detectMathCoercion(current: unknown): PropCoercion | null {
     if (current instanceof Vec3) return 'vec3';
     if (current instanceof Color) return 'color';
     if (current instanceof Vec2) return 'vec2';
@@ -239,24 +171,9 @@ function detectMathCoercion(current: unknown): MathCoercion | null {
  * instance (preventing aliasing and `===` setter skips automatically).
  */
 export function applyUnknownProp(target: Record<string, unknown>, key: string, value: unknown): void {
-    if (value === null || value === undefined) {
-        target[key] = value;
-        return;
-    }
-
-    const current = target[key];
-    if (current !== null && typeof current === 'object') {
-        const mathKind = detectMathCoercion(current);
-        if (mathKind !== null) {
-            const fresh = createMathInstance(mathKind);
-            if (coerceInto(mathKind, value, fresh)) {
-                target[key] = fresh;
-                return;
-            }
-        }
-    }
-
-    target[key] = value;
+    const current = value == null ? null : target[key];
+    const kind = current && typeof current === 'object' ? detectMathCoercion(current) : null;
+    target[key] = kind ? coerceValueFresh(value, kind) : value;
 }
 
 /**

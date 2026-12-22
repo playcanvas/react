@@ -1,7 +1,7 @@
 import { Entity } from 'playcanvas';
 import type { ComponentSystem, Script } from 'playcanvas';
 
-import { applyInitialProps, prepareInitialComponentData, seedAtomicDefaults } from '../props/apply.ts';
+import { addHostComponent, applyInitialProps } from '../props/apply.ts';
 import { IS_DEV, warnOnce } from '../props/env.ts';
 
 import { HOST_COMPONENT, HOST_ENTITY, HOST_RESOURCE, HOST_SCRIPT, HOST_SINGLETON, HOST_SUBITEM } from './host-types.ts';
@@ -9,11 +9,11 @@ import type {
     ComponentNode,
     EntityNode,
     HostNode,
+    HostType,
     RenderContainer,
     ResourceNode,
     ScriptNode,
-    SingletonNode,
-    SubItemNode
+    SingletonNode
 } from './host-types.ts';
 import {
     PHYSICS_SYSTEMS,
@@ -24,60 +24,42 @@ import {
     hasPointerHandlers,
     insertEntityIntoParent,
     readAuthoredEnabled,
-    safeDisposeResource
+    resolveUserEnabled
 } from './node.ts';
-
-const SKIP_REMOVE_KEYS = new Set<string>(['remove']);
+import { queueResourceUpdate, safeDisposeResource, setAttachment } from './resource.ts';
 
 function mountEntityNode(
     node: EntityNode,
     parent: HostNode,
     container: RenderContainer,
-    beforeChild: HostNode | null | undefined,
+    beforeChild: HostNode | null,
     isEnteringRoot: boolean
 ): void {
-    let entity: Entity | null;
-    if (node.resolveEntity) {
-        entity = node.resolveEntity(parent, container, node.props);
-    } else {
-        // Construct with PlayCanvas's default 'Untitled' so applyInitialProps snapshots 'Untitled'
-        // and removing `name` later restores 'Untitled'.
-        entity = new Entity('Untitled', container.app);
-    }
+    const entity = node.resolveEntity
+        ? node.resolveEntity(parent, container, node.props)
+        : new Entity('Untitled', container.app);
 
     node.target = entity;
     if (!entity) {
-        node.mounted = true;
         return;
     }
 
     if (!node.owned) {
-        const authoredEnabled = readAuthoredEnabled(entity);
-        ensureDefaultEnabled(node, authoredEnabled);
-        node.userEnabled = node.props.enabled !== undefined ? Boolean(node.props.enabled) : authoredEnabled;
+        ensureDefaultEnabled(node, readAuthoredEnabled(entity));
+        node.userEnabled = resolveUserEnabled(node, node.props);
     }
 
-    const parentEntityNode = findNearestEntityNode(parent);
-    const parentEntity = parentEntityNode?.target ?? container.rootEntity;
     const deferActivation = node.owned && isEnteringRoot;
-
     if (deferActivation) {
         entity.enabled = false;
         container.pendingActivations.push(node);
+        if (node.props.enabled !== undefined) ensureDefaultEnabled(node);
     }
-
     if (node.owned) {
+        const parentEntity = findNearestEntityNode(parent)?.target ?? container.rootEntity;
         insertEntityIntoParent(node, parentEntity, parent, beforeChild);
     }
-
-    if (deferActivation) {
-        if (node.props.enabled !== undefined) {
-            ensureDefaultEnabled(node);
-        }
-        applyInitialProps(node, entity, node.props, SKIP_ENABLED_KEYS);
-    } else {
-        applyInitialProps(node, entity, node.props);
-    }
+    applyInitialProps(node, entity, node.props, deferActivation ? SKIP_ENABLED_KEYS : undefined);
 
     if (node.hiddenByActivity) {
         entity.enabled = false;
@@ -88,43 +70,6 @@ function mountEntityNode(
     if (container.pointer && hasPointerHandlers(node.props)) {
         container.pointer.registerEntity(node);
     }
-
-    node.mounted = true;
-    container.mutatedInCommit = true;
-
-    const children = node.children;
-
-    // Pass 1: pc-component children
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
-        if (child.kind === HOST_COMPONENT) {
-            mountComponentNode(child, node, container, false);
-        }
-    }
-
-    // Pass 2: pc-subitem & pc-resource children
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
-        if (child.kind === HOST_SUBITEM || child.kind === HOST_RESOURCE) {
-            mountSubtreeInternal(child, node, container, null, false);
-        }
-    }
-
-    // Pass 3: pc-script children (strictly after sibling components)
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
-        if (child.kind === HOST_SCRIPT) {
-            mountScriptNode(child, node, container, false);
-        }
-    }
-
-    // Pass 4: nested pc-entity & pc-singleton children
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
-        if (child.kind === HOST_ENTITY || child.kind === HOST_SINGLETON) {
-            mountSubtreeInternal(child, node, container, null, false);
-        }
-    }
 }
 
 function mountComponentNode(
@@ -133,12 +78,8 @@ function mountComponentNode(
     container: RenderContainer,
     isEnteringRoot: boolean
 ): void {
-    node.parent = parent;
-    node.container = container;
-
-    const entityNode = parent.kind === HOST_ENTITY ? parent : findNearestEntityNode(parent);
+    const entityNode = findNearestEntityNode(parent);
     if (!entityNode || !entityNode.target) {
-        node.mounted = true;
         return;
     }
 
@@ -154,7 +95,6 @@ function mountComponentNode(
 
     if (entityNode.componentOwners.has(node.system)) {
         node.orphaned = true;
-        node.mounted = true;
         if (IS_DEV) {
             warnOnce(
                 `duplicate-component:${node.system}`,
@@ -167,107 +107,36 @@ function mountComponentNode(
 
     entityNode.componentOwners.set(node.system, node);
 
-    const existing = (entity.c as unknown as Record<string, unknown>)[node.system];
+    const existing = (entity.c as Record<string, { enabled: boolean }>)[node.system];
     if (!entityNode.owned && existing) {
         node.adopted = true;
         node.target = existing;
-        const authoredEnabled = readAuthoredEnabled(existing);
-        ensureDefaultEnabled(node, authoredEnabled);
-        if (node.props.remove === true) {
-            node.removedAdopted = true;
-            node.userEnabled = false;
-            (existing as { enabled?: boolean }).enabled = false;
-        } else {
-            node.userEnabled = node.props.enabled !== undefined ? Boolean(node.props.enabled) : authoredEnabled;
-            applyInitialProps(node, existing as object, node.props, SKIP_REMOVE_KEYS);
-            if (node.hiddenByActivity) {
-                (existing as { enabled?: boolean }).enabled = false;
-            }
-        }
-        node.mounted = true;
-        container.mutatedInCommit = true;
-        mountChildrenOf(node, container);
+        ensureDefaultEnabled(node, readAuthoredEnabled(existing));
+        node.userEnabled = resolveUserEnabled(node, node.props);
+        node.removedAdopted = node.props.remove === true;
+        if (!node.removedAdopted) applyInitialProps(node, existing, node.props);
+        if (node.hiddenByActivity || node.removedAdopted) existing.enabled = false;
         return;
     }
 
     if (PHYSICS_SYSTEMS.has(node.system) && container.physics) {
         container.physics.enqueueAdd(node);
-        node.mounted = true;
         container.mutatedInCommit = true;
         return;
     }
 
-    const prepared = prepareInitialComponentData(node.system, node.props, entity);
-    const initData: Record<string, unknown> = { ...prepared.initData };
-    // Defer activation when a component enters directly under an already-enabled entity
-    // so <Activity mode="hidden"> can call hideInstance before autoPlay/init fires.
-    const deferActivation = isEnteringRoot && entity.enabled;
-
-    if (prepared.isAtomic) {
-        if (node.hiddenByActivity || deferActivation) {
-            initData.enabled = false;
-        }
-        const component = entity.addComponent(node.system, initData);
-        node.target = component ?? null;
-        if (component) {
-            seedAtomicDefaults(node, systemObj, prepared.consumedKeys);
-            if (node.props.enabled === false || (deferActivation && node.props.enabled !== undefined)) {
-                ensureDefaultEnabled(node);
-            }
-            applyInitialProps(node, component, node.props, prepared.consumedKeys);
-            if (node.hiddenByActivity) {
-                component.enabled = false;
-            } else if (deferActivation) {
-                component.enabled = false;
-                container.pendingActivations.push(node);
-            }
-        }
-    } else {
-        const stagedDisabled = deferActivation || (entity.enabled && initData.enabled !== false);
-        if (stagedDisabled || node.hiddenByActivity) {
-            initData.enabled = false;
-        }
-        const component = entity.addComponent(node.system, initData);
-        node.target = component ?? null;
-        if (component) {
-            if ((stagedDisabled && node.props.enabled !== undefined) || node.props.enabled === false) {
-                ensureDefaultEnabled(node);
-            }
-            const skipSet = deferActivation
-                ? new Set<string>([...prepared.consumedKeys, 'enabled'])
-                : prepared.consumedKeys;
-            applyInitialProps(node, component, node.props, skipSet);
-            if (node.hiddenByActivity) {
-                component.enabled = false;
-            } else if (deferActivation) {
-                component.enabled = false;
-                container.pendingActivations.push(node);
-            } else if (stagedDisabled && node.props.enabled === undefined) {
-                component.enabled = true;
-            }
-        }
-    }
-
-    node.mounted = true;
-    container.mutatedInCommit = true;
-
-    if (node.target) {
-        mountChildrenOf(node, container);
-    }
+    // Direct additions to a live entity stay disabled until Activity and physics settle.
+    addHostComponent(node, entity, systemObj, isEnteringRoot && entity.enabled);
 }
 
-export function mountScriptNode(
+function mountScriptNode(
     node: ScriptNode,
     parent: HostNode,
     container: RenderContainer,
     isEnteringRoot: boolean
 ): void {
-    node.parent = parent;
-    node.container = container;
-
-    const entityNode = parent.kind === HOST_ENTITY ? parent : findNearestEntityNode(parent);
+    const entityNode = findNearestEntityNode(parent);
     if (!entityNode || !entityNode.target || !node.scriptClass) {
-        node.mounted = true;
         return;
     }
 
@@ -281,7 +150,6 @@ export function mountScriptNode(
 
     if (entityNode.scriptOwners.has(node.scriptKey)) {
         node.orphaned = true;
-        node.mounted = true;
         if (IS_DEV) {
             warnOnce(
                 `duplicate-script:${node.scriptKey}`,
@@ -297,8 +165,8 @@ export function mountScriptNode(
         entityNode.ownsScriptComponent = true;
     }
 
-    entityNode.scriptRefCount++;
     entityNode.scriptOwners.set(node.scriptKey, node);
+    entityNode.scriptRefCount = entityNode.scriptOwners.size;
 
     const ind = countMountedScriptsBefore(entityNode, node);
     // Defer activation whenever the entity is already enabled during a commit so
@@ -329,37 +197,11 @@ export function mountScriptNode(
             scriptInstance.enabled = node.userEnabled;
         }
     }
-
-    node.mounted = true;
-    container.mutatedInCommit = true;
 }
 
-function mountSubItemNode(node: SubItemNode, parent: HostNode, container: RenderContainer): void {
-    node.parent = parent;
-    node.container = container;
-
-    if (!node.adapter || parent.target === null || parent.target === undefined) {
-        node.mounted = true;
-        return;
-    }
-
-    const item = node.adapter.attach(parent.target, node.props, node);
-    node.target = item ?? null;
-    node.mounted = true;
-    container.mutatedInCommit = true;
-
-    if (node.target !== null) {
-        mountChildrenOf(node, container);
-    }
-}
-
-function mountSingletonNode(node: SingletonNode, parent: HostNode, container: RenderContainer): void {
-    node.parent = parent;
-    node.container = container;
-
+function mountSingletonNode(node: SingletonNode, container: RenderContainer): void {
     if (container.singletons.has(node.slot)) {
         node.orphaned = true;
-        node.mounted = true;
         if (IS_DEV) {
             warnOnce(
                 `duplicate-singleton:${node.slot}`,
@@ -371,50 +213,16 @@ function mountSingletonNode(node: SingletonNode, parent: HostNode, container: Re
     }
 
     const scene = container.app.scene;
-    let target: unknown;
-    switch (node.slot) {
-        case 'scene':
-            target = scene;
-            break;
-        case 'sky':
-            target = scene.sky;
-            break;
-        case 'fog':
-            target = scene.fog;
-            break;
-        case 'lighting':
-            target = scene.lighting;
-            break;
-    }
-
+    const target = node.slot === 'scene' ? scene : scene[node.slot];
     container.singletons.set(node.slot, node);
     node.target = target ?? null;
-
-    if (target && typeof target === 'object') {
-        applyInitialProps(node, target, node.props);
-    }
-
-    node.mounted = true;
-    container.mutatedInCommit = true;
-
-    if (node.target !== null) {
-        mountChildrenOf(node, container);
-    }
+    if (target) applyInitialProps(node, target, node.props);
 }
 
-function mountResourceNode(node: ResourceNode, parent: HostNode, container: RenderContainer): void {
-    node.parent = parent;
-    node.container = container;
-
-    if (!node.construct) {
-        node.mounted = true;
-        return;
-    }
-
-    const resource = node.construct(container.app, node.props);
+function mountResourceNode(node: ResourceNode, container: RenderContainer): void {
+    const resource = node.construct?.(container.app, node.props);
     node.target = resource ?? null;
     if (resource === null || resource === undefined) {
-        node.mounted = true;
         return;
     }
 
@@ -429,54 +237,22 @@ function mountResourceNode(node: ResourceNode, parent: HostNode, container: Rend
             destroy: () => safeDisposeResource(resource, node.dispose)
         });
     }
-
-    node.mounted = true;
-    container.mutatedInCommit = true;
-
-    // Mount nested resources (e.g. <Resource attach="diffuseMap" /> inside <StandardMaterial />)
-    mountChildrenOf(node, container);
-
-    // Attach to parent target
-    if (parent.target !== null && parent.target !== undefined) {
-        if (typeof node.attach === 'function') {
-            const cleanup = node.attach(parent.target, resource, node);
-            node.detachCleanup = typeof cleanup === 'function' ? cleanup : null;
-        } else if (typeof node.attach === 'string' && typeof parent.target === 'object') {
-            const parentObj = parent.target as Record<string, unknown>;
-            const propKey = node.attach;
-            const prevValue = parentObj[propKey];
-            parentObj[propKey] = resource;
-            node.detachCleanup = () => {
-                if (parentObj[propKey] === resource) {
-                    parentObj[propKey] = prevValue;
-                }
-            };
-        }
-        if (parent.kind === HOST_RESOURCE && parent.afterUpdate) {
-            parent.dirty = true;
-            container.dirtyResources.add(parent);
-        }
-    }
-
-    if (node.afterUpdate) {
-        node.dirty = true;
-        container.dirtyResources.add(node);
-    }
 }
 
-function mountChildrenOf(node: HostNode, container: RenderContainer): void {
-    const children = node.children;
-    for (let i = 0; i < children.length; i++) {
-        mountSubtreeInternal(children[i], node, container, null, false);
-    }
-}
+// Preserve JSX order within each group. Scripts may inspect any sibling component at construction.
+const ENTITY_CHILD_GROUPS: readonly HostType[][] = [
+    [HOST_COMPONENT],
+    [HOST_SUBITEM, HOST_RESOURCE],
+    [HOST_SCRIPT],
+    [HOST_ENTITY, HOST_SINGLETON]
+];
 
-function mountSubtreeInternal(
+export function mountSubtree(
     node: HostNode,
     parent: HostNode,
     container: RenderContainer,
-    beforeChild: HostNode | null | undefined,
-    isEnteringRoot: boolean
+    beforeChild: HostNode | null = null,
+    isEnteringRoot = true
 ): void {
     node.parent = parent;
     node.container = container;
@@ -492,25 +268,36 @@ function mountSubtreeInternal(
             mountScriptNode(node, parent, container, isEnteringRoot);
             break;
         case HOST_SUBITEM:
-            mountSubItemNode(node, parent, container);
+            if (node.adapter && parent.target != null) {
+                node.target = node.adapter.attach(parent.target, node.props, node) ?? null;
+                container.mutatedInCommit = true;
+            }
             break;
         case HOST_SINGLETON:
-            mountSingletonNode(node, parent, container);
+            mountSingletonNode(node, container);
             break;
         case HOST_RESOURCE:
-            mountResourceNode(node, parent, container);
+            mountResourceNode(node, container);
             break;
     }
-}
 
-/**
- * Top-down commit materialization of a HostNode subtree into PlayCanvas.
- */
-export function mountSubtree(
-    node: HostNode,
-    parent: HostNode,
-    container: RenderContainer,
-    beforeChild?: HostNode | null
-): void {
-    mountSubtreeInternal(node, parent, container, beforeChild, true);
+    node.mounted = true;
+    if (node.target === null) return;
+    container.mutatedInCommit = true;
+
+    if (node.kind === HOST_ENTITY && node.children.length) {
+        for (const group of ENTITY_CHILD_GROUPS) {
+            for (const child of node.children) {
+                if (group.includes(child.kind)) mountSubtree(child, node, container, null, false);
+            }
+        }
+    } else if (node.kind !== HOST_SCRIPT) {
+        for (const child of node.children) mountSubtree(child, node, container, null, false);
+    }
+
+    // Nested resources must be attached before their parent is exposed to the engine.
+    if (node.kind === HOST_RESOURCE) {
+        setAttachment(node, node.attach, container);
+        queueResourceUpdate(node, container);
+    }
 }

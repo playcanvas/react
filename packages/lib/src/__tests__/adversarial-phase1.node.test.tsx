@@ -944,6 +944,31 @@ describe.each([
         }
     });
 
+    it('attaches demand listeners once per mode change and releases all of them on disposal', async () => {
+        const t = createTestRoot({ strictMode, frameloop: 'manual' });
+        t.container.scheduler.dispose();
+        const scheduler = new FrameScheduler(t.app, { mode: 'manual' });
+        const invalidate = vi.spyOn(scheduler, 'invalidate');
+        function fireEvents() {
+            t.app.graphicsDevice.fire('devicerestored');
+            t.app.assets.fire('load');
+            t.canvas.dispatchEvent({ type: 'wheel' });
+            t.canvas.dispatchEvent({ type: 'pointermove', buttons: 0 });
+            t.canvas.dispatchEvent({ type: 'pointermove', buttons: 1 });
+        }
+        for (const mode of ['demand', 'manual', 'demand'] as const) {
+            scheduler.setMode(mode);
+            invalidate.mockClear();
+            fireEvents();
+            expect(invalidate.mock.calls).toEqual(mode === 'demand' ? [[1], [1], [2], [2]] : []);
+        }
+        scheduler.dispose();
+        invalidate.mockClear();
+        fireEvents();
+        expect(invalidate).not.toHaveBeenCalled();
+        await t.unmount();
+    });
+
     it('9. handles re-entrant FrameLoopManager unsubscribe in same frame and multi-arg useAppEvent with latest closure', async () => {
         const t = createTestRoot({ strictMode });
         const manager = getFrameLoopManager(t.app);

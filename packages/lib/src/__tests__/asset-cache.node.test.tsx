@@ -256,6 +256,60 @@ describe.each([{ strictMode: false }, { strictMode: true }])(
             expect(t.app.assets.get(asset.id)).toBeUndefined();
         });
 
+        it.each([false, true])(
+            'keeps a load that another component still waits for (progress: %s)',
+            async (progress) => {
+                const view = (first: boolean) => (
+                    <>
+                        {first && scene(<Use path="/shared.json" />)}
+                        {scene(<Use path="/shared.json" />, 1)}
+                    </>
+                );
+                await t.render(view(true));
+                await t.render(view(false));
+                await act(async () => {
+                    if (progress) net.progress('/shared.json', 0.25);
+                });
+                await seconds(120);
+                await act(async () => net.finish('/shared.json'));
+                expect(mounted).toEqual(['/shared.json']);
+                expect(net.urls()).toHaveLength(1);
+
+                await t.render(null);
+                await seconds(6);
+                expect(t.app.assets.list().map((a) => a.file?.url)).not.toContain('/shared.json');
+            }
+        );
+
+        it('does not unload a lazy asset that something else is loading', async () => {
+            const cache = getAssetCache(t.app);
+            const entry = cache.acquire('/lazy.json', 'json', { lazy: true });
+            cache.retain(entry);
+            cache.release(entry);
+            t.app.assets.load(entry.asset);
+            net.progress('/lazy.json', 0.25);
+            expect(entry.getStatus()).toMatchObject({ status: 'loading', progress: 0.25 });
+
+            await seconds(30);
+            expect(cache.retain(entry)).toBe(true);
+            await act(async () => net.finish('/lazy.json'));
+            expect(entry.getStatus().status).toBe('loaded');
+            cache.release(entry);
+            await seconds(6);
+            expect(cache.retain(entry)).toBe(false);
+        });
+
+        it('keeps a preloaded asset after its last component unmounts', async () => {
+            void preloadAsset(t.app, '/pinned.json', 'json');
+            net.finish('/pinned.json');
+            await t.render(scene(<Use path="/pinned.json" />));
+            expect(mounted).toEqual(['/pinned.json']);
+            await t.render(null);
+            await seconds(300);
+            await t.render(scene(<Use path="/pinned.json" />));
+            expect(net.urls()).toHaveLength(1);
+        });
+
         it('frees an asset whose component gave up waiting for it', async () => {
             await t.render(scene(<Use path="/skipped.json" />));
             await t.render(null);

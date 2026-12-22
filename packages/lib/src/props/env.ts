@@ -1,6 +1,9 @@
 import { EventHandler } from 'playcanvas';
 
-export type PropAccessKind = 'writable' | 'readonly' | 'method' | 'unknown';
+import { HOST_RESOURCE, HOST_SCRIPT } from '../reconciler/host-types.ts';
+import type { HostNode } from '../reconciler/host-types.ts';
+
+import type { TargetDescriptor } from './types.ts';
 
 type ProtoPropKind = 'writable' | 'readonly' | 'method';
 
@@ -79,7 +82,7 @@ function getProtoPropMap(proto: object | null): Map<string, ProtoPropKind> | nul
  * Classifies `key` on `target` by checking own descriptors first, then lazily
  * walking the prototype chain stopping before `EventHandler.prototype` and `Object.prototype`.
  */
-export function validateWritableProp(target: object, key: string): PropAccessKind {
+function validateWritableProp(target: object, key: string): ProtoPropKind | 'unknown' {
     const own = Object.getOwnPropertyDescriptor(target, key);
     if (own !== undefined) {
         if (own.get !== undefined || own.set !== undefined) {
@@ -151,12 +154,7 @@ function levenshteinBounded(a: string, b: string, maxDist: number): number {
  * Finds the closest writable property name on `target` within Levenshtein distance `<= maxDistance`
  * (defaults to `2`). Ignores internal `_`-prefixed properties.
  */
-export function findClosestProp(
-    target: object,
-    key: string,
-    maxDistance = 2,
-    extraKeys?: Iterable<string>
-): string | null {
+function findClosestProp(target: object, key: string, maxDistance = 2, extraKeys?: Iterable<string>): string | null {
     if (key.length === 0) {
         return null;
     }
@@ -206,4 +204,27 @@ export function findClosestProp(
     }
 
     return bestName;
+}
+
+// Atomic construction and ordinary writes share this check. Production skips the same props, without a warning.
+export function canWriteProp(node: HostNode, target: object, key: string, desc?: TargetDescriptor): boolean {
+    if (desc?.props?.[key]?.set) return true;
+    const access = validateWritableProp(target, key);
+    if (access === 'writable') return true;
+
+    const warningKey = `${node.descriptorKey}:${access}:${key}`;
+    const name = `"${key}" on "${node.descriptorKey}"`;
+    if (access === 'unknown') {
+        if (!IS_DEV) return true;
+        const extraKeys = desc?.props ? Object.keys(desc.props) : undefined;
+        const closest = findClosestProp(target, key, 2, extraKeys);
+        if (closest !== null || (node.kind !== HOST_SCRIPT && node.kind !== HOST_RESOURCE)) {
+            const hint = closest !== null ? ` Did you mean "${closest}"?` : '';
+            warnOnce(warningKey, `[@playcanvas/react] Unknown prop ${name}.${hint}`);
+        }
+        return true;
+    }
+    const reason = access === 'readonly' ? 'read-only and was skipped' : 'a method and cannot be set as a prop';
+    warnOnce(warningKey, `[@playcanvas/react] Prop ${name} is ${reason}.`);
+    return false;
 }

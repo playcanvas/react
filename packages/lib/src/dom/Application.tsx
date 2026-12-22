@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 
 import { BridgeHost } from './bridge.tsx';
@@ -34,17 +34,6 @@ export interface ApplicationWithoutCanvasProps extends SceneProps {
     fallback?: ReactNode;
 }
 
-function assignRef<T>(ref: Ref<T> | undefined, value: T | null): (() => void) | undefined {
-    if (typeof ref === 'function') {
-        const cleanup = ref(value);
-        return typeof cleanup === 'function' ? cleanup : undefined;
-    }
-    if (ref) {
-        ref.current = value;
-    }
-    return undefined;
-}
-
 /**
  * Renders a canvas that fills its container, and its children as a PlayCanvas scene. Every engine
  * component system and resource handler is available.
@@ -52,32 +41,14 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): (() => void) | 
 export function Application({ fallback, className, style, canvasRef, ...sceneProps }: ApplicationProps): ReactNode {
     const isClient = useIsClient();
     const [overlayStore] = useState(createOverlayStore);
-    const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+    const canvas = useRef<HTMLCanvasElement>(null);
     const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
     const [pending, setPending] = useState(false);
-    const latestCanvasRef = useRef(canvasRef);
-    const canvasRefCleanup = useRef<(() => void) | undefined>(undefined);
-
-    useLayoutEffect(() => {
-        latestCanvasRef.current = canvasRef;
-    });
-
-    const attachCanvas = useCallback((element: HTMLCanvasElement | null) => {
-        setCanvas(element);
-        if (canvasRefCleanup.current) {
-            canvasRefCleanup.current();
-            canvasRefCleanup.current = undefined;
-        } else if (element === null) {
-            assignRef(latestCanvasRef.current, null);
-        }
-        if (element !== null) {
-            canvasRefCleanup.current = assignRef(latestCanvasRef.current, element);
-        }
-    }, []);
+    useImperativeHandle(canvasRef, () => canvas.current!, []);
 
     return (
         <div className={className} style={style ? { ...CONTAINER_STYLE, ...style } : CONTAINER_STYLE}>
-            <canvas ref={attachCanvas} style={CANVAS_STYLE} />
+            <canvas ref={canvas} style={CANVAS_STYLE} />
             <div ref={setOverlay} style={OVERLAY_STYLE} />
             {isClient && (
                 <>

@@ -6,100 +6,55 @@ export interface DecoderConfig {
     meshopt?: Record<string, unknown>;
 }
 
-interface StoredDecoderConfig {
-    draco?: Record<string, unknown>;
-    basis?: Record<string, unknown>;
-    meshopt?: Record<string, unknown>;
-}
-
-let storedConfig: StoredDecoderConfig = {};
-let dracoInitialized = false;
-let basisInitialized = false;
-let meshoptInitialized = false;
-
-function hasConfiguredKeys(config: Record<string, unknown> | undefined): config is Record<string, unknown> {
-    return config !== undefined && Object.keys(config).length > 0;
-}
-
-function mergeConfig(
-    base: Record<string, unknown> | undefined,
-    override: Record<string, unknown> | undefined
-): Record<string, unknown> | undefined {
-    if (!base && !override) {
-        return undefined;
-    }
-    return { ...base, ...override };
-}
+const initializers = { draco: dracoInitialize, basis: basisInitialize, meshopt: meshoptInitialize };
+const initialized = new Set<keyof DecoderConfig>();
+let storedConfig: DecoderConfig = {};
 
 /**
- * Merges and stores decoder configuration for lazy initialization.
- * Makes zero PlayCanvas calls at import or configuration time.
+ * Merges and stores decoder configuration without starting any downloads.
  */
 export function configureDecoders(config: DecoderConfig): void {
-    if (config.draco) {
-        storedConfig.draco = { ...storedConfig.draco, ...config.draco };
+    for (const name of ['draco', 'basis', 'meshopt'] as const) {
+        if (config[name]) {
+            storedConfig[name] = { ...storedConfig[name], ...config[name] };
+        }
     }
-    if (config.basis) {
-        storedConfig.basis = { ...storedConfig.basis, ...config.basis };
+}
+
+function ensureDecoder(name: keyof DecoderConfig, override?: DecoderConfig): void {
+    const initialize = initializers[name];
+    if (initialized.has(name) || typeof initialize !== 'function') {
+        return;
     }
-    if (config.meshopt) {
-        storedConfig.meshopt = { ...storedConfig.meshopt, ...config.meshopt };
+
+    // PlayCanvas 2.24 fetches "draco.wasm.js" without config. Adding lazyInit
+    // to an empty config would also shadow WasmModule.getConfig.
+    const config = { ...storedConfig[name], ...override?.[name] };
+    if (Object.keys(config).length === 0) {
+        return;
+    }
+    if (name !== 'meshopt') {
+        config.lazyInit ??= true;
+    }
+
+    initialized.add(name);
+    try {
+        initialize(config);
+    } catch {
+        // WASM or Workers may be unavailable outside the browser.
     }
 }
 
 /**
- * Lazily initializes PlayCanvas decoders right before the first asset load
- * of a type that requires them (`container` for Draco/Meshopt/Basis,
- * `texture` for Basis). Safe in Node and environments without WASM URLs.
+ * Lazily initializes only the decoders needed by this asset type.
  */
 export function ensureDecodersForType(assetType: string, override?: DecoderConfig): void {
     if (assetType === 'container') {
-        if (!dracoInitialized) {
-            const dracoCfg = mergeConfig(storedConfig.draco, override?.draco);
-            // WORKAROUND(playcanvas): Only initialize Draco when explicitly configured: in
-            // PlayCanvas 2.24, calling dracoInitialize() with no config eagerly fetches
-            // "draco.wasm.js", and passing an empty config with lazyInit shadows WasmModule.getConfig.
-            if (hasConfiguredKeys(dracoCfg) && typeof dracoInitialize === 'function') {
-                dracoInitialized = true;
-                try {
-                    dracoInitialize({
-                        ...dracoCfg,
-                        lazyInit: (dracoCfg.lazyInit as boolean | undefined) ?? true
-                    } as Parameters<typeof dracoInitialize>[0]);
-                } catch {
-                    // Guard against missing WASM/Worker support in non-browser runtimes.
-                }
-            }
-        }
-
-        if (!meshoptInitialized) {
-            const meshoptCfg = mergeConfig(storedConfig.meshopt, override?.meshopt);
-            if (hasConfiguredKeys(meshoptCfg) && typeof meshoptInitialize === 'function') {
-                meshoptInitialized = true;
-                try {
-                    meshoptInitialize(meshoptCfg as Parameters<typeof meshoptInitialize>[0]);
-                } catch {
-                    // Guard against missing WASM/Worker support in non-browser runtimes.
-                }
-            }
-        }
+        ensureDecoder('draco', override);
+        ensureDecoder('meshopt', override);
     }
-
     if (assetType === 'texture' || assetType === 'container') {
-        if (!basisInitialized) {
-            const basisCfg = mergeConfig(storedConfig.basis, override?.basis);
-            if (hasConfiguredKeys(basisCfg) && typeof basisInitialize === 'function') {
-                basisInitialized = true;
-                try {
-                    basisInitialize({
-                        ...basisCfg,
-                        lazyInit: (basisCfg.lazyInit as boolean | undefined) ?? true
-                    } as Parameters<typeof basisInitialize>[0]);
-                } catch {
-                    // Guard against missing WASM/Worker support in non-browser runtimes.
-                }
-            }
-        }
+        ensureDecoder('basis', override);
     }
 }
 
@@ -108,7 +63,5 @@ export function ensureDecodersForType(assetType: string, override?: DecoderConfi
  */
 export function resetDecodersForTests(): void {
     storedConfig = {};
-    dracoInitialized = false;
-    basisInitialized = false;
-    meshoptInitialized = false;
+    initialized.clear();
 }

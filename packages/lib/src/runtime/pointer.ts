@@ -2,7 +2,7 @@ import { Entity, Picker } from 'playcanvas';
 import type { AppBase, CameraComponent, GraphNode } from 'playcanvas';
 import { ContinuousEventPriority, DiscreteEventPriority } from 'react-reconciler/constants.js';
 
-import { HOST_ENTITY, POINTER_EVENT_KEYS } from '../reconciler/host-types.ts';
+import { HOST_ENTITY, POINTER_EVENTS } from '../reconciler/host-types.ts';
 import type { EntityNode, HostNode, PointerEventKey, PointerRegistryLike } from '../reconciler/host-types.ts';
 import { runWithPriority } from '../reconciler/reconciler.ts';
 import type { PlayCanvasPointerEvent, PointerEventHandler } from '../types/events.ts';
@@ -25,14 +25,6 @@ const PASSIVE: AddEventListenerOptions = { passive: true };
 
 /** How far a pointer may move between press and release for it to be a click, in CSS pixels. */
 const CLICK_DISTANCE = 6;
-
-const HOVER_KEYS: ReadonlySet<string> = new Set<PointerEventKey>([
-    'onPointerMove',
-    'onPointerEnter',
-    'onPointerLeave',
-    'onPointerOver',
-    'onPointerOut'
-]);
 
 type EventType = (typeof CANVAS_EVENTS)[number];
 type NativeEvent = PointerEvent & WheelEvent;
@@ -375,9 +367,9 @@ export class PointerManager implements PointerRegistryLike {
         if (!this._wanted) {
             this._wanted = { hover: false, press: false, wheel: false };
             for (const { props } of this._nodes) {
-                for (const key of POINTER_EVENT_KEYS) {
+                for (const [key, { demand }] of Object.entries(POINTER_EVENTS)) {
                     if (typeof props[key] === 'function') {
-                        this._wanted[HOVER_KEYS.has(key) ? 'hover' : key === 'onWheel' ? 'wheel' : 'press'] = true;
+                        this._wanted[demand] = true;
                     }
                 }
             }
@@ -433,6 +425,7 @@ export class PointerManager implements PointerRegistryLike {
         if (!target || !chain.some((node) => typeof node.props[key] === 'function')) {
             return;
         }
+        const { type, demand } = POINTER_EVENTS[key];
         const id = native.pointerId ?? 0;
         let current: EntityNode = chain[0];
         let stopped = false;
@@ -441,7 +434,7 @@ export class PointerManager implements PointerRegistryLike {
         };
 
         const event: PlayCanvasPointerEvent = {
-            type: key === 'onDoubleClick' ? 'dblclick' : key.slice(2).toLowerCase(),
+            type,
             entity: target,
             target,
             hit: hit?.hit,
@@ -483,7 +476,7 @@ export class PointerManager implements PointerRegistryLike {
             }
         };
 
-        const priority = HOVER_KEYS.has(key) || key === 'onWheel' ? ContinuousEventPriority : DiscreteEventPriority;
+        const priority = demand === 'press' ? DiscreteEventPriority : ContinuousEventPriority;
         runWithPriority(priority, () => {
             for (const node of chain) {
                 const handler = node.props[key] as PointerEventHandler | undefined;

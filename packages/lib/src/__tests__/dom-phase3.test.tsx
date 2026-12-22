@@ -8,8 +8,8 @@ import {
     RESOLUTION_AUTO
 } from 'playcanvas';
 import type { Entity as PcEntity, GraphicsDevice } from 'playcanvas';
-import { Activity, StrictMode, createContext, use, useContext, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Activity, Fragment, StrictMode, createContext, createRef, use, useContext, useEffect, useState } from 'react';
+import type { ReactNode, Ref } from 'react';
 import * as ReactDOMClient from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -871,6 +871,107 @@ describe('Phase 3 DOM — 3. Context Bridging (auto, StrictMode, Activity)', () 
 // ============================================================================
 
 describe('Phase 3 DOM — 4. Suspense Fallback & ApplicationWithoutCanvas', () => {
+    it.each([false, true])(
+        'moves canvas refs and runs callback cleanup without restarting the app (StrictMode %s)',
+        async (strict) => {
+            const Wrapper = strict ? StrictMode : Fragment;
+            const first = createRef<HTMLCanvasElement>();
+            const second = createRef<HTMLCanvasElement>();
+            const cleanup = vi.fn();
+            const callback = vi.fn(() => cleanup);
+            const createDevice = vi.fn(createNullDeviceFactory());
+            const onReady = vi.fn();
+            const draw = (ref: Ref<HTMLCanvasElement>) => (
+                <Wrapper>
+                    <Application canvasRef={ref} createDevice={createDevice} frameloop="manual" onReady={onReady} />
+                </Wrapper>
+            );
+
+            const view = render(draw(first));
+            await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+            const canvas = first.current;
+            expect(canvas).toBeInstanceOf(HTMLCanvasElement);
+            view.rerender(draw(second));
+            expect(first.current).toBeNull();
+            expect(second.current).toBe(canvas);
+            view.rerender(draw(callback));
+            expect(second.current).toBeNull();
+            expect(callback).toHaveBeenCalledWith(canvas);
+            view.rerender(draw(first));
+            expect(cleanup).toHaveBeenCalledTimes(1);
+            expect(callback).toHaveBeenCalledTimes(1);
+            expect(first.current).toBe(canvas);
+            view.unmount();
+            expect(first.current).toBeNull();
+            expect(cleanup).toHaveBeenCalledTimes(1);
+            expect(createDevice).toHaveBeenCalledTimes(1);
+            expect(onReady).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    it.each([false, true])(
+        'uses the latest scene and onReady when device creation finishes (StrictMode %s)',
+        async (strict) => {
+            const Wrapper = strict ? StrictMode : Fragment;
+            const deferred = createDeferred<GraphicsDevice>();
+            const createDevice = vi.fn((_canvas: HTMLCanvasElement) => deferred.promise);
+            const originalReady = vi.fn();
+            const latestReady = vi.fn<(app: PcAppBase) => void>();
+            const draw = (first: boolean) => (
+                <Wrapper>
+                    <Application
+                        frameloop="manual"
+                        graphicsDeviceOptions={{ antialias: true }}
+                        createDevice={createDevice}
+                        onReady={first ? originalReady : latestReady}
+                    >
+                        <Entity name={first ? 'before' : 'after'} />
+                    </Application>
+                </Wrapper>
+            );
+            const view = render(draw(true));
+            view.rerender(draw(false));
+            await act(async () => {
+                deferred.resolve(new NullGraphicsDevice(createDevice.mock.calls[0][0]));
+            });
+            expect(createDevice).toHaveBeenCalledTimes(1);
+            expect(originalReady).not.toHaveBeenCalled();
+            expect(latestReady).toHaveBeenCalledTimes(1);
+            const app = latestReady.mock.calls[0][0];
+            expect(app.root.findByName('after')).not.toBeNull();
+        }
+    );
+
+    it('reuses the app when another root takes over a canvas that is still waiting', async () => {
+        const canvas = document.createElement('canvas');
+        configureCanvasDimensions(canvas);
+        const createDevice = vi.fn(createNullDeviceFactory());
+        const onReady = vi.fn<(app: PcAppBase) => void>();
+        const waiting = createDeferred<string>();
+        function Pending() {
+            return <Entity name={use(waiting.promise)} />;
+        }
+        const draw = (first: boolean) => (
+            <ApplicationWithoutCanvas
+                key={String(first)}
+                canvas={canvas}
+                createDevice={createDevice}
+                frameloop="manual"
+                onReady={onReady}
+            >
+                {first ? <Pending /> : <Entity name="ready" />}
+            </ApplicationWithoutCanvas>
+        );
+
+        const view = render(draw(true));
+        await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+        const app = onReady.mock.calls[0][0];
+        view.rerender(draw(false));
+        await waitFor(() => expect(onReady).toHaveBeenCalledTimes(2));
+        expect(onReady.mock.calls[1][0]).toBe(app);
+        expect(createDevice).toHaveBeenCalledTimes(1);
+    });
+
     it('renders outer DOM fallback while 3D child suspends and removes it once resolved', async () => {
         const deferred = createDeferred<string>();
 

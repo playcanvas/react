@@ -49,13 +49,6 @@ interface DescendantEntry {
     path: string;
 }
 
-interface MaterialOverrideState {
-    /** Lazily snapshotted authored GLB material per MeshInstance before first overwrite. */
-    authored: Map<pc.MeshInstance, pc.Material | null>;
-    /** Currently active override material applied by this `<Node>`. */
-    applied: Map<pc.MeshInstance, pc.Material>;
-}
-
 interface ContainerResourceLike extends Partial<pc.ContainerResource> {
     _defaultMaterial?: pc.Material;
 }
@@ -64,7 +57,7 @@ const objectIds = new WeakMap<object, number>();
 let nextObjectId = 1;
 
 const modelAuthoredMaterials = new WeakMap<EntityNode, Map<pc.MeshInstance, pc.Material | null>>();
-const nodeMaterialOverrides = new WeakMap<EntityNode, MaterialOverrideState>();
+const nodeMaterialOverrides = new WeakMap<EntityNode, Map<pc.MeshInstance, pc.Material>>();
 
 function getObjectKey(obj: object | null | undefined, prefix: string): string {
     if (!obj) {
@@ -76,11 +69,6 @@ function getObjectKey(obj: object | null | undefined, prefix: string): string {
         objectIds.set(obj, id);
     }
     return `${prefix}:${id}`;
-}
-
-function isDestroyedEntity(entity: pc.Entity): boolean {
-    const internal = entity as unknown as { _destroyed?: boolean; _destroying?: boolean };
-    return internal._destroyed === true || internal._destroying === true;
 }
 
 // ---------------------------------------------------------------------------
@@ -148,53 +136,42 @@ function getModelContentRoot(entity: pc.Entity): pc.Entity {
 }
 
 function findScopeRoot(parent: HostNode, container: RenderContainer): { root: pc.Entity; isModelRoot: boolean } | null {
-    let cur: HostNode | null = parent;
-    while (cur !== null) {
-        if (cur.kind === HOST_ENTITY && cur.props.__isNodeScope === true) {
-            if (!cur.target) {
-                return null;
-            }
-            const contentRoot = modelContentRoots.get(cur.target);
-            if (contentRoot) {
-                return { root: contentRoot, isModelRoot: true };
-            }
-            return { root: cur.target, isModelRoot: false };
-        }
-        cur = cur.parent;
-    }
     const nearest = findNearestEntityNode(parent);
-    if (nearest?.target) {
-        const contentRoot = modelContentRoots.get(nearest.target);
-        return contentRoot ? { root: contentRoot, isModelRoot: true } : { root: nearest.target, isModelRoot: false };
+    let scope = nearest;
+    while (scope && scope.props.__isNodeScope !== true) {
+        scope = findNearestEntityNode(scope.parent);
     }
-    return { root: container.rootEntity, isModelRoot: false };
+    if (scope && !scope.target) {
+        return null;
+    }
+    const entity = scope?.target ?? nearest?.target;
+    if (!entity) {
+        return { root: container.rootEntity, isModelRoot: false };
+    }
+    const contentRoot = modelContentRoots.get(entity);
+    return { root: contentRoot ?? entity, isModelRoot: !!contentRoot };
 }
 
 // ---------------------------------------------------------------------------
 // Material variant & override helpers
 // ---------------------------------------------------------------------------
 
-function snapshotModelAuthoredMaterials(entity: pc.Entity, node: EntityNode): Map<pc.MeshInstance, pc.Material | null> {
-    let snapshot = modelAuthoredMaterials.get(node);
-    if (snapshot !== undefined) {
-        return snapshot;
+function snapshotModelAuthoredMaterials(entity: pc.Entity, node: EntityNode): void {
+    if (modelAuthoredMaterials.has(node)) {
+        return;
     }
-    snapshot = new Map<pc.MeshInstance, pc.Material | null>();
-    const renders = entity.findComponents('render') as pc.RenderComponent[];
-    for (let i = 0; i < renders.length; i++) {
-        const meshInstances = renders[i].meshInstances;
-        if (!Array.isArray(meshInstances)) {
+    const snapshot = new Map<pc.MeshInstance, pc.Material | null>();
+    for (const render of entity.findComponents('render') as pc.RenderComponent[]) {
+        if (!Array.isArray(render.meshInstances)) {
             continue;
         }
-        for (let j = 0; j < meshInstances.length; j++) {
-            const mi = meshInstances[j];
+        for (const mi of render.meshInstances) {
             if (mi && !snapshot.has(mi)) {
                 snapshot.set(mi, mi.material);
             }
         }
     }
     modelAuthoredMaterials.set(node, snapshot);
-    return snapshot;
 }
 
 function applyModelVariant(
@@ -265,7 +242,7 @@ function reconcileMaterialOverrides(
     node: EntityNode,
     nextOverrides: MaterialOverrides | undefined
 ): boolean {
-    if (node.container ? isEntityDestroyed(entity, node.container) : isDestroyedEntity(entity)) {
+    if (isEntityDestroyed(entity, node.container)) {
         return false;
     }
     const meshInstances = entity.render?.meshInstances;
@@ -273,90 +250,55 @@ function reconcileMaterialOverrides(
         return false;
     }
 
-    let state = nodeMaterialOverrides.get(node);
-    const activeEntries: { slot: string; material: pc.Material; specificity: number; order: number }[] = [];
-
-    if (nextOverrides !== undefined) {
-        let order = 0;
-        for (const slot in nextOverrides) {
-            if (!Object.prototype.hasOwnProperty.call(nextOverrides, slot)) {
-                continue;
-            }
-            const mat = nextOverrides[slot];
-            if (mat !== null && mat !== undefined) {
-                activeEntries.push({
-                    slot,
-                    material: mat,
-                    specificity: getSlotSpecificity(slot),
-                    order: order++
-                });
-            }
-        }
-    }
-
-    if (activeEntries.length === 0 && (state === undefined || state.applied.size === 0)) {
-        return false;
-    }
-
-    if (state === undefined) {
-        state = {
-            authored: new Map(),
-            applied: new Map()
-        };
-        nodeMaterialOverrides.set(node, state);
-    }
-
-    activeEntries.sort((a, b) => a.specificity - b.specificity || a.order - b.order);
+    // Stable sort makes later entries win ties. An index beats a name, which beats "*".
+    const slots = Object.entries(nextOverrides ?? {})
+        .filter((entry): entry is [string, pc.Material] => entry[1] != null)
+        .sort(([a], [b]) => getSlotSpecificity(a) - getSlotSpecificity(b));
 
     const desired = new Map<pc.MeshInstance, pc.Material>();
-    for (let e = 0; e < activeEntries.length; e++) {
-        const entry = activeEntries[e];
+    for (const [slot, material] of slots) {
         for (let i = 0; i < meshInstances.length; i++) {
             const mi = meshInstances[i];
-            const authoredMat = getAuthoredMeshMaterial(mi);
-            if (slotMatchesMeshInstance(entry.slot, i, authoredMat)) {
-                desired.set(mi, entry.material);
+            if (slotMatchesMeshInstance(slot, i, getAuthoredMeshMaterial(mi))) {
+                desired.set(mi, material);
             }
         }
     }
 
+    const applied = nodeMaterialOverrides.get(node);
     let mutated = false;
-
-    for (const [mi] of state.applied) {
-        if (!desired.has(mi)) {
-            if (popMeshMaterialOverride(mi, node)) {
+    if (applied) {
+        for (const mi of applied.keys()) {
+            if (!desired.has(mi) && popMeshMaterialOverride(mi, node)) {
                 mutated = true;
             }
-            state.applied.delete(mi);
         }
     }
-
-    for (const [mi, nextMat] of desired) {
-        const prevApplied = state.applied.get(mi);
-        if (prevApplied !== nextMat) {
-            pushMeshMaterialOverride(mi, node, nextMat);
-            state.applied.set(mi, nextMat);
+    for (const [mi, material] of desired) {
+        // An unchanged override must leave a script's intervening material swap alone.
+        if (applied?.get(mi) !== material) {
+            pushMeshMaterialOverride(mi, node, material);
             mutated = true;
         }
     }
-
+    nodeMaterialOverrides.set(node, desired);
     return mutated;
 }
 
 function restoreMaterialOverrides(entity: pc.Entity, node: EntityNode, container: RenderContainer): void {
-    const state = nodeMaterialOverrides.get(node);
-    if (state === undefined) {
-        return;
-    }
+    const applied = nodeMaterialOverrides.get(node);
     nodeMaterialOverrides.delete(node);
-
-    if (isEntityDestroyed(entity, container)) {
+    if (!applied || isEntityDestroyed(entity, container)) {
         return;
     }
-
-    for (const [mi] of state.applied) {
+    for (const mi of applied.keys()) {
         popMeshMaterialOverride(mi, node);
     }
+}
+
+// ModelHost and NodeHost are keyed, so another asset or target gets a new host.
+function createScopedEntity(props: EntityProps & Record<string, unknown>) {
+    return createElement(HOST_ENTITY as never, { ...props, __isNodeScope: true } as never);
 }
 
 // ---------------------------------------------------------------------------
@@ -442,24 +384,18 @@ function getModelHostKey(asset: pc.Asset | null | undefined): string {
     return `${assetKey}:${resourceKey}`;
 }
 
-function ModelEntityElement({ asset, variant, onReady, ref, children, ...entityProps }: ModelProps) {
-    return createElement(
-        HOST_ENTITY as never,
-        {
-            ...entityProps,
-            __owned: true,
-            __isNodeScope: true,
-            __asset: asset,
-            __variant: variant,
-            __onReady: onReady,
-            __resolveEntity: resolveModelEntity,
-            __onCustomMount: onModelMount,
-            __onCustomUpdate: onModelUpdate,
-            __onUnmount: onModelUnmount,
-            ref
-        } as never,
-        children
-    );
+function ModelHost({ asset, variant, onReady, ...props }: ModelProps) {
+    return createScopedEntity({
+        ...props,
+        __owned: true,
+        __asset: asset,
+        __variant: variant,
+        __onReady: onReady,
+        __resolveEntity: resolveModelEntity,
+        __onCustomMount: onModelMount,
+        __onCustomUpdate: onModelUpdate,
+        __onUnmount: onModelUnmount
+    });
 }
 
 /**
@@ -468,8 +404,7 @@ function ModelEntityElement({ asset, variant, onReady, ref, children, ...entityP
  * the shared container asset.
  */
 export function Model(props: ModelProps) {
-    const hostKey = getModelHostKey(props.asset);
-    return createElement(ModelEntityElement, { ...props, key: hostKey });
+    return createElement(ModelHost, { ...props, key: getModelHostKey(props.asset) });
 }
 Model.displayName = 'PlayCanvas(Model)';
 
@@ -514,15 +449,9 @@ function resolveNodeEntity(
     const targetName = props.__targetName as string | undefined;
     if (targetName !== undefined) {
         const targetIndex = props.__targetIndex as number | undefined;
-        const descendants = collectDescendants(scopeRoot);
-        const matches: DescendantEntry[] = [];
+        const matches = collectDescendants(scopeRoot).filter(({ entity }) => entity.name === targetName);
         if (scope.isModelRoot && scopeRoot.name === targetName) {
-            matches.push({ entity: scopeRoot, path: scopeRoot.name });
-        }
-        for (let i = 0; i < descendants.length; i++) {
-            if (descendants[i].entity.name === targetName) {
-                matches.push(descendants[i]);
-            }
+            matches.unshift({ entity: scopeRoot, path: scopeRoot.name });
         }
 
         if (matches.length === 0) {
@@ -603,50 +532,23 @@ function getNodeTargetKey(props: NodeProps): string {
     return 'none';
 }
 
-function NodeEntityElement(props: NodeProps) {
-    const { materialOverrides, ref, children, ...rest } = props;
-
-    const hasTargetEntity = 'entity' in rest;
-    const targetEntity = hasTargetEntity ? rest.entity : undefined;
-    const targetPath = 'path' in rest ? rest.path : undefined;
-    const targetName = 'name' in rest ? rest.name : undefined;
-    const targetIndex = 'index' in rest ? rest.index : undefined;
-
-    // Strip selector props so they are never forwarded as Entity properties (e.g. `name` does not rename the GLB node).
-    const entityProps: Record<string, unknown> = {};
-    for (const key in rest) {
-        if (
-            key === 'entity' ||
-            key === 'path' ||
-            key === 'name' ||
-            key === 'index' ||
-            !Object.prototype.hasOwnProperty.call(rest, key)
-        ) {
-            continue;
-        }
-        entityProps[key] = (rest as Record<string, unknown>)[key];
-    }
-
-    return createElement(
-        HOST_ENTITY as never,
-        {
-            ...entityProps,
-            __owned: false,
-            __isNodeScope: true,
-            __hasTargetEntity: hasTargetEntity,
-            __targetEntity: targetEntity,
-            __targetPath: targetPath,
-            __targetName: targetName,
-            __targetIndex: targetIndex,
-            __materialOverrides: materialOverrides,
-            __resolveEntity: resolveNodeEntity,
-            __onCustomMount: onNodeMount,
-            __onCustomUpdate: onNodeUpdate,
-            __onUnmount: onNodeUnmount,
-            ref
-        } as never,
-        children
-    );
+function NodeHost(props: NodeProps) {
+    // Keep selectors out of entity props. In particular, a name selector must never rename a GLB node.
+    const { entity, path, name, index, materialOverrides, ...entityProps } = props;
+    return createScopedEntity({
+        ...entityProps,
+        __owned: false,
+        __hasTargetEntity: 'entity' in props,
+        __targetEntity: entity,
+        __targetPath: path,
+        __targetName: name,
+        __targetIndex: index,
+        __materialOverrides: materialOverrides,
+        __resolveEntity: resolveNodeEntity,
+        __onCustomMount: onNodeMount,
+        __onCustomUpdate: onNodeUpdate,
+        __onUnmount: onNodeUnmount
+    });
 }
 
 /**
@@ -656,7 +558,6 @@ function NodeEntityElement(props: NodeProps) {
  * restores all authored GLB baselines on prop removal or unmount.
  */
 export function Node(props: NodeProps) {
-    const targetKey = getNodeTargetKey(props);
-    return createElement(NodeEntityElement, { ...props, key: targetKey });
+    return createElement(NodeHost, { ...props, key: getNodeTargetKey(props) });
 }
 Node.displayName = 'PlayCanvas(Node)';

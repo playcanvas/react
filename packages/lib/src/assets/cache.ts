@@ -303,8 +303,11 @@ export class AssetCache {
         const asset = record.create();
         const onProgress = (received: number, total?: number): void => {
             const progress = total === undefined ? received : received / total;
-            if (record.status.status === 'loading' && Number.isFinite(progress)) {
-                this._setStatus(record, { ...record.status, progress: Math.max(0, Math.min(1, progress)) });
+            // Also when idle: a lazy asset can be loaded by something else, such as a script
+            const pending = record.status.status === 'loading' || record.status.status === 'idle';
+            if (pending && Number.isFinite(progress)) {
+                const ratio = Math.max(0, Math.min(1, progress));
+                this._setStatus(record, { status: 'loading', progress: ratio, asset: null, error: null });
             }
         };
         const onLoad = (): void => {
@@ -363,7 +366,7 @@ export class AssetCache {
             return;
         }
         record.timer = setTimeout(() => {
-            if (record.leases > 0 || record.status.status === 'loading') {
+            if (record.leases > 0 || record.asset.loading) {
                 return;
             }
             if (delay === UNCLAIMED_MS) {

@@ -280,6 +280,78 @@ describe('capture', () => {
     });
 });
 
+describe('presses released outside the canvas', () => {
+    const press = {
+        onPointerDown: (e: { type: string; setPointerCapture: () => void }) => {
+            e.setPointerCapture();
+            log.push(e.type);
+        },
+        onPointerUp: (e: { type: string }) => log.push(e.type),
+        onPointerCancel: (e: { type: string }) => log.push(e.type)
+    };
+
+    it.each(['pointerup', 'pointercancel'])(
+        'get %s after a pointerdown that is still being picked',
+        async (release) => {
+            pickDelay = 20;
+            await render(<Entity name="a" {...press} {...on('a', 'Click')} />);
+            fire('pointerdown', 50);
+            fire(release, 900, {}, window);
+            expect(log).toEqual([]);
+            await wait(50);
+            expect(log).toEqual(['pointerdown', release]);
+            expect(picks).toBe(1);
+            await send('pointerup', 50);
+            expect(log).toEqual(['pointerdown', release, 'pointerup']);
+        }
+    );
+
+    it('stay in order when two of the same pointer wait behind hover picks', async () => {
+        pickDelay = 20;
+        await render(<Entity name="a" {...press} onPointerMove={() => undefined} />);
+        for (const release of ['pointerup', 'pointercancel']) {
+            fire('pointermove', 50);
+            fire('pointerdown', 50);
+            fire(release, 900, {}, window);
+        }
+        await wait(200);
+        expect(log).toEqual(['pointerdown', 'pointerup', 'pointerdown', 'pointercancel']);
+    });
+});
+
+describe('handlers', () => {
+    it('change without touching the listeners, and stop picking for what they no longer need', async () => {
+        const [first, second, move] = [vi.fn(), vi.fn(), vi.fn()];
+        const scene = (wheel?: () => void, hover?: () => void) => (
+            <Entity name="a" onWheel={wheel} onPointerMove={hover} />
+        );
+        await render(scene(first, move));
+        const add = vi.spyOn(canvas, 'addEventListener');
+        const remove = vi.spyOn(canvas, 'removeEventListener');
+        const wheel = async () => {
+            canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 4, clientX: 50 }));
+            await wait(0);
+        };
+        await render(scene(second, move));
+        await wheel();
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ deltaY: 4 }));
+
+        await render(scene(undefined, move));
+        await wheel();
+        await send('pointermove', 50);
+        expect(move).toHaveBeenCalledOnce();
+        expect(picks).toBe(2);
+        expect(add).not.toHaveBeenCalled();
+        expect(remove).not.toHaveBeenCalled();
+
+        await render(scene());
+        expect(remove).toHaveBeenCalled();
+        await send('pointermove', 50);
+        expect(picks).toBe(2);
+    });
+});
+
 describe('robustness', () => {
     it('runs the other handlers when one throws', async () => {
         const report = vi.fn();
