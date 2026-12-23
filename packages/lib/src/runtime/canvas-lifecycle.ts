@@ -14,7 +14,7 @@ import type { AppBase, AppOptions, GraphicsDevice } from 'playcanvas';
 
 import { attachMaxPixelRatio } from './max-pixel-ratio.ts';
 import type { MaxPixelRatioHandle } from './max-pixel-ratio.ts';
-import { configurePhysicsSystem, ensureAmmoLoaded } from './physics.ts';
+import { configurePhysicsSystem, loadAmmo } from './physics.ts';
 import type { PhysicsConfig } from './physics.ts';
 
 export interface CanvasAppConfig {
@@ -256,7 +256,7 @@ async function bootCanvasApp(canvas: HTMLCanvasElement, config: CanvasAppConfig,
         : createGraphicsDevice(canvas, deviceOptions);
 
     const physicsEnabled = Boolean(config.physics);
-    const ammoPromise = physicsEnabled ? ensureAmmoLoaded(config.physics) : Promise.resolve(undefined);
+    const ammoPromise = physicsEnabled ? loadAmmo(config.physics) : Promise.resolve(undefined);
 
     const [deviceResult, ammoResult] = await Promise.allSettled([devicePromise, ammoPromise]);
 

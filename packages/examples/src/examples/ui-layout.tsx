@@ -8,11 +8,10 @@ import {
     LayoutGroup,
     Screen,
     Script,
-    getDeviceTracker,
-    useApp,
-    useAppEvent,
     useFont,
-    useTextureAtlas
+    useResource,
+    useTextureAtlas,
+    useUpdate
 } from '@playcanvas/react';
 import {
     BUTTON_TRANSITION_MODE_TINT,
@@ -90,42 +89,28 @@ const INITIAL_WIDTH = MAX_PANEL_WIDTH;
 const INITIAL_HEIGHT = computeTargetHeight(INITIAL_WIDTH, true, true, INITIAL_TILE_COUNT);
 
 function useUiSprites(atlasAsset: Asset): { panel: PcSprite; button: PcSprite } {
-    const app = useApp();
     const atlas = atlasAsset.resource as TextureAtlas;
-    const [sprites] = useState(() => ({
-        panel: new PcSprite(app.graphicsDevice, {
-            atlas,
-            frameKeys: ['3'],
-            pixelsPerUnit: 1,
-            renderMode: SPRITE_RENDERMODE_SLICED
+    return useResource(
+        (app) => ({
+            panel: new PcSprite(app.graphicsDevice, {
+                atlas,
+                frameKeys: ['3'],
+                pixelsPerUnit: 1,
+                renderMode: SPRITE_RENDERMODE_SLICED
+            }),
+            button: new PcSprite(app.graphicsDevice, {
+                atlas,
+                frameKeys: ['0'],
+                pixelsPerUnit: 1,
+                renderMode: SPRITE_RENDERMODE_SLICED
+            })
         }),
-        button: new PcSprite(app.graphicsDevice, {
-            atlas,
-            frameKeys: ['0'],
-            pixelsPerUnit: 1,
-            renderMode: SPRITE_RENDERMODE_SLICED
-        })
-    }));
-
-    const disposedRef = useRef(false);
-    useEffect(() => {
-        disposedRef.current = false;
-        const tracker = getDeviceTracker(app);
-        const untrackPanel = tracker.track(sprites.panel);
-        const untrackButton = tracker.track(sprites.button);
-        return () => {
-            disposedRef.current = true;
-            untrackPanel();
-            untrackButton();
-            queueMicrotask(() => {
-                if (!disposedRef.current) return;
-                sprites.panel.destroy();
-                sprites.button.destroy();
-            });
-        };
-    }, [app, sprites]);
-
-    return sprites;
+        [atlas],
+        (sprites) => {
+            sprites.panel.destroy();
+            sprites.button.destroy();
+        }
+    );
 }
 
 interface ControlButtonProps {
@@ -263,7 +248,7 @@ function UiLayoutScene() {
         animRef.current.targetHeight = targetHeight;
     }, [targetWidth, targetHeight]);
 
-    useAppEvent('update', (dt: number) => {
+    useUpdate((dt) => {
         const s = animRef.current;
         if (Math.abs(s.targetWidth - s.width) < 0.5 && Math.abs(s.targetHeight - s.height) < 0.5) {
             return;

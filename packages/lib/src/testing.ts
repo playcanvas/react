@@ -3,19 +3,12 @@ import type { AppBase, Entity, GraphNode } from 'playcanvas';
 import { StrictMode, act, createElement } from 'react';
 import type { ReactNode } from 'react';
 
-import { createRoot } from './reconciler/create-root.ts';
+import { createInternalRoot } from './reconciler/create-root.ts';
 import type { CreateRootOptions } from './reconciler/create-root.ts';
 import { POINTER_EVENT_KEYS } from './reconciler/host-types.ts';
-import type {
-    EntityNode,
-    PhysicsQueueLike,
-    PlayCanvasRoot,
-    PointerEventKey,
-    PointerRegistryLike,
-    RenderContainer
-} from './reconciler/host-types.ts';
-import type { AppStore } from './runtime/store.ts';
+import type { EntityNode, PlayCanvasRoot, PointerRegistryLike } from './reconciler/host-types.ts';
 import type { FrameloopMode } from './runtime/types.ts';
+import type { PointerEventKey } from './types/events.ts';
 
 export interface TestCanvasStub {
     width: number;
@@ -48,18 +41,13 @@ export interface MockPointerEvent {
     [key: string]: unknown;
 }
 
-export interface MockPicker extends PointerRegistryLike {
-    readonly registeredEntities: Set<EntityNode>;
+interface InternalMockPicker extends PointerRegistryLike {
     fire: (type: PointerEventKey, targetEntity: Entity, extra?: Record<string, unknown>) => MockPointerEvent;
-    getHostForEntity: (entity: GraphNode) => EntityNode | undefined;
 }
 
 export interface CreateTestRootOptions {
     strictMode?: boolean;
     frameloop?: FrameloopMode;
-    picker?: MockPicker;
-    pointer?: PointerRegistryLike | null;
-    physics?: PhysicsQueueLike | null;
     width?: number;
     height?: number;
     onUncaughtError?: CreateRootOptions['onUncaughtError'];
@@ -70,10 +58,7 @@ export interface CreateTestRootOptions {
 export interface TestRoot {
     readonly app: AppBase;
     readonly root: PlayCanvasRoot;
-    readonly container: RenderContainer;
-    readonly store: AppStore;
     readonly canvas: TestCanvasStub;
-    readonly picker: MockPicker;
     render: (element: ReactNode) => Promise<void>;
     rerender: (element: ReactNode) => Promise<void>;
     unmount: () => Promise<void>;
@@ -118,10 +103,7 @@ function createCanvasStub(width: number, height: number): TestCanvasStub {
     };
 }
 
-/**
- * Synchronous in-memory mock picker & pointer registry for pure-Node tests.
- */
-export function createMockPicker(): MockPicker {
+function createMockPicker(): InternalMockPicker {
     const hostByEntity = new WeakMap<GraphNode, EntityNode>();
     const registeredEntities = new Set<EntityNode>();
 
@@ -147,7 +129,6 @@ export function createMockPicker(): MockPicker {
     };
 
     return {
-        registeredEntities,
         registerEntity(node) {
             if (node.target) {
                 hostByEntity.set(node.target, node);
@@ -166,9 +147,6 @@ export function createMockPicker(): MockPicker {
         },
         updateHandlers(node, _prevProps, nextProps) {
             syncHandlers(node, nextProps);
-        },
-        getHostForEntity(entity) {
-            return hostByEntity.get(entity);
         },
         fire(type, targetEntity, extra = {}) {
             let propagationStopped = false;
@@ -245,19 +223,26 @@ export function createTestRoot(options: CreateTestRootOptions = {}): TestRoot {
     const graphicsDevice = new NullGraphicsDevice(canvas as unknown as HTMLCanvasElement);
     const app = new Application(canvas as unknown as HTMLCanvasElement, { graphicsDevice });
 
-    const picker = options.picker ?? createMockPicker();
+    const picker = createMockPicker();
     const frameloop = options.frameloop ?? 'manual';
 
-    const root = createRoot(app, {
+    const internalRoot = createInternalRoot(app, {
         frameloop,
         strictMode: options.strictMode,
-        pointer: options.pointer !== undefined ? options.pointer : picker,
-        physics: options.physics,
+        pointer: picker,
         attachInputListeners: false,
         onUncaughtError: options.onUncaughtError,
         onCaughtError: options.onCaughtError,
         onRecoverableError: options.onRecoverableError
     });
+
+    const publicRoot: PlayCanvasRoot = {
+        app: internalRoot.app,
+        render: internalRoot.render,
+        unmount: internalRoot.unmount,
+        invalidate: internalRoot.invalidate,
+        advance: internalRoot.advance
+    };
 
     const wrapElement = (element: ReactNode): ReactNode =>
         options.strictMode ? createElement(StrictMode, null, element) : element;
@@ -266,29 +251,26 @@ export function createTestRoot(options: CreateTestRootOptions = {}): TestRoot {
 
     const renderElement = async (element: ReactNode): Promise<void> => {
         await act(async () => {
-            root.render(wrapElement(element));
+            internalRoot.render(wrapElement(element));
         });
     };
 
     return {
         app,
-        root,
-        container: root.container,
-        store: root.store,
+        root: publicRoot,
         canvas,
-        picker,
         render: renderElement,
         rerender: renderElement,
         async unmount(): Promise<void> {
             if (destroyed) return;
             destroyed = true;
             await act(async () => {
-                root.unmount();
+                internalRoot.unmount();
             });
             app.destroy();
         },
         stepFrame(dt = 1 / 60, shouldRender = true): void {
-            root.store.getState().advance(dt, shouldRender);
+            internalRoot.advance(dt, shouldRender);
         },
         firePointer(type, targetEntity, extra) {
             return picker.fire(type, targetEntity, extra);

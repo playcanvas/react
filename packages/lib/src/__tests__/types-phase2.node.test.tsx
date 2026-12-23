@@ -10,10 +10,16 @@ class TypedMoveScript extends PcScript {
     speed = 1;
     direction!: pc.Vec3;
     tint!: pc.Color;
+    onHit: (() => number) | null = null;
+    onArrive?: (distance: number) => void;
     readonly readOnlyId = 'fixed';
     _internal = 0;
 
     initialize() {
+        return undefined;
+    }
+
+    update(_dt: number) {
         return undefined;
     }
 
@@ -60,19 +66,28 @@ describe('Phase 2 strict TypeScript derivation (JSX + expectTypeOf)', () => {
     });
 
     it('infers <Script<T>> props and ref from script={MyScript}, rejects typos, and allows untyped any scripts', () => {
-        // Valid typed script usage with inferred callback ref
+        // Valid typed script usage with inferred callback ref and nullable/optional callback fields
         const ok = (
             <Script
                 script={TypedMoveScript}
                 speed={5}
                 direction={[1, 0, 0]}
                 tint="#00ff00"
+                onHit={() => 42}
+                onArrive={(d) => {
+                    expectTypeOf(d).toEqualTypeOf<number>();
+                }}
                 ref={(instance) => {
                     expectTypeOf(instance).toEqualTypeOf<TypedMoveScript | null>();
                 }}
             />
         );
         expectTypeOf(ok).not.toBeNever();
+
+        // Lifecycle methods MUST fail typecheck
+        // @ts-expect-error lifecycle method must not be writable prop
+        const badLifecycle = <Script script={TypedMoveScript} update={() => undefined} />;
+        expectTypeOf(badLifecycle).not.toBeNever();
 
         // Typo MUST fail typecheck via NoInfer<T>
         // @ts-expect-error typo prop must be rejected by NoInfer<T>

@@ -12,17 +12,12 @@ import type {
 import { Activity, createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-    FrameScheduler,
-    HOST_COMPONENT,
-    HOST_ENTITY,
-    HOST_RESOURCE,
-    HOST_SCRIPT,
-    createPortal,
-    getFrameLoopManager,
-    useAppEvent
-} from '../index.ts';
+import { createPortal, useUpdate } from '../index.ts';
 import { resetWarningsForTests } from '../props/env.ts';
+import { getContainerForApp } from '../reconciler/create-root.ts';
+import { HOST_COMPONENT, HOST_ENTITY, HOST_RESOURCE, HOST_SCRIPT } from '../reconciler/host-types.ts';
+import { getFrameLoopManager } from '../runtime/frame-loop.ts';
+import { FrameScheduler } from '../runtime/scheduler.ts';
 import { createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {
@@ -798,7 +793,7 @@ describe.each([
                 updateCount++;
                 if (updateCount === 1) {
                     // Request one follow-up frame from inside update
-                    t.store.getState().invalidate(1);
+                    t.root.invalidate(1);
                 }
             });
 
@@ -807,7 +802,7 @@ describe.each([
             expect(raf.pendingCount).toBe(0);
 
             // Trigger frame 1
-            t.store.getState().invalidate(1);
+            t.root.invalidate(1);
             expect(raf.pendingCount).toBe(1);
 
             // Execute frame 1 -> update calls invalidate(1), so scheduler MUST queue frame 2
@@ -894,7 +889,7 @@ describe.each([
             expect(rafAlways.pendingCount).toBe(1);
 
             // Hide tab -> cancels pending rAF and pauses ticking
-            const scheduler = t.container.scheduler as FrameScheduler;
+            const scheduler = getContainerForApp(t.app)!.scheduler as FrameScheduler;
             scheduler.setVisible(false);
             expect(rafAlways.pendingCount).toBe(0);
 
@@ -923,7 +918,7 @@ describe.each([
         try {
             const t = createTestRoot({ strictMode, frameloop: 'manual' });
             // Dispose the root's built-in scheduler first to inspect a fresh FrameScheduler cleanly
-            t.container.scheduler.dispose();
+            getContainerForApp(t.app)!.scheduler.dispose();
 
             const origTick = t.app.tick;
             const origRaf = t.app.requestAnimationFrame;
@@ -946,7 +941,7 @@ describe.each([
 
     it('attaches demand listeners once per mode change and releases all of them on disposal', async () => {
         const t = createTestRoot({ strictMode, frameloop: 'manual' });
-        t.container.scheduler.dispose();
+        getContainerForApp(t.app)!.scheduler.dispose();
         const scheduler = new FrameScheduler(t.app, { mode: 'manual' });
         const invalidate = vi.spyOn(scheduler, 'invalidate');
         function fireEvents() {
@@ -969,7 +964,7 @@ describe.each([
         await t.unmount();
     });
 
-    it('9. handles re-entrant FrameLoopManager unsubscribe in same frame and multi-arg useAppEvent with latest closure', async () => {
+    it('9. handles re-entrant FrameLoopManager unsubscribe in same frame and useUpdate with latest closure', async () => {
         const t = createTestRoot({ strictMode });
         const manager = getFrameLoopManager(t.app);
 
@@ -1017,34 +1012,34 @@ describe.each([
         unsub1();
         unsub3();
 
-        // useAppEvent: multi-arg delivery + latest closure without re-subscribing
-        const received: unknown[][] = [];
+        // useUpdate: latest closure without re-subscribing
+        const received: [string, number][] = [];
         const onSpy = vi.spyOn(t.app, 'on');
         const offSpy = vi.spyOn(t.app, 'off');
 
-        function EventListener({ tag }: { tag: string }) {
-            useAppEvent('custom', (a: number, b: string, c: boolean) => {
-                received.push([tag, a, b, c]);
+        function FrameListener({ tag }: { tag: string }) {
+            useUpdate((dt) => {
+                received.push([tag, dt]);
             });
             return null;
         }
 
-        await t.render(createElement(EventListener, { tag: 'v1' }));
-        const onCallsAfterMount = onSpy.mock.calls.filter(([evt]) => evt === 'custom').length;
-        const offCallsAfterMount = offSpy.mock.calls.filter(([evt]) => evt === 'custom').length;
+        await t.render(createElement(FrameListener, { tag: 'v1' }));
+        const onCallsAfterMount = onSpy.mock.calls.filter(([evt]) => evt === 'update').length;
+        const offCallsAfterMount = offSpy.mock.calls.filter(([evt]) => evt === 'update').length;
 
-        t.app.fire('custom', 1, 'two', true);
-        expect(received).toEqual([['v1', 1, 'two', true]]);
+        t.stepFrame(0.016);
+        expect(received).toEqual([['v1', 0.016]]);
 
         // Re-render with new inline closure -> MUST NOT re-subscribe (no extra on/off calls)
-        await t.rerender(createElement(EventListener, { tag: 'v2' }));
-        expect(onSpy.mock.calls.filter(([evt]) => evt === 'custom').length).toBe(onCallsAfterMount);
-        expect(offSpy.mock.calls.filter(([evt]) => evt === 'custom').length).toBe(offCallsAfterMount);
+        await t.rerender(createElement(FrameListener, { tag: 'v2' }));
+        expect(onSpy.mock.calls.filter(([evt]) => evt === 'update').length).toBe(onCallsAfterMount);
+        expect(offSpy.mock.calls.filter(([evt]) => evt === 'update').length).toBe(offCallsAfterMount);
 
-        t.app.fire('custom', 42, 'updated', false);
+        t.stepFrame(0.032);
         expect(received).toEqual([
-            ['v1', 1, 'two', true],
-            ['v2', 42, 'updated', false]
+            ['v1', 0.016],
+            ['v2', 0.032]
         ]);
 
         await t.unmount();

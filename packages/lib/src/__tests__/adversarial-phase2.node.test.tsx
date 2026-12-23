@@ -28,6 +28,7 @@ import type {
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { Resource } from '../components/factory.ts';
 import {
     Anim,
     Camera,
@@ -36,7 +37,6 @@ import {
     Fog,
     Light,
     Render,
-    Resource,
     Scene,
     Script,
     ShaderMaterial,
@@ -50,6 +50,7 @@ import {
     useShaderMaterial
 } from '../index.ts';
 import { resetWarningsForTests } from '../props/env.ts';
+import { getContainerForApp } from '../reconciler/create-root.ts';
 import { createTestRoot } from '../testing.ts';
 
 afterEach(() => {
@@ -122,7 +123,7 @@ describe.each([
             expect(slot.autoPlay).toBe(true);
 
             // Unrelated re-render causes 0 invalidate() wakeups in frameloop="demand"
-            const invalidateSpy = vi.spyOn(t.container.scheduler, 'invalidate');
+            const invalidateSpy = vi.spyOn(getContainerForApp(t.app)!.scheduler, 'invalidate');
             await t.render(
                 createElement(SoundHarness, {
                     asset: null,
@@ -331,7 +332,7 @@ describe.each([
             expect(clipRef.current?.spriteAsset).toBe(spriteAssetA.id);
 
             // Unrelated re-render causes 0 demand wakeups
-            const invalidateSpy = vi.spyOn(t.container.scheduler, 'invalidate');
+            const invalidateSpy = vi.spyOn(getContainerForApp(t.app)!.scheduler, 'invalidate');
             await t.render(
                 createElement(SpriteHarness, {
                     name: 'idle',
@@ -826,7 +827,7 @@ describe.each([
             expect(t.app.scene.sky.node.getLocalScale().equals(new Vec3(50, 50, 50))).toBe(true);
 
             // No-op re-render with fresh inline tuples does NOT wake frameloop="demand"
-            const invalidateSpy = vi.spyOn(t.container.scheduler, 'invalidate');
+            const invalidateSpy = vi.spyOn(getContainerForApp(t.app)!.scheduler, 'invalidate');
             await t.render(
                 createElement(SkyRig, {
                     position: [1, 2, 3],
@@ -1047,7 +1048,7 @@ describe.each([
             // Simulate a runtime script animating scene.exposure
             t.app.scene.exposure = 2.75;
 
-            const invalidateSpy = vi.spyOn(t.container.scheduler, 'invalidate');
+            const invalidateSpy = vi.spyOn(getContainerForApp(t.app)!.scheduler, 'invalidate');
             // Parent re-renders with identical exposure prop -> must NOT clobber script-animated value or wake demand loop
             await t.render(createElement(EnvRig, { exposure: 1.5, unrelated: 1 }));
             expect(t.app.scene.exposure).toBe(2.75);
@@ -1232,7 +1233,7 @@ describe.each([
             const hookUpdateSpy = vi.spyOn(hookMat, 'update');
             const hookShaderUpdateSpy = vi.spyOn(hookShader, 'update');
             const declUpdateSpy = vi.spyOn(declMat, 'update');
-            const invalidateSpy = vi.spyOn(t.container.scheduler, 'invalidate');
+            const invalidateSpy = vi.spyOn(getContainerForApp(t.app)!.scheduler, 'invalidate');
 
             await t.render(
                 createElement(MaterialHarness, {

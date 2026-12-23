@@ -74,7 +74,7 @@ export function setAttachment(node: ResourceNode, attach: ResourceNode['attach']
     if (parent == null) return;
 
     if (typeof attach === 'function') {
-        const detach = attach(parent, resource, node);
+        const detach = attach(parent, resource);
         node.detachCleanup = typeof detach === 'function' ? detach : null;
     } else if (typeof attach === 'string' && typeof parent === 'object') {
         node.detachCleanup = assignProperty(parent as Record<string, unknown>, attach, resource);

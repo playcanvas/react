@@ -4,7 +4,9 @@ import type { AppBase as PcAppBase, GraphicsDevice } from 'playcanvas';
 import { Suspense, use } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { Application, Entity, acquireCanvasApp, getContainerForApp } from '../index.ts';
+import { Application, Entity } from '../index.ts';
+import { getContainerForApp } from '../reconciler/create-root.ts';
+import { acquireCanvasApp } from '../runtime/canvas-lifecycle.ts';
 
 // ---------------------------------------------------------------------------
 // Helpers (real NullGraphicsDevice + real PlayCanvas, zero vi.mock('playcanvas'))

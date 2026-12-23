@@ -9,16 +9,16 @@ Designed for human readability, minimal maintenance across PlayCanvas upgrades, 
 Keep `@playcanvas/react` flat (no v0 split across `@playcanvas/react/components` and `@playcanvas/react/hooks`), with `"sideEffects": false` so bundlers tree-shake unused exports:
 
 - **`@playcanvas/react`** (main entrypoint):
-  - **Root & Scene Graph**: `Application`, `ApplicationWithoutCanvas`, `Entity`, `Model`, `Node`, `createPortal`, `createRoot`
+  - **Root & Scene Graph**: `Application`, `ApplicationWithoutCanvas`, `Entity`, `Model`, `Node`, `createPortal`, `createRoot`, `flushSync`
   - **ECS Components**: `Camera`, `Light`, `Render`, `GSplat`, `Sound` (`Sound.Slot`), `AudioListener`, `Anim` (`Anim.Clip`, `Anim.Layer`), `Sprite` (`Sprite.Clip`), `ParticleSystem`, `RigidBody`, `Collision`, `Joint`, `Screen`, `Element`, `Button`, `LayoutGroup`, `LayoutChild`, `ScrollView`, `Scrollbar`
   - **Scripts**: `Script`
   - **Scene Singletons**: `Scene`, `Sky`, `Fog`, `Environment`
   - **Materials**: `StandardMaterial`, `ShaderMaterial`, `useMaterial`, `useShaderMaterial`
   - **DOM**: `DomPortal`
-  - **Generic Escape Hatches**: `Resource`, `createComponent`, `createResource`
-  - **Hooks & Assets**: `useApp`, `useStore`, `useInvalidate`, `useAdvance`, `useUpdate`, `useAppEvent`, `usePhysics`, `useAsset`, `useModel`, `useSplat`, `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`, `useAssets`, `useAssetStatus`, `useLoadingProgress`, `preloadAsset`, `configureDecoders`
+  - **Extension Factories**: `createComponent`, `createResource`
+  - **Hooks, Physics & Assets**: `useApp`, `useInvalidate`, `useAdvance`, `useUpdate`, `useResource`, `loadAmmo`, `useAsset`, `useModel`, `useSplat`, `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`, `useAssets`, `useAssetStatus`, `useLoadingProgress`, `preloadAsset`, `configureDecoders`
 - **`@playcanvas/react/testing`**:
-  - `createTestRoot`, `createMockPicker` (real `AppBase` + `NullGraphicsDevice` + `frameloop="manual"` + React `act()`).
+  - `createTestRoot`, `act` (real `AppBase` + `NullGraphicsDevice` + `frameloop="manual"` + React `act()`).
 
 ---
 
@@ -68,15 +68,6 @@ export function createComponent<K extends pc.ComponentName>(system: K) {
     }
     PlayCanvasComponent.displayName = `PlayCanvas(${system})`;
     return PlayCanvasComponent;
-}
-
-// Generic zero-registration escape hatch for ANY future or custom ComponentSystem:
-export function Component<K extends pc.ComponentName>({
-    type,
-    ref,
-    ...props
-}: { type: K } & ComponentProps<K>) {
-    return createElement(HOST_COMPONENT, { ...props, __system: type, ref });
 }
 ```
 
@@ -138,19 +129,22 @@ export type ScriptProps<T extends pc.Script = pc.Script> = {
 ```tsx
 import {
     Application, Entity, Camera, Light, Render, Script, Sound,
-    Model, Node, Scene, Sky, Fog, StandardMaterial,
-    useModel, useAudio
+    Model, Node, Scene, Environment, Fog, StandardMaterial,
+    useAssets
 } from '@playcanvas/react';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 
-export function DroneScene({ accent }: { accent: string }) {
-    const drone = useModel('/drone.glb');
-    const hum = useAudio('/hum.mp3');
+function DroneContent({ accent }: { accent: string }) {
+    const [sky, drone, hum] = useAssets([
+        { src: '/studio.rgbe.webp', type: 'texture', options: { encoding: 'rgbe' } },
+        { src: '/drone.glb', type: 'container' },
+        { src: '/hum.mp3', type: 'audio' }
+    ]);
 
     return (
-        <Application frameloop="demand" physics fallback={<LoadingOverlay />}>
+        <>
             <Scene exposure={1.2} />
-            <Sky src="/studio.rgbe.webp" encoding="rgbe" lighting />
+            <Environment src={sky} encoding="rgbe" lighting />
             <Fog type="exp2" color="#111318" density={0.015} />
 
             <Entity name="camera" position={[0, 1.5, 4]}>
@@ -172,6 +166,14 @@ export function DroneScene({ accent }: { accent: string }) {
                     <Sound.Slot name="hum" asset={hum} autoPlay loop volume={0.4} />
                 </Sound>
             </Model>
+        </>
+    );
+}
+
+export function DroneScene({ accent }: { accent: string }) {
+    return (
+        <Application frameloop="demand" physics fallback={<LoadingOverlay />}>
+            <DroneContent accent={accent} />
         </Application>
     );
 }

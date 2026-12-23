@@ -9,9 +9,8 @@ import {
     Screen,
     ScrollView,
     Scrollbar,
-    getDeviceTracker,
-    useApp,
     useFont,
+    useResource,
     useTextureAtlas
 } from '@playcanvas/react';
 import {
@@ -84,61 +83,47 @@ interface UiSprites {
 }
 
 function useScrollSprites(atlasAsset: Asset): UiSprites {
-    const app = useApp();
     const atlas = atlasAsset.resource as TextureAtlas;
-    const [sprites] = useState<UiSprites>(() => ({
-        blueButton: new PcSprite(app.graphicsDevice, {
-            atlas,
-            frameKeys: ['0'],
-            pixelsPerUnit: 100,
-            renderMode: SPRITE_RENDERMODE_SIMPLE
+    return useResource(
+        (app): UiSprites => ({
+            blueButton: new PcSprite(app.graphicsDevice, {
+                atlas,
+                frameKeys: ['0'],
+                pixelsPerUnit: 100,
+                renderMode: SPRITE_RENDERMODE_SIMPLE
+            }),
+            greenButton: new PcSprite(app.graphicsDevice, {
+                atlas,
+                frameKeys: ['1'],
+                pixelsPerUnit: 100,
+                renderMode: SPRITE_RENDERMODE_SIMPLE
+            }),
+            greyCross: new PcSprite(app.graphicsDevice, {
+                atlas,
+                frameKeys: ['2'],
+                pixelsPerUnit: 100,
+                renderMode: SPRITE_RENDERMODE_SIMPLE
+            }),
+            greyPanel: new PcSprite(app.graphicsDevice, {
+                atlas,
+                frameKeys: ['3'],
+                pixelsPerUnit: 1,
+                renderMode: SPRITE_RENDERMODE_SLICED
+            }),
+            yellowButton: new PcSprite(app.graphicsDevice, {
+                atlas,
+                frameKeys: ['5'],
+                pixelsPerUnit: 100,
+                renderMode: SPRITE_RENDERMODE_SIMPLE
+            })
         }),
-        greenButton: new PcSprite(app.graphicsDevice, {
-            atlas,
-            frameKeys: ['1'],
-            pixelsPerUnit: 100,
-            renderMode: SPRITE_RENDERMODE_SIMPLE
-        }),
-        greyCross: new PcSprite(app.graphicsDevice, {
-            atlas,
-            frameKeys: ['2'],
-            pixelsPerUnit: 100,
-            renderMode: SPRITE_RENDERMODE_SIMPLE
-        }),
-        greyPanel: new PcSprite(app.graphicsDevice, {
-            atlas,
-            frameKeys: ['3'],
-            pixelsPerUnit: 1,
-            renderMode: SPRITE_RENDERMODE_SLICED
-        }),
-        yellowButton: new PcSprite(app.graphicsDevice, {
-            atlas,
-            frameKeys: ['5'],
-            pixelsPerUnit: 100,
-            renderMode: SPRITE_RENDERMODE_SIMPLE
-        })
-    }));
-
-    const disposedRef = useRef(false);
-    useEffect(() => {
-        disposedRef.current = false;
-        const tracker = getDeviceTracker(app);
-        const untracks = Object.values(sprites).map((s) => tracker.track(s));
-        return () => {
-            disposedRef.current = true;
-            for (const untrack of untracks) {
-                untrack();
+        [atlas],
+        (sprites) => {
+            for (const s of Object.values(sprites)) {
+                s.destroy();
             }
-            queueMicrotask(() => {
-                if (!disposedRef.current) return;
-                for (const s of Object.values(sprites)) {
-                    s.destroy();
-                }
-            });
-        };
-    }, [app, sprites]);
-
-    return sprites;
+        }
+    );
 }
 
 interface ScrollEntryProps {

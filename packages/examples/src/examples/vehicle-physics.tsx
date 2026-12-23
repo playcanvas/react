@@ -12,8 +12,7 @@ import {
     Scene,
     Script,
     useApp,
-    useAssets,
-    usePhysics
+    useAssets
 } from '@playcanvas/react';
 import { SHADOW_PCF5_32F, TONEMAP_NEUTRAL, Vec3 } from 'playcanvas';
 import type { AppBase, Entity as PcEntity, StandardMaterial } from 'playcanvas';
@@ -60,7 +59,6 @@ export default function VehiclePhysics() {
 
 function World() {
     const app = useApp();
-    const isPhysicsLoaded = usePhysics();
     const [truckAsset, terrainAsset] = useAssets(MODELS);
 
     // `sun-light="entity:sun"` and `target="entity:vehicle"`: a script that is handed an entity
@@ -166,15 +164,11 @@ function World() {
                     mass 1.45 m up on a 2.1 m track and the truck would go over at the sight of a
                     slope. The compound keeps the mass at the origin with the box up at the
                     bodywork. */}
-                {isPhysicsLoaded && (
-                    <>
-                        <Entity name="hull-collider" position={[0, 0.55, 0]}>
-                            <Collision type="box" halfExtents={[0.95, 0.7, 2.45]} />
-                        </Entity>
-                        <Collision type="compound" />
-                        <RigidBody type="dynamic" mass={2200} friction={0.4} />
-                    </>
-                )}
+                <Entity name="hull-collider" position={[0, 0.55, 0]}>
+                    <Collision type="box" halfExtents={[0.95, 0.7, 2.45]} />
+                </Entity>
+                <Collision type="compound" />
+                <RigidBody type="dynamic" mass={2200} friction={0.4} />
                 {/* Top speed is not set anywhere: it is maxRpm in the tallest gear. */}
                 <Script
                     script={Vehicle}
@@ -272,12 +266,8 @@ function World() {
                 entity does not carry. */}
             <Model asset={terrainAsset} onReady={onTerrain}>
                 <Node name="terrain">
-                    {isPhysicsLoaded && (
-                        <>
-                            <Collision type="mesh" />
-                            <RigidBody friction={1} />
-                        </>
-                    )}
+                    <Collision type="mesh" />
+                    <RigidBody friction={1} />
                 </Node>
             </Model>
             {/* Collision-only walls around the terrain: no render component, so there is nothing
@@ -289,26 +279,22 @@ function World() {
                 whose top it can start above is a wall it will stand on. Kept above that start
                 height, the cast begins inside the wall, passes through, and finds the ground. */}
             <Entity name="walls">
-                {isPhysicsLoaded && (
-                    <>
-                        <Entity name="wall-west" position={[-300, 190, 0]}>
-                            <Collision type="box" halfExtents={[2, 210, 302]} />
-                            <RigidBody />
-                        </Entity>
-                        <Entity name="wall-east" position={[300, 190, 0]}>
-                            <Collision type="box" halfExtents={[2, 210, 302]} />
-                            <RigidBody />
-                        </Entity>
-                        <Entity name="wall-north" position={[0, 190, -300]}>
-                            <Collision type="box" halfExtents={[302, 210, 2]} />
-                            <RigidBody />
-                        </Entity>
-                        <Entity name="wall-south" position={[0, 190, 300]}>
-                            <Collision type="box" halfExtents={[302, 210, 2]} />
-                            <RigidBody />
-                        </Entity>
-                    </>
-                )}
+                <Entity name="wall-west" position={[-300, 190, 0]}>
+                    <Collision type="box" halfExtents={[2, 210, 302]} />
+                    <RigidBody />
+                </Entity>
+                <Entity name="wall-east" position={[300, 190, 0]}>
+                    <Collision type="box" halfExtents={[2, 210, 302]} />
+                    <RigidBody />
+                </Entity>
+                <Entity name="wall-north" position={[0, 190, -300]}>
+                    <Collision type="box" halfExtents={[302, 210, 2]} />
+                    <RigidBody />
+                </Entity>
+                <Entity name="wall-south" position={[0, 190, 300]}>
+                    <Collision type="box" halfExtents={[302, 210, 2]} />
+                    <RigidBody />
+                </Entity>
             </Entity>
             <DomPortal target={document.body}>
                 <>

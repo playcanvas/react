@@ -1,13 +1,14 @@
 import type { AppBase } from 'playcanvas';
 
-import { useAppEvent, useUpdate } from '../runtime/frame-loop.ts';
-import { useStore, useStoreApi } from '../runtime/store.ts';
+import { useUpdate } from '../runtime/frame-loop.ts';
+import { useStore } from '../runtime/store.ts';
 import type { AppStoreState } from '../runtime/store.ts';
+
+import { useResource } from './use-resource.ts';
 
 const selectApp = (s: AppStoreState): AppBase => s.app;
 const selectInvalidate = (s: AppStoreState): ((frames?: number) => void) => s.invalidate;
 const selectAdvance = (s: AppStoreState): ((dt: number, shouldRender?: boolean) => void) => s.advance;
-const selectPhysicsReady = (s: AppStoreState): boolean => s.physicsReady;
 
 /**
  * Returns the active PlayCanvas `AppBase` instance for the enclosing root.
@@ -30,11 +31,4 @@ export function useAdvance(): (dt: number, shouldRender?: boolean) => void {
     return useStore(selectAdvance);
 }
 
-/**
- * Subscribes to whether the physics engine (Ammo) is initialized and ready.
- */
-export function usePhysics(): boolean {
-    return useStore(selectPhysicsReady);
-}
-
-export { useAppEvent, useStore, useStoreApi, useUpdate };
+export { useResource, useUpdate };

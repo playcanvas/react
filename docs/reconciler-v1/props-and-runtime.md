@@ -108,16 +108,15 @@ Wrap `app.tick` **before** calling `app.start()`:
 - **`"manual"`**: never schedules rAF; driven deterministically via `advance(dt, shouldRender = true)` (for tests & video capture).
 - Always yield loop control when `app.xr?.session` is active.
 
-### `FrameLoopManager` (`useUpdate` & `useAppEvent`)
+### `FrameLoopManager` (`useUpdate`)
 - One `FrameLoopManager` per app registers once per phase (`preUpdate` ← `frameupdate`, `update` ← `app.on('update')` [default, sees post-physics & post-script transforms], `preRender` ← `prerender`, `postRender` ← `postrender`).
 - `useUpdate(callback, priority = 0, phase = 'update')` stores `callback` in a `useLayoutEffect`-updated ref and inserts one `UpdateEntry { cbRef, priority, order, active }` into a `PhaseBucket`.
   - **0 re-subscriptions** on inline arrow closures, **0 per-frame allocations**, safe re-entrant removal (`active = false` + in-place compaction), deterministic priority + mount-order sorting.
-- `useAppEvent(event, callback)` uses the same `useLayoutEffect` ref stabilization with a fixed-arity zero-rest trampoline.
 
 ### External `AppStore` (`runtime/store.ts`)
-- Store mutable root state (`app`, `frameloop`, `invalidate`, `advance`, `size`, `dpr`, `physicsReady`, `loadingProgress`) in a lightweight external store (`getState`, `setState`, `subscribe`).
+- Store mutable root state (`app`, `frameloop`, `invalidate`, `advance`, `size`, `dpr`, `physicsReady`, `loadingProgress`) in an internal external store (`getState`, `setState`, `subscribe`).
 - React Context (`Symbol.for('@playcanvas/react.store')`) holds **only the immutable store reference** — zero context re-renders.
-- Expose `useStore(selector, eq?)` via `useSyncExternalStore`, plus convenience hooks `useApp()`, `useInvalidate()`, `useAdvance()`, `usePhysics()`, `useLoadingProgress()`.
+- Back public convenience hooks `useApp()`, `useInvalidate()`, `useAdvance()`, `useUpdate()`, `useResource()`, and `useLoadingProgress()` internally via `useStore` + `useSyncExternalStore`.
 
 ---
 
@@ -127,4 +126,4 @@ Wrap `app.tick` **before** calling `app.start()`:
 
 Do not add a way to choose systems to `<Application>`. Engine scripts add components themselves (`Grid` adds `render`, `FirstPersonController` adds `collision` and `rigidbody`), so neither the user nor the JSX tells which ones are needed.
 
-`createRoot(app)` takes any `AppBase`. A component whose system it lacks throws, in production too.
+`createRoot(app, { pointer, physics, frameloop })` takes any `AppBase` and returns `{ app, render, unmount, invalidate, advance }`. A component whose system it lacks throws, in production too.

@@ -1,4 +1,4 @@
-import { useApp, useAppEvent, useInvalidate } from '@playcanvas/react';
+import { useApp, useInvalidate, useUpdate } from '@playcanvas/react';
 import type { Entity as PcEntity } from 'playcanvas';
 import { useEffect, useRef } from 'react';
 
@@ -54,7 +54,7 @@ export const useRenderOnCameraChange = (entity: PcEntity | null) => {
      * However if the canvas is not visible on the page it will take precedence.
      * Don't render if the canvas is not visible regardless of any animations.
      */
-    useAppEvent('update', () => {
+    useUpdate(() => {
         if (!entity || !isVisible.current) return;
         const world = entity.getWorldTransform().data;
         const proj = entity.camera?.projectionMatrix?.data;

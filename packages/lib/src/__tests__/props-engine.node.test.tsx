@@ -3,17 +3,10 @@ import type { ElementComponent, LightComponent } from 'playcanvas';
 import { Activity, createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import {
-    Collision,
-    Entity as SceneEntity,
-    HOST_COMPONENT,
-    HOST_ENTITY,
-    Light,
-    Script,
-    createPortal,
-    parseColorInto,
-    propValuesEqual
-} from '../index.ts';
+import { Collision, Entity as SceneEntity, Light, Script, createPortal } from '../index.ts';
+import { parseColorInto } from '../props/color.ts';
+import { propValuesEqual } from '../props/equality.ts';
+import { HOST_COMPONENT, HOST_ENTITY } from '../reconciler/host-types.ts';
 import { createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {

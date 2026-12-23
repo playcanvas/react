@@ -97,8 +97,8 @@ Screen-space HUDs should normally live *outside* `<Application>` sharing state v
 
 ### Three-Tier Vitest Strategy (`testing.ts`)
 1. **Tier 1 — Pure Node (`*.node.test.{ts,tsx}`, `@playcanvas/react/testing`)**:
-   - `createTestRoot({ strictMode?, picker? })` boots a real `Application` on `NullGraphicsDevice` (with layout-stub canvas) + `frameloop="manual"` + `createMockPicker()` + React `act()`.
-   - Exposes `app`, `render(jsx)`, `rerender(jsx)`, `unmount()`, `stepFrame(dt)`, `firePointer(type, { hit, ... })`, and deterministic `assets.resolve/reject/progress`.
+   - `createTestRoot({ strictMode?, frameloop?, width?, height? })` boots a real `Application` on `NullGraphicsDevice` (with layout-stub canvas) + `frameloop="manual"` + internal mock pointer picker + React `act()`.
+   - Exposes `app`, `root`, `canvas`, `render(jsx)`, `rerender(jsx)`, `unmount()`, `stepFrame(dt)`, and `firePointer(type, targetEntity, extra)`.
    - Zero `jsdom`, zero `react-dom`, zero `vi.mock('playcanvas')`, runs in milliseconds.
 2. **Tier 2 — `jsdom` (`*.test.{ts,tsx}`)**: Tests `<Application>`, `CanvasLifecycleQueue` StrictMode WebGPU races, `maxPixelRatio`, context bridging, `<Application fallback>`, and `<DomPortal>`.
 3. **Tier 3 — Visual Parity (`packages/examples`)**: Playwright `pnpm compare <slug>` against real WebGPU/WebGL2 rendering, Ammo WASM, Draco/Basis/Meshopt decoders, and GPU picking.

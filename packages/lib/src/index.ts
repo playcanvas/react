@@ -1,36 +1,12 @@
 // Root & Reconciler
-export { createPortal, createRoot, flushSync, getContainerForApp } from './reconciler/create-root.ts';
-export type { CreateRootOptions, RootCaughtErrorInfo, RootErrorInfo } from './reconciler/create-root.ts';
-
-export {
-    HOST_COMPONENT,
-    HOST_ENTITY,
-    HOST_RESOURCE,
-    HOST_SCRIPT,
-    HOST_SINGLETON,
-    HOST_SUBITEM,
-    POINTER_EVENT_KEYS
-} from './reconciler/host-types.ts';
+export { createPortal, createRoot, flushSync } from './reconciler/create-root.ts';
 export type {
-    ActivatableNode,
-    ComponentNode,
-    EntityNode,
-    EventSlot,
-    HostNode,
-    HostType,
-    PhysicsQueueLike,
-    PlayCanvasRoot,
-    PointerEventKey,
-    PointerRegistryLike,
-    RenderContainer,
-    ResourceNode,
-    ScriptClassConstructor,
-    ScriptNode,
-    SingletonNode,
-    SingletonSlot,
-    SubItemAdapter,
-    SubItemNode
-} from './reconciler/host-types.ts';
+    CreateRootOptions,
+    CreateRootPointerOptions,
+    RootCaughtErrorInfo,
+    RootErrorInfo
+} from './reconciler/create-root.ts';
+export type { PlayCanvasRoot } from './reconciler/host-types.ts';
 
 // Application
 export { Application, ApplicationWithoutCanvas } from './dom/Application.tsx';
@@ -91,20 +67,15 @@ export type {
     UseShaderMaterialProps
 } from './components/Material.ts';
 
-// Generic Factories & Escape Hatches
-export { Resource, createComponent, createResource } from './components/factory.ts';
-export type {
-    CreateResourceConfig,
-    GenericResourceProps,
-    ResourceAttach,
-    ResourceComponentProps
-} from './components/factory.ts';
+// Extension Factories
+export { createComponent, createResource } from './components/factory.ts';
+export type { CreateResourceConfig, ResourceAttach, ResourceComponentProps } from './components/factory.ts';
 
 // Assets & Decoders
 export { configureDecoders } from './assets/decoders.ts';
 export type { DecoderConfig } from './assets/decoders.ts';
-export { getAssetCache, preloadAsset } from './assets/cache.ts';
-export type { AssetCache, AssetEntry, AssetOptions, AssetSource, AssetStatus, SogsDescriptor } from './assets/cache.ts';
+export { preloadAsset } from './assets/cache.ts';
+export type { AssetOptions, AssetSource, AssetStatus, SogsDescriptor } from './assets/cache.ts';
 export {
     useAnimation,
     useAsset,
@@ -125,63 +96,29 @@ export {
 export type { AssetRequest } from './assets/hooks.ts';
 
 // Hooks
-export {
-    useAdvance,
-    useApp,
-    useAppEvent,
-    useInvalidate,
-    usePhysics,
-    useStore,
-    useStoreApi,
-    useUpdate
-} from './hooks/index.ts';
+export { useAdvance, useApp, useInvalidate, useResource, useUpdate } from './hooks/index.ts';
 
-// Props & Runtime Utilities
-export { parseColorInto } from './props/color.ts';
-export { propValuesEqual } from './props/equality.ts';
-
-export { DeviceResourceTracker, getDeviceTracker } from './runtime/device-tracker.ts';
-export { FrameLoopManager, getFrameLoopManager } from './runtime/frame-loop.ts';
-export { FrameScheduler, createFrameScheduler } from './runtime/scheduler.ts';
-export { StoreContext, createAppStore } from './runtime/store.ts';
-export type { AppStore, AppStoreState, StoreListener } from './runtime/store.ts';
-export { PointerManager } from './runtime/pointer.ts';
-export type { PickFunction, PickHit, PointerManagerOptions } from './runtime/pointer.ts';
-export { PhysicsTransaction, configurePhysicsSystem, ensureAmmoLoaded, loadAmmo } from './runtime/physics.ts';
+// Physics
+export { loadAmmo } from './runtime/physics.ts';
 export type { PhysicsConfig, PhysicsOptions } from './runtime/physics.ts';
-export { acquireCanvasApp, computeCanvasConfigKey } from './runtime/canvas-lifecycle.ts';
-export type { CanvasAppConfig, CanvasLease } from './runtime/canvas-lifecycle.ts';
-export { attachMaxPixelRatio } from './runtime/max-pixel-ratio.ts';
-export type { MaxPixelRatioHandle } from './runtime/max-pixel-ratio.ts';
-export type {
-    DeviceTrackerLike,
-    DisposableResource,
-    FramePhase,
-    FrameSchedulerOptions,
-    FrameloopMode,
-    SchedulerLike,
-    UpdateCallback
-} from './runtime/types.ts';
 
-// Public Types
-export type { ComponentOverrideMap, ComponentProps, EntityProps } from './types/components.ts';
-export type { PlayCanvasPointerEvent, PointerEventHandler, PointerEventHandlers } from './types/events.ts';
+// Frame Loop & Public Types
+export type { FramePhase, FrameloopMode, UpdateCallback } from './runtime/types.ts';
+export type { ComponentProps, EntityProps } from './types/components.ts';
+export type {
+    PlayCanvasPointerEvent,
+    PointerEventHandler,
+    PointerEventHandlers,
+    PointerEventKey
+} from './types/events.ts';
 export type {
     AssetInput,
     ColorInput,
-    IsAny,
     Mat4Input,
-    MergeOverride,
-    MethodKeys,
-    PlayCanvasWritableProps,
-    Prettify,
     QuatInput,
     TextureInput,
-    ToPropInput,
-    TransformOptions,
     Vec2Input,
     Vec3Input,
-    Vec4Input,
-    WritableKeys
+    Vec4Input
 } from './types/props.ts';
 export type { ScriptConstructor, ScriptProps } from './types/scripts.ts';

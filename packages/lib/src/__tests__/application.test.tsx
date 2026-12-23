@@ -5,7 +5,7 @@ import { Component } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { Application, Entity, Script as SceneScript } from '../index.ts';
+import { Application, Entity, Script as SceneScript, useTexture } from '../index.ts';
 
 const noop = (): void => undefined;
 const createDevice = async (canvas: HTMLCanvasElement) => new NullGraphicsDevice(canvas);
@@ -125,5 +125,51 @@ describe('<Application> scene errors', () => {
             </Application>
         );
         await waitFor(() => expect(other?.root.findByName('second')).toBeTruthy());
+    });
+});
+
+describe('<Application> loading progress', () => {
+    it('streams onLoadingProgress while the scene is suspended behind fallback', async () => {
+        const progressUpdates: number[] = [];
+        let loadedAsset: { fire: (event: string, ...args: unknown[]) => void } | null = null;
+        const origLoad = (await import('playcanvas')).AssetRegistry.prototype.load;
+        vi.spyOn((await import('playcanvas')).AssetRegistry.prototype, 'load').mockImplementation(function (
+            this: unknown,
+            asset: unknown
+        ) {
+            loadedAsset = asset as { fire: (event: string, ...args: unknown[]) => void };
+            void origLoad;
+        });
+
+        function SuspendedScene() {
+            useTexture('/hero.png');
+            return <Entity name="loaded" />;
+        }
+
+        const { queryByText } = render(
+            <Application
+                frameloop="manual"
+                createDevice={createDevice}
+                fallback={<div>loading...</div>}
+                onLoadingProgress={(p) => progressUpdates.push(p)}
+            >
+                <SuspendedScene />
+            </Application>
+        );
+
+        await waitFor(() => {
+            expect(queryByText('loading...')).toBeTruthy();
+            expect(loadedAsset).not.toBeNull();
+        });
+        expect(progressUpdates).toContain(0);
+
+        loadedAsset!.fire('progress', 50, 100);
+        await waitFor(() => expect(progressUpdates).toContain(0.5));
+
+        loadedAsset!.fire('load');
+        await waitFor(() => {
+            expect(queryByText('loading...')).toBeNull();
+            expect(progressUpdates.at(-1)).toBe(1);
+        });
     });
 });

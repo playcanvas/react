@@ -26,4 +26,15 @@ export type ScriptProps<T extends pc.Script = pc.Script> = {
     attributes?: Record<string, unknown>;
 } & (IsAny<T> extends true
     ? Record<string, unknown>
-    : PlayCanvasWritableProps<NoInfer<T>, 'app' | 'entity' | 'attributes' | 'enabled'>);
+    : PlayCanvasWritableProps<
+          NoInfer<T>,
+          | 'app'
+          | 'entity'
+          | 'attributes'
+          | 'enabled'
+          | 'initialize'
+          | 'postInitialize'
+          | 'update'
+          | 'postUpdate'
+          | 'swap'
+      >);

@@ -67,7 +67,7 @@ describe.each([
         const ref = { current: null as Target | null };
         const scene = (n: number) => (
             <Entity>
-                <Script ref={ref} script={Target} {...({ onHit: () => n } as object)} />
+                <Script ref={ref} script={Target} onHit={() => n} />
             </Entity>
         );
         await t.render(scene(1));

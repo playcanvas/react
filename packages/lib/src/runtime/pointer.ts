@@ -86,12 +86,13 @@ function getCamerasAt(app: AppBase, x: number, y: number): CameraComponent[] {
 
 /** The UI element that takes input at a point, if there is one. It is above everything in the scene. */
 function pickElement(app: AppBase, x: number, y: number, width: number, height: number): PickHit | null {
-    // The engine only stores the element it found for its own, later, mouse event, and none for a touch
+    // WORKAROUND(playcanvas): ElementInput only records the target element for its own later mouse event,
+    // and never for touch. Call its internal hit-test directly when available.
     const input = app.elementInput as unknown as {
-        enabled: boolean;
-        _getTargetElementByCoords: (camera: CameraComponent, x: number, y: number) => { entity: Entity } | null;
+        enabled?: boolean;
+        _getTargetElementByCoords?: (camera: CameraComponent, x: number, y: number) => { entity: Entity } | null;
     } | null;
-    if (input?.enabled) {
+    if (input?.enabled && typeof input._getTargetElementByCoords === 'function') {
         for (const camera of getCamerasAt(app, x / width, 1 - y / height)) {
             const element = input._getTargetElementByCoords(camera, x, y);
             if (element) {
@@ -114,13 +115,15 @@ class GpuPicker {
 
     readonly pick: PickFunction = async (x, y, width, height) => {
         const app = this._app;
+        const pickWidth = Math.max(1, Math.round(width));
+        const pickHeight = Math.max(1, Math.round(height));
         for (const camera of getCamerasAt(app, x / width, 1 - y / height)) {
             if (!this._picker) {
-                this._picker = new Picker(app, width, height);
+                this._picker = new Picker(app, pickWidth, pickHeight);
                 this._untrack = getDeviceTracker(app).track(this._picker);
             }
             const picker = this._picker;
-            picker.resize(width, height);
+            picker.resize(pickWidth, pickHeight);
             picker.prepare(camera, app.scene);
             const [hit] = await picker.getSelectionAsync(x, y);
             if (this._picker !== picker) {
@@ -193,7 +196,9 @@ export class PointerManager implements PointerRegistryLike {
                 WINDOW_EVENTS.forEach((type) => window.addEventListener(type, this._onWindowEvent, PASSIVE));
             }
             // Off by default, as it costs memory. Without it a splat is not picked
-            this._app.scene.gsplat.enableIds = true;
+            if (this._app.scene.gsplat) {
+                this._app.scene.gsplat.enableIds = true;
+            }
         }
     }
 
@@ -243,9 +248,15 @@ export class PointerManager implements PointerRegistryLike {
     };
 
     private readonly _onWindowEvent = (event: Event): void => {
-        if (event.target !== this._canvas) {
-            void this.handleDomEvent(event.type, event as NativeEvent, true);
+        if (event.target === this._canvas) {
+            return;
         }
+        const native = event as NativeEvent;
+        const id = native.pointerId ?? 0;
+        if (!this._pointers.has(id) && !this._queue.some((queued) => (queued.event.pointerId ?? 0) === id)) {
+            return;
+        }
+        void this.handleDomEvent(event.type, native, true);
     };
 
     private _stopListening(): void {
@@ -313,11 +324,22 @@ export class PointerManager implements PointerRegistryLike {
                 }
                 break;
 
+            case 'pointerdown':
+                if (!captured && !wanted.press && !wanted.hover) {
+                    return;
+                }
+                break;
+
             case 'pointerup':
                 // Released, whatever happens below
                 pointer.press = null;
                 pointer.capture = null;
                 if (outside && !captured) {
+                    this._setHover(pointer, [], null, event);
+                    this._pointers.delete(id);
+                    return;
+                }
+                if (!captured && !wanted.press && !wanted.hover) {
                     return;
                 }
         }
@@ -328,6 +350,9 @@ export class PointerManager implements PointerRegistryLike {
         let hit = press?.hit ?? null;
         let chain = captured;
         if (!chain) {
+            if (rect.width <= 0 || rect.height <= 0) {
+                return;
+            }
             hit =
                 pickElement(this._app, x, y, rect.width, rect.height) ??
                 (await this._pick(x, y, rect.width, rect.height));
@@ -359,6 +384,10 @@ export class PointerManager implements PointerRegistryLike {
                 const target = isClick && findCommon(press.chain.filter(isLive), chain.filter(isLive));
                 this._lastClick = target ? this._chainFrom(target) : [];
                 this._bubble(this._lastClick, 'onClick', hit, event);
+                if (outside) {
+                    this._setHover(pointer, [], null, event);
+                    this._pointers.delete(id);
+                }
             }
         }
     }

@@ -1,8 +1,7 @@
 'use client';
 
-import { Application, Entity, GSplat, getAssetCache, useApp, useAssetStatus, useSplat } from '@playcanvas/react';
+import { Application, Entity, GSplat, useApp, useAssetStatus, useSplat } from '@playcanvas/react';
 import type { AssetSource } from '@playcanvas/react';
-import type { AppBase as PcAppBase } from 'playcanvas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { TooltipProvider } from '@components/ui/tooltip';
@@ -93,11 +92,18 @@ export type SplatViewerProps = SplatViewerComponentProps &
     };
 
 const identity = (url: string) => url;
+const inlineSogsIds = new WeakMap<object, number>();
+let nextInlineSogsId = 1;
 
 function resolveSplatSource(src: string | Record<string, unknown>): AssetSource {
     if (typeof src === 'object' && src !== null) {
+        let id = inlineSogsIds.get(src);
+        if (id === undefined) {
+            id = nextInlineSogsId++;
+            inlineSogsIds.set(src, id);
+        }
         return {
-            url: 'vfs://force-use-sogs-parser.json',
+            url: `vfs://inline-sogs-${id}.json`,
             contents: src,
             mapUrl: identity
         };
@@ -195,7 +201,6 @@ export function SplatViewer({
     children
 }: SplatViewerProps) {
     const [subscribe, notify] = useSubscribe<number>();
-    const [app, setApp] = useState<PcAppBase | null>(null);
     const onAssetProgress = useCallback(
         (progress: number) => {
             notify(progress);
@@ -205,15 +210,6 @@ export function SplatViewer({
     );
 
     const assetSource = useMemo(() => resolveSplatSource(src), [src]);
-
-    // Stream aggregate cache progress while SplatComponent is suspended behind Application's fallback
-    useEffect(() => {
-        if (!app) return;
-        const cache = getAssetCache(app);
-        return cache.subscribeProgress(() => {
-            onAssetProgress(cache.getProgress());
-        });
-    }, [app, onAssetProgress]);
 
     const isControlled = !mode;
     const containerRef = useRef<HTMLDivElement>(null!);
@@ -242,7 +238,7 @@ export function SplatViewer({
                     frameloop="demand"
                     graphicsDeviceOptions={{ antialias: false }}
                     fallback={poster ? <PosterComponent poster={poster} /> : undefined}
-                    onReady={setApp}
+                    onLoadingProgress={onAssetProgress}
                 >
                     <AssetProgressBridge source={assetSource} onAssetProgress={onAssetProgress} />
                     <SplatComponent source={assetSource} variant={variant} />

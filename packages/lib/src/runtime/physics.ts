@@ -226,13 +226,6 @@ export function loadAmmo(config?: PhysicsConfig): Promise<unknown> {
 }
 
 /**
- * Ensures Ammo.js is loaded and installed on `globalThis.Ammo`.
- */
-export function ensureAmmoLoaded(config?: PhysicsConfig): Promise<unknown> {
-    return loadAmmo(config);
-}
-
-/**
  * Applies `PhysicsOptions` (`gravity`, `fixedTimeStep`, `maxSubSteps`) onto `app.systems.rigidbody`
  * and initializes the Ammo physics world if `globalThis.Ammo` is already loaded.
  */

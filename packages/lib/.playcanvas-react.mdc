@@ -35,11 +35,12 @@ import {
     useTexture,
     useMaterial,
     useApp,
-    useUpdate
+    useUpdate,
+    useResource
 } from '@playcanvas/react';
 
 // Pure-Node headless test harness (real PlayCanvas AppBase + NullGraphicsDevice)
-import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing';
+import { createTestRoot, act } from '@playcanvas/react/testing';
 ```
 
 ## Core Rules
@@ -47,7 +48,9 @@ import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing
 1. **Wrap the 3D scene in `<Application>`**. It has every component system and asset type, so there is nothing to register.
    - Control rendering with `frameloop="always" | "demand" | "manual"` (paired with `useInvalidate()` / `useAdvance()`).
    - Configure WASM decoders via `<Application decoders={{ draco: { jsUrl, wasmUrl }, basis: { glueUrl, wasmUrl, fallbackUrl } }}>`.
-   - Enable physics via `<Application physics>` or `<Application physics={{ gravity: [0, -9.8, 0], glueUrl, wasmUrl }}>`.
+   - Enable physics via `<Application physics>` or `<Application physics={{ gravity: [0, -9.8, 0], glueUrl, wasmUrl }}>` (Ammo finishes loading before children mount).
+   - Stream aggregate loading progress outside the scene with `<Application onLoadingProgress={(progress) => ...} fallback={...}>`.
+   - For hand-built `AppBase` setups, call `await loadAmmo()` (if needed) and `createRoot(app, { pointer: { canvas }, physics, frameloop })`.
 
 2. **All 19 ECS Components & Compound Sub-Items** attach to their parent `<Entity>` (or `<Model>` / `<Node>`):
    - Core 3D: `<Camera>`, `<Light>`, `<Render>`, `<GSplat>`, `<ParticleSystem>`
@@ -56,7 +59,7 @@ import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing
    - 2D Sprites: `<Sprite>` with `<Sprite.Clip name="..." sprite={...} />`
    - Physics (transactional per React commit): `<Collision>`, `<RigidBody>`, `<Joint>`
    - UI: `<Screen>`, `<Element>`, `<Button>`, `<LayoutGroup>`, `<LayoutChild>`, `<ScrollView>`, `<Scrollbar>`
-   - Escape hatches: `<Resource construct={...} attach="..." />`, `createComponent`, `createResource`.
+   - Extension factories & managed resources: `createComponent`, `createResource`, and `useResource((app) => ..., deps, dispose)`.
 
 3. **Props are diffed, coerced, and restored on removal**:
    - Math & color inputs accept tuples, objects, PlayCanvas instances, or CSS strings:
@@ -83,7 +86,7 @@ import { createTestRoot, createMockPicker, act } from '@playcanvas/react/testing
 6. **Scene Singletons & Scripts**:
    - Configure scene lighting/environment/fog with `<Environment src={hdrTexture} encoding="rgbe" lighting />`, `<Sky type="dome" scale={50} />`, `<Fog type="exp2" color="#050608" density={0.05} />`, `<Scene exposure={1.2} />`.
    - Attach PlayCanvas `Script` classes with `<Script script={MyScript} speed={2} ref={scriptRef} />` — props and `ref` types are inferred automatically from `MyScript`.
-   - Run per-frame logic with `useUpdate((dt) => ...)` or subscribe to app events with `useAppEvent('update', (dt) => ...)`.
+   - Run per-frame logic with `useUpdate((dt) => ...)` (with optional priority and phase: `'preUpdate' | 'update' | 'preRender' | 'postRender'`). For arbitrary engine events, subscribe on `useApp()` in `useEffect`.
 
 7. **DOM from inside the scene (`<DomPortal>`)**:
    - Render HUD controls from inside the 3D tree into the DOM with `<DomPortal target={document.body}>...</DomPortal>`.

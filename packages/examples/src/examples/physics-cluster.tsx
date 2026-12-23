@@ -10,7 +10,6 @@ import {
     Script,
     Sky,
     useMaterial,
-    usePhysics,
     useTexture
 } from '@playcanvas/react';
 import { TONEMAP_NEUTRAL } from 'playcanvas';
@@ -50,7 +49,6 @@ export default function PhysicsCluster() {
 }
 
 function Scene() {
-    const isPhysicsLoaded = usePhysics();
     const sky = useTexture(asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp'), { encoding: 'rgbe' });
     const mediumseagreen = useMaterial({ diffuse: 'mediumseagreen', metalness: 0 });
     // 40 spheres, each with a random start position
@@ -75,17 +73,15 @@ function Scene() {
                 <Script script={FollowPointer} />
             </Entity>
             {/* The 40 spheres. The original clones them from a <template> once its scene is ready,
-                so they come after the pointer. The gravity script pushes its entity's rigid body
-                on every frame, and <RigidBody> has none to give until physics has loaded. */}
-            {isPhysicsLoaded &&
-                spheres.map((position, index) => (
-                    <Entity key={index} position={position}>
-                        <Render type="sphere" material={mediumseagreen} />
-                        <Collision type="sphere" />
-                        <RigidBody type="dynamic" angularDamping={0.9} linearDamping={0.9} restitution={0.9} />
-                        <Script script={Gravity} />
-                    </Entity>
-                ))}
+                so they come after the pointer. */}
+            {spheres.map((position, index) => (
+                <Entity key={index} position={position}>
+                    <Render type="sphere" material={mediumseagreen} />
+                    <Collision type="sphere" />
+                    <RigidBody type="dynamic" angularDamping={0.9} linearDamping={0.9} restitution={0.9} />
+                    <Script script={Gravity} />
+                </Entity>
+            ))}
         </>
     );
 }

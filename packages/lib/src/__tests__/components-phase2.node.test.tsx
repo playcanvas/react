@@ -55,7 +55,6 @@ import {
     useInvalidate,
     useLoadingProgress,
     useMaterial,
-    usePhysics,
     useShaderMaterial
 } from '../index.ts';
 import { createTestRoot } from '../testing.ts';
@@ -426,31 +425,23 @@ describe.each([
         await t.unmount();
     });
 
-    it('exposes useApp, useInvalidate, useAdvance, usePhysics, and useLoadingProgress hooks cleanly', async () => {
+    it('exposes useApp, useInvalidate, useAdvance, and useLoadingProgress hooks cleanly', async () => {
         const t = createTestRoot({ strictMode });
         const results: {
             hasApp: boolean;
             hasInvalidate: boolean;
             hasAdvance: boolean;
-            physics: boolean;
             progress: number;
         }[] = [];
 
         function HookProbe({
             onSnapshot
         }: {
-            onSnapshot: (s: {
-                hasApp: boolean;
-                hasInvalidate: boolean;
-                hasAdvance: boolean;
-                physics: boolean;
-                progress: number;
-            }) => void;
+            onSnapshot: (s: { hasApp: boolean; hasInvalidate: boolean; hasAdvance: boolean; progress: number }) => void;
         }) {
             const app = useApp();
             const invalidate = useInvalidate();
             const advance = useAdvance();
-            const physics = usePhysics();
             const progress = useLoadingProgress();
             return createElement(Entity, {
                 name: 'probe',
@@ -459,7 +450,6 @@ describe.each([
                         hasApp: app === t.app,
                         hasInvalidate: typeof invalidate === 'function',
                         hasAdvance: typeof advance === 'function',
-                        physics,
                         progress
                     });
                 }
@@ -477,7 +467,6 @@ describe.each([
             hasApp: true,
             hasInvalidate: true,
             hasAdvance: true,
-            physics: false,
             progress: 1
         });
 

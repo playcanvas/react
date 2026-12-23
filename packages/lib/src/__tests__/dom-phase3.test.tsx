@@ -16,17 +16,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('react-dom/client', { spy: true });
 
 import { BridgeHost, useBridge } from '../dom/bridge.tsx';
-import {
-    Application,
-    ApplicationWithoutCanvas,
-    Camera,
-    DomPortal,
-    Entity,
-    acquireCanvasApp,
-    attachMaxPixelRatio,
-    createRoot,
-    getContainerForApp
-} from '../index.ts';
+import { Application, ApplicationWithoutCanvas, Camera, DomPortal, Entity, createRoot } from '../index.ts';
+import { getContainerForApp } from '../reconciler/create-root.ts';
+import { acquireCanvasApp } from '../runtime/canvas-lifecycle.ts';
+import { attachMaxPixelRatio } from '../runtime/max-pixel-ratio.ts';
 
 interface Deferred<T> {
     promise: Promise<T>;
@@ -544,7 +537,7 @@ describe('Phase 3 DOM — 2. maxPixelRatio (attachMaxPixelRatio)', () => {
         const media = installMatchMediaMock();
         const app = createStandaloneApp(800, 600);
         const root = createRoot(app, { frameloop: 'demand' });
-        const invalidateSpy = vi.spyOn(root.container.scheduler, 'invalidate');
+        const invalidateSpy = vi.spyOn(getContainerForApp(app)!.scheduler, 'invalidate');
         const onChange = vi.fn();
 
         try {

@@ -1,17 +1,16 @@
-import type { AppBase } from 'playcanvas';
+import type { AppBase, GraphicsDevice } from 'playcanvas';
 import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
+import { getAssetCache } from '../assets/cache.ts';
 import { configureDecoders } from '../assets/decoders.ts';
 import type { DecoderConfig } from '../assets/decoders.ts';
-import { createRoot } from '../reconciler/create-root.ts';
-import type { PlayCanvasRoot } from '../reconciler/host-types.ts';
+import { createInternalRoot } from '../reconciler/create-root.ts';
+import type { InternalPlayCanvasRoot } from '../reconciler/host-types.ts';
 import { acquireCanvasApp, computeCanvasConfigKey } from '../runtime/canvas-lifecycle.ts';
-import type { CanvasAppConfig } from '../runtime/canvas-lifecycle.ts';
 import { attachMaxPixelRatio } from '../runtime/max-pixel-ratio.ts';
 import type { MaxPixelRatioHandle } from '../runtime/max-pixel-ratio.ts';
 import type { PhysicsConfig } from '../runtime/physics.ts';
-import { PointerManager } from '../runtime/pointer.ts';
 import type { FrameloopMode } from '../runtime/types.ts';
 
 import { isStrictBridge, useBridge } from './bridge.tsx';
@@ -30,9 +29,11 @@ export interface SceneProps {
     deviceTypes?: string[];
     graphicsDeviceOptions?: Record<string, unknown>;
     /** Creates the graphics device, in place of the engine's `createGraphicsDevice`. Mostly for tests. */
-    createDevice?: CanvasAppConfig['createDevice'];
+    createDevice?: (canvas: HTMLCanvasElement, options: Record<string, unknown>) => Promise<GraphicsDevice>;
     maxPixelRatio?: number;
     onReady?: (app: AppBase) => void;
+    /** Called with aggregate asset loading progress (`0..1`), including while the scene is suspended behind `fallback`. */
+    onLoadingProgress?: (progress: number) => void;
     /**
      * Called when the app cannot start, or when something in the scene throws and no error boundary
      * inside the scene catches it. Without it, a scene error is rethrown from `<Application>`, so an
@@ -49,9 +50,10 @@ interface CanvasRuntimeProps extends SceneProps {
 }
 
 interface ActiveSession {
-    root: PlayCanvasRoot;
+    root: InternalPlayCanvasRoot;
     dprHandle: MaxPixelRatioHandle;
     resizeObserver: ResizeObserver | null;
+    unsubscribeProgress: () => void;
 }
 
 function FallbackSignal({ onPending }: { onPending: (pending: boolean) => void }): null {
@@ -66,7 +68,7 @@ function FallbackSignal({ onPending }: { onPending: (pending: boolean) => void }
 }
 
 function renderScene(
-    root: PlayCanvasRoot,
+    root: InternalPlayCanvasRoot,
     overlayStore: OverlayStore,
     Bridge: BridgeComponent,
     onPending: (pending: boolean) => void,
@@ -91,6 +93,7 @@ export function CanvasRuntime({
     maxPixelRatio,
     decoders,
     onReady,
+    onLoadingProgress,
     onError,
     ...config
 }: CanvasRuntimeProps): null {
@@ -107,15 +110,24 @@ export function CanvasRuntime({
         else setSceneError({ error });
     });
 
+    const reportLoadingProgress = useEffectEvent((progress: number) => {
+        onLoadingProgress?.(progress);
+    });
+
     // A device can take several renders to become ready. Read committed settings at that point.
     const start = useEffectEvent((app: AppBase, element: HTMLCanvasElement) => {
-        const root = createRoot(app, {
+        const root = createInternalRoot(app, {
             frameloop,
             strictMode: isStrictBridge(Bridge),
-            pointer: new PointerManager(app, element),
+            pointer: { canvas: element },
             onUncaughtError: (error) => reportSceneError(error)
         });
         if (config.physics) root.store.setState({ physicsReady: true });
+
+        const cache = getAssetCache(app);
+        const unsubscribeProgress = cache.subscribeProgress(() => {
+            reportLoadingProgress(cache.getProgress());
+        });
 
         const dprHandle = attachMaxPixelRatio(app, maxPixelRatio, (dpr) => {
             root.store.setState({ dpr });
@@ -131,7 +143,7 @@ export function CanvasRuntime({
             resizeObserver.observe(element);
         }
 
-        sessionRef.current = { root, dprHandle, resizeObserver };
+        sessionRef.current = { root, dprHandle, resizeObserver, unsubscribeProgress };
         renderScene(root, overlayStore, Bridge, onPending, children);
 
         if (!startedApps.has(app)) {
@@ -162,6 +174,7 @@ export function CanvasRuntime({
             const session = sessionRef.current;
             sessionRef.current = null;
             onPending(false);
+            session?.unsubscribeProgress();
             session?.resizeObserver?.disconnect();
             session?.dprHandle.dispose();
             session?.root.unmount();

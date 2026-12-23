@@ -51,3 +51,5 @@ export interface PointerEventHandlers {
     onPointerCancel?: PointerEventHandler;
     onWheel?: PointerEventHandler;
 }
+
+export type PointerEventKey = keyof PointerEventHandlers;

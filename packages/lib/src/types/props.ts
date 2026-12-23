@@ -57,7 +57,7 @@ export type MethodKeys<T> = {
     [K in keyof T]-?: IsAny<T[K]> extends true
         ? never
         : // eslint-disable-next-line @typescript-eslint/no-explicit-any -- contravariant parameter check under strictFunctionTypes
-          NonNullable<T[K]> extends (...args: any[]) => unknown
+          T[K] extends (...args: any[]) => unknown
           ? K
           : never;
 }[keyof T];

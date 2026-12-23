@@ -3,8 +3,9 @@ import type { Entity as PcEntity } from 'playcanvas';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Entity, createPortal, createRoot } from '../index.ts';
+import { Entity, createPortal } from '../index.ts';
 import type { PlayCanvasRoot } from '../index.ts';
+import { createInternalRoot } from '../reconciler/create-root.ts';
 import { PointerManager } from '../runtime/pointer.ts';
 import { act } from '../testing.ts';
 
@@ -52,7 +53,7 @@ beforeEach(() => {
     canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
     elementInput = new ElementInput(canvas);
     app = new PcApplication(canvas, { graphicsDevice: new NullGraphicsDevice(canvas), elementInput });
-    root = createRoot(app, { frameloop: 'manual', pointer: new PointerManager(app, canvas, { pick }) });
+    root = createInternalRoot(app, { frameloop: 'manual', pointer: new PointerManager(app, canvas, { pick }) });
     picks = 0;
     pickDelay = 0;
     log = [];
@@ -389,5 +390,45 @@ describe('robustness', () => {
         await act(async () => root.unmount());
         await wait(50);
         expect(log).toEqual([]);
+    });
+
+    it('clears hover when a captured pointer is released outside the canvas', async () => {
+        await render(
+            <Entity
+                name="a"
+                onPointerDown={(e) => {
+                    e.setPointerCapture();
+                    log.push('a down');
+                }}
+                {...on('a', 'PointerEnter', 'PointerLeave', 'PointerUp')}
+            />
+        );
+        await send('pointermove', 50);
+        await send('pointerdown', 50);
+        await send('pointerleave', 900);
+        // Captured pointer stays hovered while dragged outside until released
+        expect(log).toEqual(['a PointerEnter', 'a down']);
+
+        await send('pointerup', 900, {}, document.body);
+        expect(log).toEqual(['a PointerEnter', 'a down', 'a PointerUp', 'a PointerLeave']);
+    });
+
+    it('skips GPU picks on press events when only onWheel is registered', async () => {
+        await render(<Entity name="a" onWheel={() => log.push('a wheel')} />);
+        await send('pointerdown', 50);
+        await send('pointerup', 50);
+        expect(picks).toBe(0);
+    });
+
+    it('ignores unrelated outside pointerup events and skips picking on a zero-size canvas', async () => {
+        await render(<Entity name="a" {...on('a', 'Click')} />);
+        // Unrelated clicks outside canvas must not enqueue or trigger picks
+        await send('pointerup', 900, { pointerId: 99 }, document.body);
+        expect(picks).toBe(0);
+
+        canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
+        await send('pointerdown', 50);
+        await send('pointerup', 50);
+        expect(picks).toBe(0);
     });
 });

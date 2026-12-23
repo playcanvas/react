@@ -7,8 +7,7 @@ import {
     Model,
     RigidBody,
     Script,
-    useAssets,
-    usePhysics
+    useAssets
 } from '@playcanvas/react';
 import type { Entity as PcEntity } from 'playcanvas';
 import { FirstPersonController as FirstPersonControllerScript } from 'playcanvas/scripts/esm/first-person-controller.mjs';
@@ -40,13 +39,12 @@ export default function FirstPersonController() {
 
 function Scene() {
     const [sky, mapAsset] = useAssets(ASSETS);
-    const physicsReady = usePhysics();
 
     return (
         <>
             <Environment src={sky} lighting />
             <Model name="map" asset={mapAsset}>
-                {physicsReady && <Script script={StaticBody} />}
+                <Script script={StaticBody} />
             </Model>
             <Controller />
         </>
@@ -54,7 +52,6 @@ function Scene() {
 }
 
 function Controller() {
-    const physicsReady = usePhysics();
     const [camera, setCamera] = useState<PcEntity | null>(null);
 
     return (
@@ -64,9 +61,7 @@ function Controller() {
             </Entity>
             <Collision type="capsule" radius={0.5} height={1.8} />
             <RigidBody type="dynamic" angularFactor={[0, 0, 0]} mass={100} friction={0.5} restitution={0} />
-            {/* The script takes the entity's collision and rigid body as it finds them and adds
-                its own if there are none, so it waits for physics to have put them there. */}
-            {physicsReady && camera && <Script script={FirstPersonControllerScript} camera={camera} />}
+            {camera && <Script script={FirstPersonControllerScript} camera={camera} />}
         </Entity>
     );
 }

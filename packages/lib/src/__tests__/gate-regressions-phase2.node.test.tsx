@@ -8,12 +8,12 @@ import type {
 import { Activity, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { Resource } from '../components/factory.ts';
 import {
     Anim,
     Entity,
     Environment,
     Render,
-    Resource,
     ShaderMaterial,
     Sprite,
     StandardMaterial,

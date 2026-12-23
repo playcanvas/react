@@ -4,10 +4,10 @@ import {
     DomPortal,
     Entity,
     Sprite,
-    getDeviceTracker,
     useApp,
-    useAppEvent,
-    useTextureAtlas
+    useResource,
+    useTextureAtlas,
+    useUpdate
 } from '@playcanvas/react';
 import {
     PROJECTION_ORTHOGRAPHIC,
@@ -257,42 +257,28 @@ const KEY_ACTIONS: Record<string, Action> = {
 };
 
 function useAtlasSprites(atlasAsset: Asset): Record<SpriteKey, PcSprite> {
-    const app = useApp();
     const atlas = atlasAsset.resource as TextureAtlas;
-    const [sprites] = useState<Record<SpriteKey, PcSprite>>(() => {
-        const result = {} as Record<SpriteKey, PcSprite>;
-        for (const key of Object.keys(SPRITE_SPECS) as SpriteKey[]) {
-            const spec: SpriteSpec = SPRITE_SPECS[key];
-            result[key] = new PcSprite(app.graphicsDevice, {
-                atlas,
-                frameKeys: spec.frameKeys,
-                pixelsPerUnit: PIXELS_PER_UNIT,
-                renderMode: spec.renderMode ?? SPRITE_RENDERMODE_SIMPLE
-            });
-        }
-        return result;
-    });
-
-    const disposedRef = useRef(false);
-    useEffect(() => {
-        disposedRef.current = false;
-        const tracker = getDeviceTracker(app);
-        const untracks = Object.values(sprites).map((s) => tracker.track(s));
-        return () => {
-            disposedRef.current = true;
-            for (const untrack of untracks) {
-                untrack();
+    return useResource(
+        (app) => {
+            const result = {} as Record<SpriteKey, PcSprite>;
+            for (const key of Object.keys(SPRITE_SPECS) as SpriteKey[]) {
+                const spec: SpriteSpec = SPRITE_SPECS[key];
+                result[key] = new PcSprite(app.graphicsDevice, {
+                    atlas,
+                    frameKeys: spec.frameKeys,
+                    pixelsPerUnit: PIXELS_PER_UNIT,
+                    renderMode: spec.renderMode ?? SPRITE_RENDERMODE_SIMPLE
+                });
             }
-            queueMicrotask(() => {
-                if (!disposedRef.current) return;
-                for (const s of Object.values(sprites)) {
-                    s.destroy();
-                }
-            });
-        };
-    }, [app, sprites]);
-
-    return sprites;
+            return result;
+        },
+        [atlas],
+        (sprites) => {
+            for (const s of Object.values(sprites)) {
+                s.destroy();
+            }
+        }
+    );
 }
 
 function supportBelow(x: number, y: number): number {
@@ -443,7 +429,7 @@ function SpritesScene() {
         }
     }, []);
 
-    useAppEvent('update', (frameDt: number) => {
+    useUpdate((frameDt) => {
         const camera = cameraCompRef.current;
         const cameraEntity = cameraEntityRef.current;
         const slimeEntity = slimeEntityRef.current;

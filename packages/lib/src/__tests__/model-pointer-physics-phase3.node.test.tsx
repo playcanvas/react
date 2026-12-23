@@ -14,7 +14,7 @@ import { Fragment, StrictMode, createElement } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { PickFunction, PickHit, PlayCanvasPointerEvent } from '../index.ts';
+import type { PlayCanvasPointerEvent } from '../index.ts';
 import {
     Camera,
     Collision,
@@ -23,16 +23,16 @@ import {
     Light,
     Model,
     Node,
-    PointerManager,
     Render,
     RigidBody,
     StandardMaterial,
-    configurePhysicsSystem,
     createPortal,
-    createRoot,
-    ensureAmmoLoaded,
     loadAmmo
 } from '../index.ts';
+import { createInternalRoot, getContainerForApp } from '../reconciler/create-root.ts';
+import { configurePhysicsSystem } from '../runtime/physics.ts';
+import { PointerManager } from '../runtime/pointer.ts';
+import type { PickFunction, PickHit } from '../runtime/pointer.ts';
 import { act, createTestRoot } from '../testing.ts';
 
 import { createMockPicker } from './helpers/mock-picker.ts';
@@ -269,7 +269,7 @@ function createPointerHarness(options?: { strictMode?: boolean; backend?: { pick
         pick: options?.backend?.pick
     });
 
-    const root = createRoot(app, {
+    const root = createInternalRoot(app, {
         frameloop: 'manual',
         pointer: manager,
         attachInputListeners: false
@@ -362,7 +362,7 @@ describe.each([
         const instantiated = modelRef.current!;
         await t.render(null);
         expect(instantiated.parent).toBeNull();
-        expect(t.container.destroyedEntities.has(instantiated)).toBe(true);
+        expect(getContainerForApp(t.app)!.destroyedEntities.has(instantiated)).toBe(true);
         expect(glb.asset.loaded).toBe(true);
         expect(glb.asset.resource).toBeDefined();
 
@@ -1121,9 +1121,9 @@ describe('Phase 3 PointerManager', () => {
 
 describe('Phase 3 PhysicsTransaction & Real sync-ammo', () => {
     it('applies the latest queued props, restores removals and rebuilds only changed shapes', async () => {
-        await ensureAmmoLoaded();
+        await loadAmmo();
         const t = createTestRoot({ strictMode: true, frameloop: 'demand' });
-        const queue = t.container.physics!;
+        const queue = getContainerForApp(t.app)!.physics!;
         const scene = (radius: number, mass?: number, friction?: number, enabled = true) => (
             <Entity name="ball">
                 <Collision type="sphere" radius={radius} enabled={enabled} />
@@ -1173,9 +1173,9 @@ describe('Phase 3 PhysicsTransaction & Real sync-ammo', () => {
     });
 
     it('discards queued edits if an external owner replaces the component before flush', async () => {
-        await ensureAmmoLoaded();
+        await loadAmmo();
         const t = createTestRoot();
-        const queue = t.container.physics!;
+        const queue = getContainerForApp(t.app)!.physics!;
         const scene = (radius: number) => (
             <Entity name="trigger">
                 <Collision type="sphere" radius={radius} />
@@ -1202,23 +1202,23 @@ describe('Phase 3 PhysicsTransaction & Real sync-ammo', () => {
     });
 
     it('shares in-flight Ammo loads and lets a failed factory retry', async () => {
-        const ammo = await ensureAmmoLoaded();
+        const ammo = await loadAmmo();
         const factory = vi.fn().mockRejectedValueOnce(new Error('failed load')).mockResolvedValue(ammo);
         const failed = loadAmmo({ ammo: factory });
         expect(loadAmmo()).toBe(failed);
         await expect(failed).rejects.toThrow('failed load');
 
         const retry = loadAmmo({ ammo: factory });
-        expect(ensureAmmoLoaded()).toBe(retry);
+        expect(loadAmmo()).toBe(retry);
         await expect(retry).resolves.toBe(ammo);
         expect(loadAmmo({ ammo: factory })).toBe(retry);
         expect(loadAmmo({ ammo })).toBe(retry);
         expect(factory).toHaveBeenCalledTimes(2);
     });
 
-    it('loadAmmo() / ensureAmmoLoaded() loads real sync-ammo once, reuses globalThis.Ammo singleton, and never deletes it', async () => {
+    it('loadAmmo() loads real sync-ammo once, reuses globalThis.Ammo singleton, and never deletes it', async () => {
         const ammo1 = await loadAmmo();
-        const ammo2 = await ensureAmmoLoaded();
+        const ammo2 = await loadAmmo();
 
         expect(ammo1).toBeDefined();
         expect(ammo2).toBe(ammo1);
@@ -1243,7 +1243,7 @@ describe('Phase 3 PhysicsTransaction & Real sync-ammo', () => {
     });
 
     it('executes additions (collision deepest-first -> rigidbody -> joint) and removals (joint -> rigidbody -> collision deepest-first) once in resetAfterCommit', async () => {
-        await ensureAmmoLoaded();
+        await loadAmmo();
         const t = createTestRoot({ strictMode: false });
         configurePhysicsSystem(t.app, { gravity: [0, -9.81, 0] });
 
@@ -1318,7 +1318,7 @@ describe('Phase 3 PhysicsTransaction & Real sync-ammo', () => {
         { label: 'StrictMode', strictMode: true }
     ])('StrictMode & compound colliders in any JSX order ($label)', ({ strictMode }) => {
         it('supports <RigidBody> declared before <Collision> and child <Collision> before parent <RigidBody>', async () => {
-            await ensureAmmoLoaded();
+            await loadAmmo();
             const t = createTestRoot({ strictMode });
             configurePhysicsSystem(t.app, { gravity: new Vec3(0, -10, 0) });
 
@@ -1373,7 +1373,7 @@ describe('Phase 3 PhysicsTransaction & Real sync-ammo', () => {
         });
 
         it('safely detaches <Collision> while <RigidBody> remains mounted on the same entity without crashing Ammo', async () => {
-            await ensureAmmoLoaded();
+            await loadAmmo();
             const t = createTestRoot({ strictMode });
             configurePhysicsSystem(t.app, { gravity: [0, -9.81, 0] });
 

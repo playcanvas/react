@@ -11,10 +11,10 @@ import {
     Render,
     Script,
     useAnimation,
-    useAppEvent,
     useMaterial,
     useModel,
-    useTexture
+    useTexture,
+    useUpdate
 } from '@playcanvas/react';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { SHADOW_PCSS_32F, Vec2, Vec3 } from 'playcanvas';
@@ -247,7 +247,7 @@ function TransportBar({ animRef, speedIndex, onCycleSpeed }: TransportBarProps) 
         seekTo(to ?? getTrackProgress() + by);
     };
 
-    useAppEvent('update', () => {
+    useUpdate(() => {
         const layer = animRef.current?.baseLayer ?? null;
         if (!layer) return;
         const duration = layer.activeStateDuration;

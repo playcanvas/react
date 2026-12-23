@@ -3,7 +3,8 @@ import { Activity, Component, Suspense, memo, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getAssetCache, preloadAsset, useAsset, useAssetStatus, useAssets, useSplat } from '../index.ts';
+import { getAssetCache } from '../assets/cache.ts';
+import { preloadAsset, useAsset, useAssetStatus, useAssets, useSplat } from '../index.ts';
 import { resetWarningsForTests } from '../props/env.ts';
 import { act, createTestRoot } from '../testing.ts';
 import type { TestRoot } from '../testing.ts';

@@ -15,10 +15,10 @@ _A custom React 19 renderer for PlayCanvas — build interactive 3D, Gaussian sp
 - **Custom React 19 Reconciler** — Zero DOM wrappers around 3D entities, native React 19 `ref`s, React StrictMode and `<Activity>` safety, and clean default-restoration when props are removed.
 - **Nothing to register** — `<Application>` has every PlayCanvas component system and asset type, so each component works, and so do scripts that add components themselves.
 - **Complete ECS Coverage (19 Components + Compound Sub-Items)** — `<Camera>`, `<Light>`, `<Render>`, `<GSplat>`, `<ParticleSystem>`, `<AudioListener>`, `<Sound>` + `<Sound.Slot>`, `<Sprite>` + `<Sprite.Clip>`, `<Anim>` + `<Anim.Clip>` + `<Anim.Layer>`, `<Collision>`, `<RigidBody>`, `<Joint>`, `<Screen>`, `<Element>`, `<Button>`, `<LayoutGroup>`, `<LayoutChild>`, `<ScrollView>`, `<Scrollbar>`.
-- **Declarative Models & Materials** — `<Model>`, `<Node>`, `<StandardMaterial>`, `<ShaderMaterial>`, `useMaterial`, `useShaderMaterial`, and scene singletons `<Scene>`, `<Environment>`, `<Sky>`, `<Fog>`.
-- **Type-Safe `<Script<T>>`** — Infers writable attributes and `ref` types directly from PlayCanvas `Script` classes.
-- **Suspense-First Asset Hooks** — `useModel`, `useSplat`, `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`, `useAsset`, `useAssets`, plus `{ lazy: true }`, `useAssetStatus`, `useLoadingProgress`, and `configureDecoders`.
-- **Frame Loop Control** — `frameloop="always" | "demand" | "manual"` with `useUpdate`, `useInvalidate`, and `useAdvance`.
+- **Declarative Models & Materials** — `<Model>`, `<Node>`, `<StandardMaterial>`, `<ShaderMaterial>`, `useMaterial`, `useShaderMaterial`, `useResource` (StrictMode- and device-teardown-safe imperative resources), and scene singletons `<Scene>`, `<Environment>`, `<Sky>`, `<Fog>`.
+- **Type-Safe `<Script<T>>`** — Infers writable attributes (including nullable/optional callback fields) and `ref` types directly from PlayCanvas `Script` classes.
+- **Suspense-First Asset Hooks** — `useModel`, `useSplat`, `useTexture`, `useEnvAtlas`, `useAudio`, `useFont`, `useJson`, `useBinary`, `useAnimation`, `useTextureAtlas`, `useSprite`, `useAsset`, `useAssets`, plus `{ lazy: true }`, `useAssetStatus`, `useLoadingProgress`, `preloadAsset`, `configureDecoders`, and `<Application onLoadingProgress={...}>`.
+- **Frame Loop Control & Custom Roots** — `frameloop="always" | "demand" | "manual"` with `useUpdate`, `useInvalidate`, and `useAdvance`, plus `createRoot(app, { pointer, physics, frameloop })` and `loadAmmo()` for hand-built `AppBase` instances.
 - **Transactional Physics** — Batches `collision`, `rigidbody`, and `joint` additions, updates, and removals per commit in strict topological order (safe with compound colliders and StrictMode).
 - **DOM from inside the scene** — `<DomPortal>` renders DOM next to the 3D content that it belongs to. It is part of the page's React tree, so it has the contexts around `<Application>`, but not the ones inside it, which includes `useApp()`.
 - **Errors reach your app** — An error in the scene goes to the closest error boundary, inside or around `<Application>`, or to its `onError`.
@@ -131,7 +131,7 @@ await root.unmount();
 | `<Sound>` + `<SoundSlot>`                                   | `<Sound>` + `<Sound.Slot>`                                                                         |
 | `<Anim>` (single clip)                                      | `<Anim>` + `<Anim.Clip>` + `<Anim.Layer>`                                                          |
 | `<Sprite>` (no clips)                                       | `<Sprite>` + `<Sprite.Clip>`                                                                       |
-| `usePhysics().isPhysicsLoaded`                              | `usePhysics()` (returns `boolean`)                                                                 |
+| `usePhysics().isPhysicsLoaded`                              | Not needed — `<Application physics>` loads Ammo before mounting children                           |
 | `useParent()`                                               | Native React 19 `ref` on `<Entity>` / `<Node>` or component                                        |
 | `createPortal(..., document.body)`                          | `<DomPortal target={document.body}>`                                                               |
 | Manual `dracoInitialize` / `basisInitialize`                | `<Application decoders={{ draco: { jsUrl, wasmUrl }, basis: { glueUrl, wasmUrl, fallbackUrl } }}>` |
@@ -143,7 +143,7 @@ await root.unmount();
 Migrate this codebase from @playcanvas/react 0.x to @playcanvas/react 1.0:
 1. Consolidate all imports from '@playcanvas/react/components', '@playcanvas/react/hooks', and '@playcanvas/react/utils' into '@playcanvas/react'.
 2. Update asset hooks (useModel, useTexture, useSplat, useEnvAtlas, useAudio, useFont, useAsset): they now suspend via React 19 use() and return the PlayCanvas Asset directly (not { asset, loading, error }). Remove null-guard boilerplate and combine multiple asset calls in one component with useAssets([...]) to avoid Suspense waterfalls. Use { lazy: true } or useAssetStatus() when non-suspending behavior is required.
-3. Replace <Application usePhysics> with <Application physics> (or physics={{ gravity, glueUrl, wasmUrl }}). Update usePhysics().isPhysicsLoaded to const isPhysicsReady = usePhysics().
+3. Replace <Application usePhysics> with <Application physics> (or physics={{ gravity, glueUrl, wasmUrl }}). Remove usePhysics().isPhysicsLoaded guards — <Application physics> loads Ammo before mounting children.
 4. Replace <Gltf> / <Modify.Node> / <Render type="asset"> (for container GLBs) with <Model asset={asset}> and <Node path="a/b"> (slash-separated, not dot-separated) or <Node name="..." index={0}>.
 5. Replace <EnvAtlas> / custom sky helpers with <Environment src={...} encoding="rgbe" lighting />, <Sky />, <Fog />, and <Scene />.
 6. Replace <SoundSlot> with <Sound.Slot>, use <Anim.Clip>/<Anim.Layer> inside <Anim>, and <Sprite.Clip> inside <Sprite>.

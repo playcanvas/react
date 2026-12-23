@@ -41,7 +41,8 @@
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
     "files": [
-        "dist"
+        "dist",
+        ".playcanvas-react.mdc"
     ],
     "scripts": {
         "build": "tsc",

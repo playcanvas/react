@@ -32,7 +32,7 @@ describe('SSR & zero import-time side effects', () => {
 
             expect(typeof core.createRoot).toBe('function');
             expect(typeof core.createPortal).toBe('function');
-            expect(core.HOST_ENTITY).toBe('pc-entity');
+            expect(typeof core.Entity).toBe('function');
 
             // Zero PlayCanvas AppBase / GraphicsDevice instantiated at module import
             expect(pc.AppBase.getApplication()).toBeUndefined();

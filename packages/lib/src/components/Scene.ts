@@ -80,10 +80,8 @@ export type EnvironmentEncoding = 'rgbe' | 'rgbp';
 export interface EnvironmentProps {
     envAtlas?: TextureInput;
     skybox?: TextureInput;
-    /** Equirectangular HDR texture or Asset (spec name `src`). */
+    /** Equirectangular HDR texture or Asset. */
     src?: TextureInput;
-    /** Alias for `src`. */
-    source?: TextureInput;
     encoding?: EnvironmentEncoding;
     lighting?: boolean;
     showSkybox?: boolean;
@@ -288,7 +286,7 @@ function withSourceEncoding<R>(sourceTex: pc.Texture, encoding: EnvironmentEncod
 }
 
 function getEnvSourceInput(props: Record<string, unknown>): TextureInput | undefined {
-    return (props.src !== undefined ? props.src : props.source) as TextureInput | undefined;
+    return props.src as TextureInput | undefined;
 }
 
 function syncEnvironment(
@@ -527,7 +525,7 @@ const ENVIRONMENT_ADAPTER: SubItemAdapter<unknown, pc.Scene | null> = {
 /**
  * Configures image-based lighting and skybox environment on `app.scene`.
  * Accepts prefiltered `envAtlas` / `skybox` textures or an equirectangular HDR
- * `src` / `source` (generating and tracking `EnvLighting` GPU textures automatically),
+ * `src` (generating and tracking `EnvLighting` GPU textures automatically),
  * and can be mounted alongside `<Scene>` without colliding on singleton slots.
  */
 export function Environment({ ref, ...props }: EnvironmentProps) {

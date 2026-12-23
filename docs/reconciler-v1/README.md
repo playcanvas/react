@@ -11,7 +11,7 @@ The rewrite abandons v0.x's `react-dom` + `useLayoutEffect` + mock-`NullApplicat
 This plan has been carried out, and parts of it were then removed. Where the phases below disagree with this list, the list is right. Do not bring these back:
 
 - **Presets, `<AppBase>` and the `/core` entry point.** Users had to know which systems their scene needs, including the ones a script adds, and a missing one failed without a word in production. `<Application>` now creates the engine's own `Application`, which has them all. `splatPreset` saved 19% (120 KB gzip), not the 35–45% aimed for. An app that needs a smaller build can create an `AppBase` with the systems it wants and pass it to `createRoot()`.
-- **`<Html>`, `<Nodes>` and `<Component>`.** Nothing used them.
+- **`<Html>`, `<Nodes>`, `<Component>`, `<Resource>`, `useAppEvent`, `usePhysics`, `useStore`, `useStoreApi`, `ensureAmmoLoaded`, `getDeviceTracker`, `getAssetCache`, `PointerManager`, `configurePhysicsSystem`, and reconciler internals from `index.ts`.** Replaced `getDeviceTracker` with `useResource`, `getAssetCache` progress subscriptions with `<Application onLoadingProgress>`, and custom-root low-level wiring with `createRoot(app, { pointer, physics, frameloop })` + `loadAmmo()`. Public `PlayCanvasRoot` exposes only `{ app, render, unmount, invalidate, advance }`.
 - **`pickOnFrame`, `pickingBackend`, `contexts`, `input`, `holdClockUntilReady`** on `<Application>`, and every picking backend but the one on the GPU. Nothing used them.
 - **Asset cache keys that include options, and `gcTime`.** The engine keeps one resource per type and URL, so two sets of options shared a texture and unloaded it for each other.
 - **Discarding hover picks that are out of date.** While the pointer keeps moving they all are, so hover never fired.
@@ -27,12 +27,12 @@ And one rule was added: **development may warn, but must not behave differently 
    - `react >= 19.3.0 < 19.4.0` paired with `react-reconciler@^0.34.0` (`@types/react-reconciler@^0.34.1`). *(If GA widens peer range to `19.0–19.2`, see the vendoring patch note in [`reconciler-core.md`](./reconciler-core.md#react-19-reconciler-version-coupling).)*
    - `playcanvas >= 2.24.0` (native `ComponentMap` / `ComponentOptions<K>`, `entity.guid`, `GSplat.unified = true` default, `JointComponent`, WebGPU `Picker.getSelectionAsync`).
    - `react-dom` is a peer dependency, for `<Application>` and `<DomPortal>`.
-3. **Host model**: **6 private internal host archetypes** (`pc-entity`, `pc-component`, `pc-script`, `pc-subitem`, `pc-singleton`, `pc-resource`) behind **tree-shakeable PascalCase React 19 components** + zero-registration generic escape hatches (`<Component>`, `<Resource>`, `createComponent`, `createResource`, `createPortal`). Global `JSX.IntrinsicElements` stays untouched (zero HTML `<script>` / `<button>` collisions, full TypeScript generics).
+3. **Host model**: **6 private internal host archetypes** (`pc-entity`, `pc-component`, `pc-script`, `pc-subitem`, `pc-singleton`, `pc-resource`) behind **tree-shakeable PascalCase React 19 components** + extension factories (`createComponent`, `createResource`, `createPortal`). Global `JSX.IntrinsicElements` stays untouched (zero HTML `<script>` / `<button>` collisions, full TypeScript generics).
 4. **Render / Commit split**: `completeWork` (`createInstance`, `appendInitialChild`) builds pure JS `HostNode` trees with zero PlayCanvas side effects; engine materialization runs **top-down** when attaching to a committed root/portal in `appendChildToContainer` / `appendChild`, and newly mounted roots activate in `resetAfterCommit` after `<Activity>` hiding and `PhysicsTransaction` flushing.
 5. **Zero import-time side effects**: `"sideEffects": false` is enforced — delete `getStaticNullApplication()` and eager CDN `dracoInitialize()`. All runtime engine instantiation happens only inside an active app root.
 6. **Two package entrypoints**:
    - `@playcanvas/react` — batteries-included `<Application>`, all components, hooks, `<DomPortal>`, `createRoot(app)`.
-   - `@playcanvas/react/testing` — `createTestRoot()` running real `AppBase` + `NullGraphicsDevice` + `createMockPicker()` + React `act()` in plain Node Vitest.
+   - `@playcanvas/react/testing` — `createTestRoot()` running real `AppBase` + `NullGraphicsDevice` + React `act()` in plain Node Vitest.
 
 ---
 
@@ -63,7 +63,7 @@ packages/lib/src/
   types/                     # props.ts, components.ts, scripts.ts, events.ts
   components/                # factory.ts, Entity.ts, Script.ts, components.ts, Scene.ts, Material.ts, Model.ts
   dom/                       # overlay-store.ts, DomPortal.tsx, bridge.tsx, CanvasRuntime.tsx, Application.tsx
-  hooks/                     # index.ts (useApp, useStore, useInvalidate, useAdvance, useUpdate, useAppEvent, usePhysics)
+  hooks/                     # index.ts (useApp, useInvalidate, useAdvance, useUpdate, useResource) & use-resource.ts
   __tests__/                 # *.node.test.tsx (pure Node + NullGraphicsDevice) & *.test.tsx (jsdom DOM boundary)
 ```
 

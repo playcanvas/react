@@ -3,8 +3,9 @@ import type { SpriteComponent } from 'playcanvas';
 import { Activity, createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { HOST_COMPONENT, HOST_ENTITY, HOST_RESOURCE, HOST_SCRIPT, useUpdate } from '../index.ts';
+import { useUpdate } from '../index.ts';
 import { resetWarningsForTests } from '../props/env.ts';
+import { HOST_COMPONENT, HOST_ENTITY, HOST_RESOURCE, HOST_SCRIPT } from '../reconciler/host-types.ts';
 import { createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {

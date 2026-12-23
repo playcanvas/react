@@ -244,25 +244,3 @@ export function useUpdate(callback: UpdateCallback, priority = 0, phase: FramePh
         return manager.subscribe(phase, cbRef, priority);
     }, [app, phase, priority]);
 }
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function useAppEvent(event: string, callback: (...args: any[]) => void): void {
-    const app = useStore(selectApp);
-    const cbRef = useRef(callback);
-
-    useLayoutEffect(() => {
-        cbRef.current = callback;
-    }, [callback]);
-
-    useLayoutEffect(() => {
-        function trampoline(): void {
-            // eslint-disable-next-line prefer-rest-params -- Forward the engine arguments without a rest array per frame.
-            Reflect.apply(cbRef.current, undefined, arguments);
-        }
-
-        app.on(event, trampoline);
-        return () => {
-            app.off(event, trampoline);
-        };
-    }, [app, event]);
-}

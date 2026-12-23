@@ -3,19 +3,17 @@ import type { CameraComponent, LightComponent, SoundComponent, SoundSlot } from 
 import { Activity, Suspense, createElement, use } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { Resource } from '../components/factory.ts';
+import { Entity as SceneEntity, Light, createPortal } from '../index.ts';
 import {
-    Entity as SceneEntity,
     HOST_COMPONENT,
     HOST_ENTITY,
     HOST_RESOURCE,
     HOST_SCRIPT,
     HOST_SINGLETON,
-    HOST_SUBITEM,
-    Light,
-    Resource,
-    createPortal
-} from '../index.ts';
-import type { SubItemAdapter } from '../index.ts';
+    HOST_SUBITEM
+} from '../reconciler/host-types.ts';
+import type { SubItemAdapter } from '../reconciler/host-types.ts';
 import { createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {

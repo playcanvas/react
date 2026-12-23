@@ -13,12 +13,12 @@ import {
     Script,
     Sound,
     useApp,
-    useAppEvent,
     useAudio,
     useJson,
     useMaterial,
     useModel,
-    useTexture
+    useTexture,
+    useUpdate
 } from '@playcanvas/react';
 import type { ComponentProps } from '@playcanvas/react';
 import { BLEND_NORMAL, CULLFACE_NONE, Color, SHADOW_PCF5_32F, Vec2, Vec3 } from 'playcanvas';
@@ -334,7 +334,7 @@ function ClockPanel({ clockRef }: { clockRef: RefObject<TowerClock | null> }) {
     const targetRef = useRef(-1);
     const localRef = useRef<boolean | null>(null);
 
-    useAppEvent('update', () => {
+    useUpdate(() => {
         const clock = clockRef.current;
         if (!clock) return;
 

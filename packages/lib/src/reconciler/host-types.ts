@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 
 import type { AppStore } from '../runtime/store.ts';
 import type { DeviceTrackerLike, SchedulerLike } from '../runtime/types.ts';
-import type { PointerEventHandlers } from '../types/events.ts';
+import type { PointerEventKey } from '../types/events.ts';
+
+export type { PointerEventKey };
 
 /**
  * The 6 private internal host archetypes.
@@ -25,8 +27,6 @@ export type HostType =
     | typeof HOST_RESOURCE;
 
 export type SingletonSlot = 'scene' | 'sky' | 'fog' | 'lighting';
-
-export type PointerEventKey = keyof PointerEventHandlers;
 
 export const POINTER_EVENTS = {
     onClick: { type: 'click', demand: 'press' },
@@ -145,7 +145,7 @@ export interface ResourceNode extends HostNodeBase {
     construct: ((app: AppBase, props: Record<string, unknown>) => unknown) | null;
     dispose: ((target: unknown) => void) | null;
     afterUpdate: ((target: unknown) => void) | null;
-    attach: string | ((parent: unknown, resource: unknown, node: ResourceNode) => (() => void) | void) | null;
+    attach: string | ((parent: unknown, resource: unknown) => (() => void) | void) | null;
     detachCleanup: (() => void) | null;
     untrackDevice: (() => void) | null;
     dirty: boolean;
@@ -177,8 +177,13 @@ export interface RenderContainer {
 
 export interface PlayCanvasRoot {
     readonly app: AppBase;
-    readonly container: RenderContainer;
-    readonly store: AppStore;
     render: (element: ReactNode) => void;
     unmount: () => void;
+    invalidate: (frames?: number) => void;
+    advance: (dt: number, shouldRender?: boolean) => void;
+}
+
+export interface InternalPlayCanvasRoot extends PlayCanvasRoot {
+    readonly container: RenderContainer;
+    readonly store: AppStore;
 }

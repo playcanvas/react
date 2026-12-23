@@ -16,7 +16,8 @@ import type { AppBase, CameraComponent, GSplatComponent, Material as PcMaterial,
 import { Activity, Suspense, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { AssetRequest, PickHit } from '../index.ts';
+import { getAssetCache } from '../assets/cache.ts';
+import type { AssetRequest } from '../index.ts';
 import {
     Camera,
     Collision,
@@ -26,18 +27,19 @@ import {
     Light,
     Model,
     Node,
-    PointerManager,
     Render,
     RigidBody,
     StandardMaterial,
-    configurePhysicsSystem,
     createPortal,
-    ensureAmmoLoaded,
-    getAssetCache,
+    loadAmmo,
     useAsset,
     useAssetStatus,
     useAssets
 } from '../index.ts';
+import { getContainerForApp } from '../reconciler/create-root.ts';
+import { configurePhysicsSystem } from '../runtime/physics.ts';
+import { PointerManager } from '../runtime/pointer.ts';
+import type { PickHit } from '../runtime/pointer.ts';
 import { act, createTestRoot } from '../testing.ts';
 import type { TestRoot } from '../testing.ts';
 
@@ -832,9 +834,9 @@ describe('Phase 3 Adversarial (Node): Model, Node, Material slots & Portal', () 
 
 describe('Phase 3 Adversarial (Node): PointerManager', () => {
     it('multi-camera hit resolution: respects priority, camera.rect, clearColorBuffer stop vs fallthrough, and skips renderTarget cameras', async () => {
-        const t = trackRoot(createTestRoot({ pointer: null }));
+        const t = trackRoot(createTestRoot());
         const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget);
-        t.container.pointer = pointer;
+        (getContainerForApp(t.app)! as { pointer: PointerManager | null }).pointer = pointer;
 
         const preparedCameras: string[] = [];
         let bgEntity: PcEntity | null = null;
@@ -966,9 +968,9 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
     });
 
     it('unified GSplatComponent hit (hit.entity instead of MeshInstance.node) resolves entity and enables app.scene.gsplat.enableIds', async () => {
-        const t = trackRoot(createTestRoot({ pointer: null }));
+        const t = trackRoot(createTestRoot());
         const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget);
-        t.container.pointer = pointer;
+        (getContainerForApp(t.app)! as { pointer: PointerManager | null }).pointer = pointer;
 
         let splatEntity: PcEntity | null = null;
         let receivedEntity: PcEntity | null = null;
@@ -1015,9 +1017,9 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
 
     it('multi-touch: multiple pointerIds simultaneously hovering and capturing different entities do not corrupt each other', async () => {
         const backend = createMockPicker();
-        const t = trackRoot(createTestRoot({ pointer: null }));
+        const t = trackRoot(createTestRoot());
         const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { pick: backend.pick });
-        t.container.pointer = pointer;
+        (getContainerForApp(t.app)! as { pointer: PointerManager | null }).pointer = pointer;
 
         let entA: PcEntity | null = null;
         let entB: PcEntity | null = null;
@@ -1102,9 +1104,9 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
 
     it('unmounting currently hovered and pointer-captured <Entity> mid-drag does not throw or leave stale state', async () => {
         const backend = createMockPicker();
-        const t = trackRoot(createTestRoot({ pointer: null }));
+        const t = trackRoot(createTestRoot());
         const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { pick: backend.pick });
-        t.container.pointer = pointer;
+        (getContainerForApp(t.app)! as { pointer: PointerManager | null }).pointer = pointer;
 
         let entA: PcEntity | null = null;
         let entB: PcEntity | null = null;
@@ -1176,9 +1178,9 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
         const win = createWindowStub();
         try {
             const backend = createMockPicker();
-            const t = trackRoot(createTestRoot({ pointer: null }));
+            const t = trackRoot(createTestRoot());
             const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { pick: backend.pick });
-            t.container.pointer = pointer;
+            (getContainerForApp(t.app)! as { pointer: PointerManager | null }).pointer = pointer;
 
             let entA: PcEntity | null = null;
             const log: string[] = [];
@@ -1274,9 +1276,9 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
             pick: () => pickDeferred.promise
         };
 
-        const t = trackRoot(createTestRoot({ pointer: null }));
+        const t = trackRoot(createTestRoot());
         const pointer = new PointerManager(t.app, t.canvas as unknown as EventTarget, { backend: asyncBackend });
-        t.container.pointer = pointer;
+        (getContainerForApp(t.app)! as { pointer: PointerManager | null }).pointer = pointer;
 
         let entA: PcEntity | null = null;
         const fired: string[] = [];
@@ -1315,7 +1317,7 @@ describe('Phase 3 Adversarial (Node): PointerManager', () => {
 
 describe('Phase 3 Adversarial (Node): PhysicsTransaction (real sync-ammo)', () => {
     it('removing parent <Entity> with <RigidBody> + child <Entity> with <Collision> + <Joint> in the SAME commit under <StrictMode> does not crash', async () => {
-        await ensureAmmoLoaded();
+        await loadAmmo();
         const t = trackRoot(createTestRoot({ strictMode: true }));
         configurePhysicsSystem(t.app, { gravity: [0, -9.81, 0] });
 
@@ -1373,7 +1375,7 @@ describe('Phase 3 Adversarial (Node): PhysicsTransaction (real sync-ammo)', () =
     });
 
     it('dynamically adding & removing <Collision> on an entity with an active <RigidBody> twice in a row re-creates the Ammo body cleanly each time', async () => {
-        await ensureAmmoLoaded();
+        await loadAmmo();
         const t = trackRoot(createTestRoot());
         configurePhysicsSystem(t.app, { gravity: [0, -9.81, 0] });
 
@@ -1432,7 +1434,7 @@ describe('Phase 3 Adversarial (Node): PhysicsTransaction (real sync-ammo)', () =
     });
 
     it('<Collision type="mesh"> auto-inherits entity.render.asset when <Render asset={...} /> mounts in the SAME commit (in either JSX order)', async () => {
-        await ensureAmmoLoaded();
+        await loadAmmo();
         const t = trackRoot(createTestRoot());
         configurePhysicsSystem(t.app, { gravity: [0, -9.81, 0] });
 
@@ -1469,7 +1471,7 @@ describe('Phase 3 Adversarial (Node): PhysicsTransaction (real sync-ammo)', () =
     });
 
     it('RigidBody + Collision inside <Activity mode="hidden"> -> "visible" stays frozen while hidden and simulates once visible', async () => {
-        await ensureAmmoLoaded();
+        await loadAmmo();
         const t = trackRoot(createTestRoot());
         configurePhysicsSystem(t.app, { gravity: [0, -9.81, 0] });
 

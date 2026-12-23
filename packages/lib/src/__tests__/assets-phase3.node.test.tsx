@@ -4,11 +4,11 @@ import { Component, Suspense, createElement, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { getAssetCache } from '../assets/cache.ts';
 import { ensureDecodersForType, resetDecodersForTests } from '../assets/decoders.ts';
 import type { AssetOptions, AssetStatus } from '../index.ts';
 import {
     configureDecoders,
-    getAssetCache,
     preloadAsset,
     useAnimation,
     useAsset,

@@ -5,12 +5,20 @@ import { ConcurrentRoot } from 'react-reconciler/constants.js';
 
 import { IS_DEV, warnOnce } from '../props/env.ts';
 import { getDeviceTracker } from '../runtime/device-tracker.ts';
-import { PhysicsTransaction } from '../runtime/physics.ts';
+import { PhysicsTransaction, configurePhysicsSystem } from '../runtime/physics.ts';
+import type { PhysicsConfig } from '../runtime/physics.ts';
+import { PointerManager } from '../runtime/pointer.ts';
 import { FrameScheduler } from '../runtime/scheduler.ts';
 import { createAppStore, StoreContext } from '../runtime/store.ts';
 import type { FrameloopMode } from '../runtime/types.ts';
 
-import type { PhysicsQueueLike, PlayCanvasRoot, PointerRegistryLike, RenderContainer } from './host-types.ts';
+import type {
+    InternalPlayCanvasRoot,
+    PhysicsQueueLike,
+    PlayCanvasRoot,
+    PointerRegistryLike,
+    RenderContainer
+} from './host-types.ts';
 import { createEntityNode } from './node.ts';
 import { flushSync as reconcilerFlushSync, reconciler } from './reconciler.ts';
 
@@ -22,11 +30,17 @@ export interface RootCaughtErrorInfo extends RootErrorInfo {
     errorBoundary?: unknown;
 }
 
+export interface CreateRootPointerOptions {
+    canvas: HTMLCanvasElement;
+}
+
 export interface CreateRootOptions {
     frameloop?: FrameloopMode;
     strictMode?: boolean;
-    physics?: PhysicsQueueLike | null;
-    pointer?: PointerRegistryLike | null;
+    /** Enables and configures physics on `app.systems.rigidbody` (call `loadAmmo()` beforehand). */
+    physics?: PhysicsConfig;
+    /** Enables 3D/UI pointer events on `canvas`, or `true` to use `app.graphicsDevice.canvas`. */
+    pointer?: boolean | CreateRootPointerOptions;
     pauseWhenHidden?: boolean;
     attachInputListeners?: boolean;
     onUncaughtError?: (error: unknown, errorInfo: RootErrorInfo) => void;
@@ -34,11 +48,57 @@ export interface CreateRootOptions {
     onRecoverableError?: (error: unknown, errorInfo: RootErrorInfo) => void;
 }
 
+export interface InternalCreateRootOptions extends Omit<CreateRootOptions, 'physics' | 'pointer'> {
+    physics?: PhysicsConfig | PhysicsQueueLike | null;
+    pointer?: boolean | CreateRootPointerOptions | PointerRegistryLike | null;
+}
+
 const noop = (): void => undefined;
 
 const containerByApp = new WeakMap<AppBase, RenderContainer>();
 const containerByRootEntity = new WeakMap<GraphNode, RenderContainer>();
 const portalContainers = new WeakMap<Entity, RenderContainer>();
+
+function isPhysicsQueueLike(value: unknown): value is PhysicsQueueLike {
+    return typeof value === 'object' && value !== null && 'enqueueAdd' in value && 'flush' in value;
+}
+
+function isPointerRegistryLike(value: unknown): value is PointerRegistryLike {
+    return typeof value === 'object' && value !== null && 'registerEntity' in value && 'unregisterEntity' in value;
+}
+
+function resolvePointer(app: AppBase, pointer: InternalCreateRootOptions['pointer']): PointerRegistryLike | null {
+    if (!pointer) {
+        return null;
+    }
+    if (isPointerRegistryLike(pointer)) {
+        return pointer;
+    }
+    if (pointer === true) {
+        const canvas = (app.graphicsDevice as { canvas?: EventTarget } | null)?.canvas;
+        if (canvas && typeof canvas.addEventListener === 'function') {
+            return new PointerManager(app, canvas);
+        }
+        return null;
+    }
+    if (typeof pointer === 'object' && 'canvas' in pointer && pointer.canvas) {
+        return new PointerManager(app, pointer.canvas);
+    }
+    return null;
+}
+
+function resolvePhysics(app: AppBase, physics: InternalCreateRootOptions['physics']): PhysicsQueueLike | null {
+    if (physics === null) {
+        return null;
+    }
+    if (isPhysicsQueueLike(physics)) {
+        return physics;
+    }
+    if (physics) {
+        configurePhysicsSystem(app, physics);
+    }
+    return new PhysicsTransaction(app);
+}
 
 /**
  * Returns the active RenderContainer registered for an AppBase, if any.
@@ -48,9 +108,9 @@ export function getContainerForApp(app: AppBase): RenderContainer | undefined {
 }
 
 /**
- * Creates a headless PlayCanvas React root attached to an existing AppBase.
+ * Internal root constructor that also exposes `container` and `store` to `<Application>` and tests.
  */
-export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayCanvasRoot {
+export function createInternalRoot(app: AppBase, options: InternalCreateRootOptions = {}): InternalPlayCanvasRoot {
     const frameloop: FrameloopMode = options.frameloop ?? 'always';
     const scheduler = new FrameScheduler(app, {
         mode: frameloop,
@@ -59,19 +119,42 @@ export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayC
     });
     const deviceTracker = getDeviceTracker(app);
 
-    const gd = app.graphicsDevice as { width?: number; height?: number; maxPixelRatio?: number } | null;
-    const width = typeof gd?.width === 'number' ? gd.width : 0;
-    const height = typeof gd?.height === 'number' ? gd.height : 0;
+    const physics = resolvePhysics(app, options.physics);
+    const pointer = resolvePointer(app, options.pointer);
+
+    const gd = app.graphicsDevice as {
+        width?: number;
+        height?: number;
+        maxPixelRatio?: number;
+        canvas?: { clientWidth?: number; clientHeight?: number };
+    } | null;
+    const width =
+        typeof gd?.canvas?.clientWidth === 'number' && gd.canvas.clientWidth > 0
+            ? gd.canvas.clientWidth
+            : typeof gd?.width === 'number'
+              ? gd.width
+              : 0;
+    const height =
+        typeof gd?.canvas?.clientHeight === 'number' && gd.canvas.clientHeight > 0
+            ? gd.canvas.clientHeight
+            : typeof gd?.height === 'number'
+              ? gd.height
+              : 0;
     const dpr = typeof gd?.maxPixelRatio === 'number' ? gd.maxPixelRatio : 1;
+    const rbSystem = app.systems?.rigidbody as { physicsWorld?: unknown } | undefined;
+    const physicsReady = Boolean(rbSystem?.physicsWorld);
+
+    const invalidate = (frames?: number): void => scheduler.invalidate(frames);
+    const advance = (dt: number, shouldRender?: boolean): void => scheduler.advance(dt, shouldRender);
 
     const store = createAppStore({
         app,
         frameloop,
-        invalidate: (frames?: number) => scheduler.invalidate(frames),
-        advance: (dt: number, shouldRender?: boolean) => scheduler.advance(dt, shouldRender),
+        invalidate,
+        advance,
         size: { width, height },
         dpr,
-        physicsReady: false,
+        physicsReady,
         loadingProgress: 1
     });
 
@@ -86,8 +169,8 @@ export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayC
         rootNode,
         isPortal: false,
         scheduler,
-        physics: options.physics !== undefined ? options.physics : new PhysicsTransaction(app),
-        pointer: options.pointer ?? null,
+        physics,
+        pointer,
         deviceTracker,
         singletons: new Map(),
         pendingActivations: [],
@@ -124,6 +207,8 @@ export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayC
         app,
         container,
         store,
+        invalidate,
+        advance,
         render(element: ReactNode): void {
             if (unmounted) {
                 if (IS_DEV) {
@@ -163,6 +248,20 @@ export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayC
                 containerByRootEntity.delete(app.root);
             }
         }
+    };
+}
+
+/**
+ * Creates a PlayCanvas React root attached to an existing `AppBase`.
+ */
+export function createRoot(app: AppBase, options: CreateRootOptions = {}): PlayCanvasRoot {
+    const internal = createInternalRoot(app, options);
+    return {
+        app: internal.app,
+        render: internal.render,
+        unmount: internal.unmount,
+        invalidate: internal.invalidate,
+        advance: internal.advance
     };
 }
 

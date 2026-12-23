@@ -1,7 +1,11 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { HOST_ENTITY, getDeviceTracker, useStore, useUpdate } from '../index.ts';
+import { useUpdate } from '../index.ts';
+import { getContainerForApp } from '../reconciler/create-root.ts';
+import { HOST_ENTITY } from '../reconciler/host-types.ts';
+import { getDeviceTracker } from '../runtime/device-tracker.ts';
+import { useStore } from '../runtime/store.ts';
 import { act, createTestRoot } from '../testing.ts';
 
 function el(type: string, props: Record<string, unknown> | null, ...children: unknown[]) {
@@ -56,7 +60,7 @@ describe('Runtime: FrameScheduler, FrameLoopManager, AppStore, DeviceResourceTra
             expect(rafQueue.length).toBe(0);
 
             // Explicit invalidate() wakes demand loop again
-            t.store.getState().invalidate(1);
+            t.root.invalidate(1);
             expect(rafQueue.length).toBe(1);
             rafQueue.shift()!(48);
             expect(renderSpy).toHaveBeenCalledTimes(2);
@@ -109,14 +113,15 @@ describe('Runtime: FrameScheduler, FrameLoopManager, AppStore, DeviceResourceTra
         expect(renders).toBe(1);
 
         // Updating an unrelated slice must NOT re-render DprReader
+        const store = getContainerForApp(t.app)!.store!;
         await act(async () => {
-            t.store.setState({ loadingProgress: 0.5 });
+            store.setState({ loadingProgress: 0.5 });
         });
         expect(renders).toBe(1);
 
         // Updating dpr DOES re-render DprReader
         await act(async () => {
-            t.store.setState({ dpr: 2 });
+            store.setState({ dpr: 2 });
         });
         expect(renders).toBe(2);
         expect(t.app.root.findByName('dpr-2')).not.toBeNull();

@@ -3,7 +3,6 @@ import { createElement } from 'react';
 import type { ReactNode, Ref } from 'react';
 
 import { HOST_COMPONENT, HOST_RESOURCE } from '../reconciler/host-types.ts';
-import type { ResourceNode } from '../reconciler/host-types.ts';
 import type { ComponentProps } from '../types/components.ts';
 
 /**
@@ -19,7 +18,7 @@ export function createComponent<K extends pc.ComponentName>(system: K) {
 }
 
 export type ResourceAttach<TParent = unknown, TResource = unknown> =
-    string | ((parent: TParent, resource: TResource, node: ResourceNode) => (() => void) | void);
+    string | ((parent: TParent, resource: TResource) => (() => void) | void);
 
 export interface CreateResourceConfig<TResource, TProps extends Record<string, unknown> = Record<string, unknown>> {
     displayName?: string;
