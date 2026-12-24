@@ -1,32 +1,37 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, GSplat, Light, Render, Script } from '@playcanvas/react/components';
-import { useApp } from '@playcanvas/react/hooks';
-import { SHADOW_PCF5_16F, TONEMAP_ACES, Vec2, Vec3 } from 'playcanvas';
+import {
+    Application,
+    Camera,
+    Entity,
+    Environment,
+    GSplat,
+    Light,
+    Render,
+    Script,
+    Sky,
+    useApp,
+    useTexture
+} from '@playcanvas/react';
+import { DEVICETYPE_WEBGL2, SHADOW_PCF5_16F, TONEMAP_ACES, Vec2, Vec3 } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 import { GSplatFlipbook } from 'playcanvas/scripts/esm/gsplat/gsplat-flipbook.mjs';
 import { ShadowCatcher } from 'playcanvas/scripts/esm/shadow-catcher.mjs';
 import { useEffect } from 'react';
 
 import { asset } from '../assets.ts';
-import { Sky } from '../lib/Sky.tsx';
 import { XrScripts } from '../lib/XrScripts.tsx';
 
 const FOCUS = new Vec3(0, 1.25, 0);
 const ZOOM_RANGE = new Vec2(0.2, 2.5);
 const CATCHER_SCALE = new Vec3(10, 10, 10);
 
+const DEVICES = [DEVICETYPE_WEBGL2];
+const GRAPHICS = { antialias: false, depth: false, stencil: false };
+
 export default function SplatFlipbook() {
     return (
-        <Application graphicsDeviceOptions={{ antialias: false, depth: false, stencil: false }} maxPixelRatio={1}>
+        <Application deviceTypes={DEVICES} graphicsDeviceOptions={GRAPHICS} maxPixelRatio={1}>
             <AlphaClip />
-            <Sky
-                src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')}
-                encoding="rgbe"
-                type="dome"
-                center={[0, 0.3, 0]}
-                scale={[5, 5, 5]}
-                lighting
-            />
+            <StudioSky />
             <Entity name="camera-root">
                 <Entity name="camera" position={[-2, 1.25, 0]}>
                     <Camera farClip={1500} fov={50} toneMapping={TONEMAP_ACES} />
@@ -93,4 +98,14 @@ function AlphaClip() {
         app.scene.gsplat.alphaClip = 0.1;
     }, [app]);
     return null;
+}
+
+function StudioSky() {
+    const sky = useTexture(asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp'), { encoding: 'rgbe' });
+    return (
+        <>
+            <Environment src={sky} encoding="rgbe" lighting />
+            <Sky type="dome" center={[0, 0.3, 0]} scale={[5, 5, 5]} />
+        </>
+    );
 }

@@ -15,7 +15,7 @@ const OWN_LOADER = ['solar-system', 'scroll-story'];
  * Their scene is not whole until the physics library has arrived, and the library loads it as a
  * module, which nothing in the application says is on its way. So they are named here.
  */
-const PHYSICS = ['basic-physics', 'first-person-controller', 'physics-cluster', 'vehicle-physics'];
+const PHYSICS = ['basic-physics', 'first-person-controller', 'physics-cluster', 'physics-joints', 'vehicle-physics'];
 
 /**
  * How often the scene's assets are counted, in milliseconds. Often enough that the application

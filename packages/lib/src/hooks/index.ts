@@ -1,11 +1,34 @@
-'use client';
+import type { AppBase } from 'playcanvas';
 
-export { useComponent } from './use-component.tsx';
-export { useScript } from './use-script.tsx';
-export { useApp, AppContext } from './use-app.tsx';
-export { useParent, ParentContext } from './use-parent.tsx';
-export { useMaterial } from './use-material.tsx';
-export { useAsset, useSplat, useTexture, useEnvAtlas, useModel, useFont, useAudio } from './use-asset.ts';
-export { useFrame, useAppEvent } from './use-app-event.ts';
-export type { AssetResult } from './use-asset.ts';
-export { usePhysics, type PhysicsContextType } from '../contexts/physics-context.tsx';
+import { useUpdate } from '../runtime/frame-loop.ts';
+import { useStore } from '../runtime/store.ts';
+import type { AppStoreState } from '../runtime/store.ts';
+
+import { useResource } from './use-resource.ts';
+
+const selectApp = (s: AppStoreState): AppBase => s.app;
+const selectInvalidate = (s: AppStoreState): ((frames?: number) => void) => s.invalidate;
+const selectAdvance = (s: AppStoreState): ((dt: number, shouldRender?: boolean) => void) => s.advance;
+
+/**
+ * Returns the active PlayCanvas `AppBase` instance for the enclosing root.
+ */
+export function useApp(): AppBase {
+    return useStore(selectApp);
+}
+
+/**
+ * Returns the demand-rendering `invalidate(frames?)` function for the enclosing root.
+ */
+export function useInvalidate(): (frames?: number) => void {
+    return useStore(selectInvalidate);
+}
+
+/**
+ * Returns the deterministic manual stepping `advance(dt, shouldRender?)` function.
+ */
+export function useAdvance(): (dt: number, shouldRender?: boolean) => void {
+    return useStore(selectAdvance);
+}
+
+export { useResource, useUpdate };

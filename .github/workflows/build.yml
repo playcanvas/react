@@ -7,7 +7,7 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "next" ]
 
 jobs:
   build:
@@ -22,6 +22,9 @@ jobs:
     - name: Install dependencies
       run: pnpm install
       
+    - name: Check library and public API types
+      run: pnpm --filter @playcanvas/react typecheck
+
     - name: Build library
       run: pnpm run build:lib
       

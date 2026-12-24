@@ -1,34 +1,52 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Element, Light, Render, Screen, Script } from '@playcanvas/react/components';
-import { useApp, useParent, useTexture } from '@playcanvas/react/hooks';
 import {
-    BLEND_NORMAL,
-    DEVICETYPE_WEBGL2,
-    DEVICETYPE_WEBGPU,
-    LIGHTSHAPE_PUNCTUAL,
-    LIGHTSHAPE_RECT,
-    LIGHTSHAPE_SPHERE,
-    SCALEMODE_NONE,
-    Vec3
-} from 'playcanvas';
+    Application,
+    Camera,
+    DomPortal,
+    Element,
+    Entity,
+    Light,
+    Model,
+    Render,
+    Screen,
+    Script,
+    useApp,
+    useAssets,
+    useMaterial
+} from '@playcanvas/react';
+import { BLEND_NORMAL, LIGHTSHAPE_PUNCTUAL, LIGHTSHAPE_RECT, LIGHTSHAPE_SPHERE, Vec3 } from 'playcanvas';
 import type { Entity as PcEntity, StandardMaterial } from 'playcanvas';
 import { Bloom, CameraFrame, Rendering, Ssao } from 'playcanvas/scripts/esm/camera-frame.mjs';
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 
 import { asset } from '../assets.ts';
-import { useMaterial } from '../lib/Material.ts';
-import { Model } from '../lib/Model.tsx';
-import { Wasm } from '../lib/Wasm.tsx';
 import { AreaLightsShow, LightBar, LightFadeIn, LightShow, LightWave } from '../scripts/area-lights.mjs';
 
 import './area-lights.css';
 
 type Vec = [number, number, number];
 
-// <pc-app> with no `backend` asks for WebGPU and falls back to WebGL 2. <Application> defaults to WebGL 2 alone.
-const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
+const DECODERS = {
+    basis: {
+        glueUrl: asset('modules/basis/basis.wasm.js'),
+        wasmUrl: asset('modules/basis/basis.wasm.wasm'),
+        fallbackUrl: asset('modules/basis/basis.js')
+    },
+    draco: {
+        jsUrl: asset('modules/draco/draco.wasm.js'),
+        wasmUrl: asset('modules/draco/draco.wasm.wasm')
+    }
+};
+
+const ASSETS = [
+    { src: asset('json/area-light-luts.json'), type: 'json' },
+    // The engine reads a texture as linear data unless told otherwise, so the color map says it
+    // is sRGB; the normal and roughness maps are data and stay linear
+    { src: asset('textures/metal-plates-color.webp'), type: 'texture', options: { data: { srgb: true } } },
+    { src: asset('textures/metal-plates-normal.webp'), type: 'texture' },
+    { src: asset('textures/metal-plates-roughness.webp'), type: 'texture' },
+    { src: asset('models/oldsmobile-cutlass-supreme.glb'), type: 'container' }
+] as const;
 
 // The original gives cameraFrame a few values in each of its groups and the rest keep their
 // defaults. <Script> assigns a prop whole, so each group here is the script's own with the
@@ -120,7 +138,7 @@ export default function AreaLights() {
     return (
         // Every pixel here is shaded by up to 33 lights, so the pixel ratio is capped at 2 -
         // a 3x display would pay half again for pixels it cannot show.
-        <Application maxPixelRatio={2} deviceTypes={DEVICE_TYPES}>
+        <Application maxPixelRatio={2} decoders={DECODERS}>
             <LightsPanel>
                 <Scene />
             </LightsPanel>
@@ -130,9 +148,8 @@ export default function AreaLights() {
 
 /**
  * The panel and the state of its one control. The scene is handed in as children so that it
- * does not render again when the box is ticked: only what reads the context does, which is one
- * `AreaSwitch` per shaped light. A render would put the JSX's values back over what the lights'
- * scripts have set.
+ * does not render again when the box is ticked: only what reads the context does, which is
+ * each `ShapedLight`.
  */
 function LightsPanel({ children }: { children: ReactNode }) {
     const [area, setArea] = useState(true);
@@ -140,7 +157,7 @@ function LightsPanel({ children }: { children: ReactNode }) {
     return (
         <AreaLightsOn value={area}>
             {children}
-            {createPortal(
+            <DomPortal target={document.body}>
                 <div className="lights-panel example-panel">
                     <label>
                         <input
@@ -155,23 +172,24 @@ function LightsPanel({ children }: { children: ReactNode }) {
                         Off, every rect light falls back to a punctual spot at its center: the same lights, without
                         their size.
                     </p>
-                </div>,
-                document.body
-            )}
+                </div>
+            </DomPortal>
         </AreaLightsOn>
     );
 }
 
 function Scene() {
+    const app = useApp();
     // area-light-luts names the lookup tables. Loading them is what turns the rect lights in
     // this page into true area lights: without the tables the engine has only a blank
     // placeholder, so a rect light gets no specular and a disk light emits nothing.
-    const luts = useAreaLightLuts(asset('json/area-light-luts.json'));
-    // The engine reads a texture as linear data unless told otherwise, so the color map says it
-    // is sRGB; the normal and roughness maps are data and stay linear
-    const { asset: platesColor } = useTexture(asset('textures/metal-plates-color.webp'), { data: { srgb: true } });
-    const { asset: platesNormal } = useTexture(asset('textures/metal-plates-normal.webp'));
-    const { asset: platesRoughness } = useTexture(asset('textures/metal-plates-roughness.webp'));
+    const [luts, platesColor, platesNormal, platesRoughness, carAsset] = useAssets(ASSETS);
+
+    useLayoutEffect(() => {
+        const file = luts.resource as { LTC_MAT_1: number[]; LTC_MAT_2: number[] };
+        app.setAreaLightLuts(file.LTC_MAT_1, file.LTC_MAT_2);
+        app.scene.lighting.areaLightsEnabled = true;
+    }, [app, luts]);
 
     // Materials. The floor is where the area lights show: a satin metal that reflects each bar
     // as a soft, correctly sized streak rather than a pinpoint. Its gloss is the inverted
@@ -193,13 +211,7 @@ function Scene() {
     // The black housing of a light bar, and the tube itself: pure emissive, unlit, and alpha
     // blended so a bar can fade to nothing as it flickers on
     const housing = useMaterial({ diffuse: '#000000', useMetalness: true, metalness: 1 });
-    const tube = useMaterial({ emissive: '#ffffff', useLighting: false, blendType: BLEND_NORMAL });
-
-    // The original's <pc-asset>s are loaded before its scene is built. Here the scene waits for
-    // them too, so that it is built in one go and never rendered again: the scripts own the
-    // lights' intensities and the entities' places from their first frame, and a later render
-    // would put the JSX's values back over theirs.
-    if (!luts || !platesColor || !platesNormal || !platesRoughness) return null;
+    const tube = useMaterial({ emissive: '#ffffff', useLighting: false, blendType: BLEND_NORMAL, metalness: 0 });
 
     return (
         <>
@@ -217,8 +229,7 @@ function Scene() {
             {/* The show's fade: a black screen-space image whose opacity areaLightsShow drops from
                 1 to 0 after each cut. Drawn as UI, so the post-processing leaves it alone. */}
             <Entity name="fade">
-                <Screen screenSpace />
-                <ScaleModeNone />
+                <Screen screenSpace scaleMode="none" />
                 <Entity name="fade-image">
                     <Element type="image" anchor={[0, 0, 1, 1]} margin={[0, 0, 0, 0]} color="#000000" opacity={0} />
                 </Entity>
@@ -232,15 +243,13 @@ function Scene() {
                 original demo's: it shows the car at 6.9 m, a third over life size, and the rig,
                 lights and camera are all laid out around that. The car's geometry is Draco
                 compressed and its textures are KTX2 (Basis). */}
-            <Wasm modules={['DracoDecoderModule', 'Basis']}>
-                <Model
-                    name="car"
-                    src={asset('models/oldsmobile-cutlass-supreme.glb')}
-                    position={[0, 1.004, -0.203]}
-                    rotation={[0, 180, 0]}
-                    scale={[0.02869, 0.02869, 0.02869]}
-                />
-            </Wasm>
+            <Model
+                name="car"
+                asset={carAsset}
+                position={[0, 1.004, -0.203]}
+                rotation={[0, 180, 0]}
+                scale={[0.02869, 0.02869, 0.02869]}
+            />
             {/* Floor */}
             <Entity name="floor" position={[0, 0, -3.74]} scale={[30, 1, 30]}>
                 <Render type="plane" material={floor} castShadows={false} receiveShadows={false} />
@@ -333,49 +342,8 @@ function Scene() {
 }
 
 /**
- * `<pc-app area-light-luts>` with its `<pc-asset>`: loads the lookup tables, hands them to the
- * engine and switches area lights on in the clustered lighting that omni and spot lights use.
- * The one switch covers both, so there is no second one to remember.
- *
- * Library gaps: `<Application>` has no prop for either, and `useAsset` refuses the `json` type,
- * so this loads the file and applies it through the app. Returns whether the tables are in.
- */
-function useAreaLightLuts(src: string): boolean {
-    const app = useApp();
-    const [applied, setApplied] = useState(false);
-    useEffect(() => {
-        let alive = true;
-        app.assets.loadFromUrl(src, 'json', (_err, luts) => {
-            if (!alive || !luts) return;
-            const file = luts.resource as { LTC_MAT_1: number[]; LTC_MAT_2: number[] };
-            app.setAreaLightLuts(file.LTC_MAT_1, file.LTC_MAT_2);
-            app.scene.lighting.areaLightsEnabled = true;
-            setApplied(true);
-        });
-        return () => {
-            alive = false;
-        };
-    }, [app, src]);
-    return applied;
-}
-
-/**
- * Library gap: <Screen> doesn't accept scaleMode "none", the engine's SCALEMODE_NONE and what
- * <pc-screen> uses unless told otherwise. It falls back to "blend". This sets the engine
- * component instead; it follows <Screen> so that it runs after it.
- */
-function ScaleModeNone() {
-    const entity = useParent();
-    useLayoutEffect(() => {
-        if (entity.screen) entity.screen.scaleMode = SCALEMODE_NONE;
-    });
-    return null;
-}
-
-/**
  * `entity:name` in a script attribute of the original: the engine entities of those names, once
- * the scene holds them. `<Script>` has no way to name another entity, and a script wants the
- * entity itself.
+ * the scene holds them.
  */
 function useEntities(names: string[]): Map<string, PcEntity> | null {
     const app = useApp();
@@ -408,11 +376,6 @@ const JOINT_NAMES = [...new Set(BARS.flatMap(([pointA, pointB]) => [pointA, poin
 /**
  * The light bars live here, one per pair of joints. lightShow switches them on a few at a time
  * and cycles their colors from then on.
- *
- * The original declares one bar as a <template> and its page module stamps out a clone for each
- * pair once the scene is ready, naming it, pointing its lightBar script at the two joints and
- * sizing the housing, tube and light to the bar's length. Here that is a map over the same list,
- * rendered once the joints are in the scene.
  */
 function Bars({ housing, tube }: { housing: StandardMaterial; tube: StandardMaterial }) {
     const joints = useEntities(JOINT_NAMES);
@@ -455,34 +418,17 @@ function Bars({ housing, tube }: { housing: StandardMaterial; tube: StandardMate
 
 /**
  * A `<pc-light shape>`: a light the panel's box can take the size away from.
- *
- * Library gap: `<Light>` assigns every property of the engine component each time it renders,
- * given or not. Rendering it again with another shape would also put the color back to white
- * over the one lightShow gave the bar. So the light is rendered once, as authored, and
- * `AreaSwitch` beside it writes the two properties the original's toggle writes.
+ * Unticked, the light is a punctual one at the same place, dimmed to match; ticked, it is what
+ * it was authored as. 1.0 diffs changed props only, so toggling shape and intensity leaves colors
+ * driven by scripts untouched.
  */
 function ShapedLight({ shape, intensity = 1, ...light }: ComponentProps<typeof Light> & { shape: number }) {
-    return (
-        <>
-            <Light {...light} shape={shape} intensity={intensity} />
-            <AreaSwitch shape={shape} intensity={intensity} />
-        </>
-    );
-}
-
-/**
- * Unticked, the light is a punctual one at the same place, dimmed to match; ticked, it is what
- * it was authored as. As in the original, this sets the intensity over whatever a script had
- * made it, and the script carries on from there.
- */
-function AreaSwitch({ shape, intensity }: { shape: number; intensity: number }) {
     const area = useContext(AreaLightsOn);
-    const entity = useParent();
-    useLayoutEffect(() => {
-        const light = entity.light;
-        if (!light) return;
-        light.shape = area ? shape : LIGHTSHAPE_PUNCTUAL;
-        light.intensity = area ? intensity : intensity * PUNCTUAL_SCALE;
-    }, [entity, area, shape, intensity]);
-    return null;
+    return (
+        <Light
+            {...light}
+            shape={area ? shape : LIGHTSHAPE_PUNCTUAL}
+            intensity={area ? intensity : intensity * PUNCTUAL_SCALE}
+        />
+    );
 }

@@ -1,0 +1,240 @@
+/* The panel is a plate off the movement: iron japanned the frame's deep green, lined in
+   gold inside a brass rim, with brass rivets and gilt lettering. It sits bottom-left,
+   and css/example.css docks it along the bottom edge of a narrow screen. --sky is the
+   day's light, night to night, in watercolor: indigo, madder at dawn, ochre, the ivory
+   of noon. */
+.clock-panel {
+    --brass: #c9a35c;
+    --gilt: #e8cf91;
+    --gilt-dim: #b89f68;
+    --plate: #16211b;
+    --rivet: radial-gradient(circle, #f6e2a8 0, #bb9043 1.4px, #4e3715 2.4px, transparent 3px);
+    --sky: linear-gradient(90deg, #141b30 0%, #1d2744 17%, #4f3b55 22%, #a35f52 26%,
+        #d2a15c 33%, #eee0bd 50%, #d2a15c 67%, #a35f52 74%, #4f3b55 78%, #1d2744 83%,
+        #141b30 100%);
+    position: absolute;
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    width: min(300px, calc(100vw - 32px));
+    padding: 15px 19px 18px;
+    background:
+        var(--rivet) 6px 6px / 6px 6px no-repeat,
+        var(--rivet) calc(100% - 6px) 6px / 6px 6px no-repeat,
+        var(--rivet) 6px calc(100% - 6px) / 6px 6px no-repeat,
+        var(--rivet) calc(100% - 6px) calc(100% - 6px) / 6px 6px no-repeat,
+        linear-gradient(180deg, rgba(31, 46, 37, 0.97), rgba(14, 21, 17, 0.97));
+    border: 1px solid var(--brass);
+    border-radius: 5px;
+    /* the lining: a gold line a little inside the rim */
+    box-shadow: inset 0 0 0 3px rgba(9, 14, 11, 0.55), inset 0 0 0 4px rgba(232, 207, 145, 0.4),
+        0 0 0 1px rgba(0, 0, 0, 0.55), 0 10px 28px rgba(0, 0, 0, 0.5);
+    color: var(--gilt);
+    font: 400 13px/1.4 'Palatino Linotype', Palatino, 'Book Antiqua', 'Iowan Old Style', Georgia, serif;
+}
+
+.clock-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 13px;
+}
+
+.clock-time {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-right: auto;
+}
+
+.time-readout {
+    font-size: 30px;
+    line-height: 1;
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: 0.01em;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+
+.time-period {
+    margin: 0 0.3em;
+    font-size: 14px;
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.12em;
+    color: var(--gilt-dim);
+}
+
+.time-status {
+    font-size: 12px;
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.14em;
+    color: #a59a7d;
+    transition: color 0.2s;
+}
+
+.time-status.set {
+    color: #eeb45c;
+}
+
+/* Round enamel buttons in brass bezels */
+.icon-button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--brass);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, #2d3e34, #111a15 72%);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.6);
+    color: var(--gilt);
+    cursor: pointer;
+    transition: filter 0.2s, opacity 0.2s;
+}
+
+.icon-button:hover:not(:disabled) {
+    filter: brightness(1.3);
+}
+
+.icon-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.icon-button:focus-visible {
+    outline: 2px solid var(--gilt);
+    outline-offset: 2px;
+}
+
+.clock-panel svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* The sound button shows the state it is in */
+.icon-button[aria-pressed="false"] .sound-on,
+.icon-button[aria-pressed="true"] .sound-off {
+    display: none;
+}
+
+/* The track is the sky, set in a brass channel, so the knob sits on the light it will
+   give. The knob's notch points down at the hour it is set to. */
+.time-slider {
+    display: block;
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.time-slider:focus-visible {
+    outline: none;
+}
+
+.time-slider::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 1px;
+    background: var(--sky);
+    box-shadow: 0 0 0 1px var(--brass), 0 0 0 2px rgba(0, 0, 0, 0.5), inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.time-slider::-moz-range-track {
+    height: 8px;
+    border-radius: 1px;
+    background: var(--sky);
+    box-shadow: 0 0 0 1px var(--brass), 0 0 0 2px rgba(0, 0, 0, 0.5), inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.time-slider::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background:
+        linear-gradient(#3b2a11, #3b2a11) 50% 100% / 2px 6px no-repeat,
+        radial-gradient(circle at 38% 30%, #fff2cc 0, #dcb468 38%, #9a7031 80%, #5e421a 100%);
+    box-shadow: 0 0 0 1px rgba(40, 28, 10, 0.9), 0 2px 5px rgba(0, 0, 0, 0.6);
+    -webkit-appearance: none;
+}
+
+.time-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: 50%;
+    background:
+        linear-gradient(#3b2a11, #3b2a11) 50% 100% / 2px 6px no-repeat,
+        radial-gradient(circle at 38% 30%, #fff2cc 0, #dcb468 38%, #9a7031 80%, #5e421a 100%);
+    box-shadow: 0 0 0 1px rgba(40, 28, 10, 0.9), 0 2px 5px rgba(0, 0, 0, 0.6);
+}
+
+.time-slider:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 1px rgba(40, 28, 10, 0.9), 0 0 0 3px var(--plate), 0 0 0 5px var(--gilt);
+}
+
+.time-slider:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 1px rgba(40, 28, 10, 0.9), 0 0 0 3px var(--plate), 0 0 0 5px var(--gilt);
+}
+
+/* An engraved scale under the track: a tick for every hour and a longer one at each
+   label, all centered on where the knob's center sits for that hour - it travels
+   between half its width in from either end. The hour ticks are an SVG, so each lands
+   exactly where it should: a repeating gradient puts 1px stops at fractional places
+   and the ticks come out bunched. */
+.time-scale {
+    position: relative;
+    height: 22px;
+    margin-top: 5px;
+    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' \
+        viewBox='-0.5 0 241 4' preserveAspectRatio='none'><path stroke='%23e8cf91' \
+        stroke-opacity='0.5' vector-effect='non-scaling-stroke' d='M0 0v4m10-4v4m10-4v4m10-4v4\
+        m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4\
+        m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4m10-4v4'/></svg>")
+        8.5px 0 / calc(100% - 17px) 3px no-repeat;
+    font-size: 12px;
+    line-height: 1;
+    font-variant-caps: all-small-caps;
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: 0.06em;
+    color: var(--gilt-dim);
+}
+
+.time-scale span {
+    position: absolute;
+    top: 0;
+    left: calc(9px + (100% - 18px) * var(--at));
+    padding-top: 9px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+.time-scale span::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: calc(50% - 0.5px);
+    width: 1px;
+    height: 6px;
+    background: var(--gilt-dim);
+}
+
+/* Docked along the bottom edge of a narrow screen, the plate runs off the screen's
+   sides and bottom, so only its top edge keeps its rivets and its lining */
+@media (max-width: 720px) {
+    .clock-panel {
+        background:
+            var(--rivet) 6px 6px / 6px 6px no-repeat,
+            var(--rivet) calc(100% - 6px) 6px / 6px 6px no-repeat,
+            linear-gradient(180deg, rgba(31, 46, 37, 0.97), rgba(14, 21, 17, 0.97));
+        box-shadow: inset 0 3px 0 rgba(9, 14, 11, 0.55), inset 0 4px 0 rgba(232, 207, 145, 0.4),
+            0 0 0 1px rgba(0, 0, 0, 0.55), 0 10px 28px rgba(0, 0, 0, 0.5);
+    }
+}

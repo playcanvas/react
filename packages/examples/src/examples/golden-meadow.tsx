@@ -3,15 +3,25 @@
 // Every control in the original works by setting an attribute on one of the page's elements: a
 // script instance's attributes are live, so the sky, the wind and the walk follow along. Here each
 // control is state, and the same attributes are props on the same scripts.
-import { Application, Entity } from '@playcanvas/react';
-import { AudioListener, Camera, Light, Script, Sound, SoundSlot } from '@playcanvas/react/components';
-import { useApp, useAudio } from '@playcanvas/react/hooks';
-import { Color, DEVICETYPE_WEBGL2, DEVICETYPE_WEBGPU, FOG_EXP, FOG_NONE, SHADOW_PCF3_32F } from 'playcanvas';
+import {
+    Application,
+    AudioListener,
+    Camera,
+    DomPortal,
+    Entity,
+    Fog,
+    Light,
+    Scene,
+    Script,
+    Sound,
+    useApp,
+    useAssets
+} from '@playcanvas/react';
+import { SHADOW_PCF3_32F } from 'playcanvas';
 import type { Entity as PcEntity, Script as PcScript } from 'playcanvas';
 import { Bloom, CameraFrame, Dof, Rendering, Taa, Vignette } from 'playcanvas/scripts/esm/camera-frame.mjs';
 import { ProceduralSky } from 'playcanvas/scripts/esm/sky/procedural-sky.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 import { asset } from '../assets.ts';
 import {
@@ -26,9 +36,10 @@ import {
 
 import './golden-meadow.css';
 
-// <pc-app> with no `backend` asks for WebGPU and falls back to WebGL 2. <Application> asks for
-// WebGL 2 alone unless told.
-const DEVICE_TYPES = [DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2];
+const SOUNDS = [
+    { src: asset('sounds/meadow-evening.mp3'), type: 'audio' },
+    { src: asset('sounds/meadow-wind.mp3'), type: 'audio' }
+] as const;
 
 // The original gives cameraFrame a few values in each of its groups and the rest keep their
 // defaults. <Script> assigns a prop whole, so each group here is the script's own with the
@@ -81,19 +92,18 @@ export default function GoldenMeadow() {
         // A few hundred thousand blades of grass are a lot of vertices to shade, so the pixel
         // ratio is capped: the temporal antialiasing smooths the blades out more cheaply than
         // more pixels would
-        <Application maxPixelRatio={1.5} deviceTypes={DEVICE_TYPES}>
-            <Scene />
+        <Application maxPixelRatio={1.5}>
+            <MeadowScene />
         </Application>
     );
 }
 
-function Scene() {
+function MeadowScene() {
     const app = useApp();
 
     // The sound of the meadow: crickets, a skylark and a distant blackbird, and the wind in the
     // grass
-    const { asset: meadowEvening, loading: loadingEvening } = useAudio(asset('sounds/meadow-evening.mp3'));
-    const { asset: meadowWind, loading: loadingWind } = useAudio(asset('sounds/meadow-wind.mp3'));
+    const [meadowEvening, meadowWind] = useAssets(SOUNDS);
 
     // What the original's script attributes name with `entity:camera`, `entity:sun` and
     // `entity:ambience`
@@ -109,29 +119,8 @@ function Scene() {
     const [walking, setWalking] = useState(true);
     const [effects, setEffects] = useState(true);
     const [expanded, setExpanded] = useState(false);
-    const panel = useRef<HTMLDivElement>(null);
+    const [panelEl, setPanelEl] = useState<HTMLDivElement | null>(null);
     const fold = useRef<HTMLButtonElement>(null);
-
-    // The haze that turns the far hills blue.
-    // Library gap: there is no component for the scene's own settings, so <pc-scene fog="exp"
-    // fog-color="#8fa4c0" fog-density="0.0008"> is set on the engine scene.
-    useEffect(() => {
-        const { fog } = app.scene;
-        fog.type = FOG_EXP;
-        fog.color = new Color().fromString('#8fa4c0');
-        fog.density = 0.0008;
-        return () => {
-            if (app.scene) app.scene.fog.type = FOG_NONE;
-        };
-    }, [app]);
-
-    // The same gap: the sun slider sets <pc-scene exposure> along with the sky's elevation.
-    useEffect(() => {
-        app.scene.exposure = Number(exposureFor(elevation));
-        return () => {
-            if (app.scene) app.scene.exposure = 1;
-        };
-    }, [app, elevation]);
 
     // The camera frame's finishing touches, which the effects toggle turns on and off together. Its
     // tone mapping stays on either way, so the meadow keeps its colors without them
@@ -167,27 +156,29 @@ function Scene() {
     // Folded, the rest of the pill opens the panel too, not just the fold button - a far easier
     // target on a phone. The pill's buttons keep their own jobs.
     useEffect(() => {
-        const element = panel.current!;
+        if (!panelEl) return;
         const onClick = (event: MouseEvent) => {
+            const foldBtn = fold.current;
+            if (!foldBtn) return;
             const folded =
-                fold.current!.getAttribute('aria-expanded') === 'false' &&
-                getComputedStyle(fold.current!).display !== 'none';
+                foldBtn.getAttribute('aria-expanded') === 'false' && getComputedStyle(foldBtn).display !== 'none';
             if (folded && !(event.target as Element).closest('button')) {
-                fold.current!.click();
+                foldBtn.click();
             }
         };
-        element.addEventListener('click', onClick);
-        return () => element.removeEventListener('click', onClick);
-    }, []);
+        panelEl.addEventListener('click', onClick);
+        return () => panelEl.removeEventListener('click', onClick);
+    }, [panelEl]);
 
-    // Show the panel once the meadow is growing. The original's meadowGrass exists once its app
-    // has loaded every asset and built the scene; here the script is made at once, and the sounds
-    // arrive after it.
+    // Show the panel once the meadow is growing.
     const [grass, setGrass] = useState<PcScript | null>(null);
-    const ready = grass !== null && !loadingEvening && !loadingWind;
+    const ready = grass !== null;
 
     return (
         <>
+            {/* The haze that turns the far hills blue, and the sun-driven exposure. */}
+            <Scene exposure={Number(exposureFor(elevation))} />
+            <Fog type="exp" color="#8fa4c0" density={0.0008} />
             {/* The camera walks the meadow at eye height, with meadowGlide, and the camera frame
                 finishes the picture as a film camera would: temporal antialiasing to settle the
                 shimmer of thin blades, a shallow depth of field focused a few paces ahead, and a
@@ -221,24 +212,36 @@ function Scene() {
             </Entity>
             {/* The engine's procedural sky, an hour before sunset */}
             <Entity name="sky">
-                <Script script={ProceduralSky} sunLight={sun} azimuth={250} elevation={elevation} turbidity={4} />
+                <Script
+                    script={ProceduralSky}
+                    sunLight={sun ?? undefined}
+                    azimuth={250}
+                    elevation={elevation}
+                    turbidity={4}
+                />
             </Entity>
             {/* Clouds, and the haze below them that the land fades into with distance */}
             <Entity name="clouds">
-                <Script script={MeadowSky} sun={sun} />
+                <Script script={MeadowSky} sun={sun ?? undefined} />
             </Entity>
             {/* The meadow's sound, all around you: the evening's crickets and birds, and the wind
                 in the grass, which meadowWind turns up and down */}
             <Entity name="ambience" ref={setAmbience}>
                 <Sound positional={false}>
-                    <SoundSlot name="evening" asset={meadowEvening} volume={0.6} loop autoPlay />
-                    <SoundSlot name="wind" asset={meadowWind} volume={0} loop autoPlay />
+                    <Sound.Slot name="evening" asset={meadowEvening} volume={0.6} loop autoPlay />
+                    <Sound.Slot name="wind" asset={meadowWind} volume={0} loop autoPlay />
                 </Sound>
             </Entity>
             {/* The wind, which the grass, the clouds and the pollen all drift on, heard from where
                 the camera stands */}
             <Entity name="wind">
-                <Script script={MeadowWind} heading={60} strength={strength} sound={ambience} listener={camera} />
+                <Script
+                    script={MeadowWind}
+                    heading={60}
+                    strength={strength}
+                    sound={ambience ?? undefined}
+                    listener={camera ?? undefined}
+                />
             </Entity>
             {/* The land, and the grass on it */}
             <Entity name="terrain">
@@ -248,13 +251,16 @@ function Scene() {
                 <Script script={MeadowTrees} />
             </Entity>
             <Entity name="grass">
-                <Script script={MeadowGrass} camera={camera} ref={setGrass} />
+                <Script script={MeadowGrass} camera={camera ?? undefined} ref={setGrass} />
             </Entity>
             <Entity name="pollen">
-                <Script script={MeadowPollen} sun={sun} />
+                <Script script={MeadowPollen} sun={sun ?? undefined} />
             </Entity>
-            {createPortal(
-                <div className={ready ? 'meadow-panel example-panel ready' : 'meadow-panel example-panel'} ref={panel}>
+            <DomPortal target={document.body}>
+                <div
+                    className={ready ? 'meadow-panel example-panel ready' : 'meadow-panel example-panel'}
+                    ref={setPanelEl}
+                >
                     <div className="meadow-head">
                         <svg className="meadow-mark" viewBox="0 0 34 34" aria-hidden="true">
                             <defs>
@@ -390,9 +396,8 @@ function Scene() {
                             </output>
                         </label>
                     </div>
-                </div>,
-                document.body
-            )}
+                </div>
+            </DomPortal>
         </>
     );
 }

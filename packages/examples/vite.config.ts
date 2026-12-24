@@ -47,7 +47,7 @@ export default defineConfig({
     resolve: {
         alias: [
             { find: /^@playcanvas\/react$/, replacement: `${lib}/index.ts` },
-            { find: /^@playcanvas\/react\/(\w+)$/, replacement: `${lib}/$1/index.ts` }
+            { find: /^@playcanvas\/react\/testing$/, replacement: `${lib}/testing.ts` }
         ],
         dedupe: ['react', 'react-dom', 'playcanvas']
     },

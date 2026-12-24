@@ -76,9 +76,13 @@ const KNOWN: Record<string, { why: string; within: Rect }> = {
     }
 };
 
+/** React-only examples that do not have a PlayCanvas Web Components counterpart to diff against. */
+const REACT_ONLY = new Set(['custom-root']);
+
 const all = readdirSync(join(import.meta.dirname, '..', 'src', 'examples'))
     .filter((f) => f.endsWith('.tsx'))
     .map((f) => f.replace(/\.tsx$/, ''))
+    .filter((slug) => !REACT_ONLY.has(slug))
     .sort();
 const slugs = positionals.length ? positionals : all;
 

@@ -1,5 +1,4 @@
-import { Script } from '@playcanvas/react/components';
-import { useFont } from '@playcanvas/react/hooks';
+import { Script, useFont } from '@playcanvas/react';
 import { XrControllers } from 'playcanvas/scripts/esm/xr/xr-controllers.mjs';
 import { XrMenu } from 'playcanvas/scripts/esm/xr/xr-menu.mjs';
 import { XrNavigation } from 'playcanvas/scripts/esm/xr/xr-navigation.mjs';
@@ -16,11 +15,11 @@ const MENU = [{ label: 'Exit XR', eventName: 'xr:end' }];
  * holds the camera.
  */
 export function XrScripts() {
-    const { asset: font } = useFont(asset('fonts/arial.json'));
+    const font = useFont(asset('fonts/arial.json'));
     return (
         <>
             <Script script={XrControllers} />
-            {font && <Script script={XrMenu} menuItems={MENU} fontAsset={font} />}
+            <Script script={XrMenu} menuItems={MENU} fontAsset={font} />
             <Script script={XrNavigation} />
             <Script script={XrSession} />
         </>

@@ -1,0 +1,4 @@
+{
+    "extends": "./tsconfig.json",
+    "files": ["src/__tests__/types-phase2.node.test.tsx"]
+}

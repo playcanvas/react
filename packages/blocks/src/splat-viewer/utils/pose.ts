@@ -1,4 +1,4 @@
-import type { Application, GSplatComponent } from 'playcanvas';
+import type { AppBase, GSplatComponent } from 'playcanvas';
 import { BoundingBox, Vec3 } from 'playcanvas';
 
 import { lerp, ExtendedQuat } from './math.ts';
@@ -49,7 +49,7 @@ export type PoseType = {
     target: [number, number, number];
 };
 
-const computeStartingPose = (app: Application, fov: number): PoseType => {
+const computeStartingPose = (app: AppBase, fov: number): PoseType => {
     const gsplat = app.root.findComponent('gsplat') as unknown as GSplatComponent;
 
     if (!gsplat) {

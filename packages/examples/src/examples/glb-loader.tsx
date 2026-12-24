@@ -1,20 +1,39 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Script } from '@playcanvas/react/components';
+import { Application, Camera, Entity, Environment, Light, Model, Script, useAssets } from '@playcanvas/react';
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { Vec2 } from 'playcanvas';
 import { CameraControls } from 'playcanvas/scripts/esm/camera-controls.mjs';
 
 import { asset } from '../assets.ts';
-import { Model } from '../lib/Model.tsx';
-import { Sky } from '../lib/Sky.tsx';
 import { XrScripts } from '../lib/XrScripts.tsx';
 import { Rotate } from '../scripts/rotate.mjs';
+
+const DECODERS = { meshopt: { decoder: MeshoptDecoder } };
+
+const ASSETS = [
+    {
+        src: asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp'),
+        type: 'texture',
+        options: { encoding: 'rgbe' as const }
+    },
+    { src: asset('models/playcanvas-cube.glb'), type: 'container' }
+] as const;
 
 const ZOOM_RANGE = new Vec2(1, 10);
 
 export default function GlbLoader() {
     return (
-        <Application>
-            <Sky src={asset('skies/octagon-lamps-photo-studio-2k.rgbe.webp')} encoding="rgbe" lighting />
+        <Application decoders={DECODERS}>
+            <Scene />
+        </Application>
+    );
+}
+
+function Scene() {
+    const [sky, cube] = useAssets(ASSETS);
+
+    return (
+        <>
+            <Environment src={sky} encoding="rgbe" lighting />
             <Entity name="camera-root">
                 <Entity name="camera" position={[0, 0, 3]}>
                     <Camera />
@@ -25,9 +44,9 @@ export default function GlbLoader() {
             <Entity name="light" rotation={[45, 0, 0]}>
                 <Light type="directional" />
             </Entity>
-            <Model name="cube" src={asset('models/playcanvas-cube.glb')}>
+            <Model name="cube" asset={cube}>
                 <Script script={Rotate} />
             </Model>
-        </Application>
+        </>
     );
 }

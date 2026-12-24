@@ -1,28 +1,33 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, GSplat, Light, Render, Script } from '@playcanvas/react/components';
-import { useSplat, useTexture } from '@playcanvas/react/hooks';
+import { Application, Camera, Entity, GSplat, Light, Render, Script, useAssets, useMaterial } from '@playcanvas/react';
+import { DEVICETYPE_WEBGL2 } from 'playcanvas';
 import { memo } from 'react';
 
 import { asset } from '../assets.ts';
-import { useMaterial } from '../lib/Material.ts';
 import { XrScripts } from '../lib/XrScripts.tsx';
 import { FirstPersonTeleport } from '../scripts/first-person-teleport.mjs';
 
+const DEVICES = [DEVICETYPE_WEBGL2];
 const GRAPHICS = { antialias: false, stencil: false };
+
+const ASSETS = [
+    { src: asset('splats/statues/angel.sog'), type: 'gsplat' },
+    { src: asset('splats/statues/angel-kneeling.sog'), type: 'gsplat' },
+    { src: asset('splats/statues/angel-with-candlestick.sog'), type: 'gsplat' },
+    { src: asset('splats/statues/massa.sog'), type: 'gsplat' },
+    { src: asset('splats/statues/narcissus.sog'), type: 'gsplat' },
+    { src: asset('splats/statues/st-peter.sog'), type: 'gsplat' },
+    { src: asset('splats/statues/trumpet.sog'), type: 'gsplat' },
+    { src: asset('textures/dark-tiles.webp'), type: 'texture', options: { data: { anisotropy: 16 } } }
+] as const;
 
 export default function FirstPersonTeleportExample() {
     return (
-        <Application graphicsDeviceOptions={GRAPHICS}>
+        <Application deviceTypes={DEVICES} graphicsDeviceOptions={GRAPHICS}>
             <Scene />
         </Application>
     );
 }
 
-/**
- * The camera, as a memoized component of its own so that it renders once. An <Entity> sets its
- * position and rotation again every time it renders, and the scene renders again as each statue
- * arrives, which would put a visitor who had already walked off back at the start.
- */
 const CameraRoot = memo(function CameraRoot() {
     return (
         <Entity name="camera-root">
@@ -36,15 +41,9 @@ const CameraRoot = memo(function CameraRoot() {
 });
 
 function Scene() {
-    const { asset: angel } = useSplat(asset('splats/statues/angel.sog'));
-    const { asset: angelKneeling } = useSplat(asset('splats/statues/angel-kneeling.sog'));
-    const { asset: angelWithCandlestick } = useSplat(asset('splats/statues/angel-with-candlestick.sog'));
-    const { asset: massa } = useSplat(asset('splats/statues/massa.sog'));
-    const { asset: narcissus } = useSplat(asset('splats/statues/narcissus.sog'));
-    const { asset: stPeter } = useSplat(asset('splats/statues/st-peter.sog'));
-    const { asset: trumpet } = useSplat(asset('splats/statues/trumpet.sog'));
-    const { asset: darkTiles } = useTexture(asset('textures/dark-tiles.webp'), { data: { anisotropy: 16 } });
-    const ground = useMaterial({ diffuseMap: darkTiles });
+    const [angel, angelKneeling, angelWithCandlestick, massa, narcissus, stPeter, trumpet, darkTiles] =
+        useAssets(ASSETS);
+    const ground = useMaterial({ diffuseMap: darkTiles, metalness: 0 });
 
     return (
         <>
@@ -55,28 +54,27 @@ function Scene() {
             <Entity name="ground" scale={[25, 25, 25]}>
                 <Render type="plane" material={ground} />
             </Entity>
-            {/* `unified` is the engine's default and so the original's; <GSplat> defaults it to false. */}
             <Entity name="statues">
                 <Entity name="angel" position={[-5, 0.7, 0]} rotation={[180, 0, 0]}>
-                    {angel && <GSplat asset={angel} unified />}
+                    <GSplat asset={angel} unified />
                 </Entity>
                 <Entity name="angel-kneeling" position={[5, 0.7, 0]} rotation={[0, 0, 180]}>
-                    {angelKneeling && <GSplat asset={angelKneeling} unified />}
+                    <GSplat asset={angelKneeling} unified />
                 </Entity>
                 <Entity name="angel-with-candlestick" position={[-5, 0.7, 5]} rotation={[180, 0, 0]}>
-                    {angelWithCandlestick && <GSplat asset={angelWithCandlestick} unified />}
+                    <GSplat asset={angelWithCandlestick} unified />
                 </Entity>
                 <Entity name="massa" position={[0, 0.7, -5]} rotation={[0, 0, 180]}>
-                    {massa && <GSplat asset={massa} unified />}
+                    <GSplat asset={massa} unified />
                 </Entity>
                 <Entity name="narcissus" position={[5, 0.7, 5]} rotation={[180, 0, 0]}>
-                    {narcissus && <GSplat asset={narcissus} unified />}
+                    <GSplat asset={narcissus} unified />
                 </Entity>
                 <Entity name="st-peter" position={[5, 0.7, -5]} rotation={[0, 0, 180]}>
-                    {stPeter && <GSplat asset={stPeter} unified />}
+                    <GSplat asset={stPeter} unified />
                 </Entity>
                 <Entity name="trumpet" position={[-5, 0.7, -5]} rotation={[0, 0, 180]}>
-                    {trumpet && <GSplat asset={trumpet} unified />}
+                    <GSplat asset={trumpet} unified />
                 </Entity>
             </Entity>
         </>

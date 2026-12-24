@@ -1,5 +1,4 @@
-import { Application, Entity } from '@playcanvas/react';
-import { Camera, Light, Render, Script } from '@playcanvas/react/components';
+import { Application, Camera, Entity, Light, Render, Script } from '@playcanvas/react';
 
 import { Rotate } from '../scripts/rotate.mjs';
 
